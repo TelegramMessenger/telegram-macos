@@ -3,7 +3,6 @@ import TelegramCore
 import Postbox
 import TGUIKit
 import LocalAnimations
-import StarsUI
 import TelegramUtils
 import InlineStickerLayer
 
@@ -81,8 +80,8 @@ enum ChatPaidMedia {
                 return videoDuration != nil
             }
         }.count
-        let count = StarPurchaseType.PaidMediaCount(photoCount: media.extendedMedia.count - videoCount, videoCount: videoCount)
+        let photoCount = media.extendedMedia.count - videoCount
         let origin = interaction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
-        payment.open(context: interaction.interactionContext, messageId: messageId, image: image, count: count, analyticsContext: origin)
+        payment.open(context: interaction.interactionContext, messageId: messageId, image: image, photoCount: photoCount, videoCount: videoCount, analyticsContext: origin)
     }
 }

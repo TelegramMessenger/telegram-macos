@@ -7,22 +7,22 @@ import Localization
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
-import ShortPeerRow
-import HiddenChats
+import HiddenChatHooks
+import PeerAvatarHooks
 import InputDataUI
 import LoomCore
 import LoomUI
 import LoomTelegram
 
 enum BusinessChatbotLoomLibrary {
-    static func make(context: any AccountContextProtocol) -> (libraries: LoomLibraries, images: LoomPeerAvatars) {
+    static func make(context: any AccountContextProtocol) -> (libraries: LoomLibraries, images: any FeaturePeerAvatarSource) {
         let libraries = LoomLibraries([LoomTelegramLibraries.businessChatbot])
         let artwork = BusinessChatbotArtwork(account: context.account)
-        let avatars = LoomPeerAvatars(account: context.account, fallback: artwork)
+        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: artwork)
         let contacts = context.engine.data.get(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false))
             |> take(1)
             |> deliverOnMainQueue
-        let visibility = HiddenChatsContext.context(for: context.account)
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account)
         let pickerLoad = BusinessChatbotPickerLoad()
 
         libraries.implementSource("businessChatbot.settings") { _, call, update in
@@ -131,7 +131,7 @@ enum BusinessChatbotLoomLibrary {
         let peers = ids.filter { !isCategory($0) }
         return .record([
             "categories": .list(categories.map {
-                .record(["id": .string(string($0.id)), "title": .string($0.displayTitle ?? ""), "avatar": .string(LoomPeerAvatars.name($0.id))])
+                .record(["id": .string(string($0.id)), "title": .string($0.displayTitle ?? ""), "avatar": .string(FeaturePeerAvatars.name($0.id))])
             }),
             "peers": .list(peers.map { .string(string($0)) }),
             "contacts": .list(peers.filter { contacts.contains($0) }.map { .string(string($0)) }),
@@ -161,7 +161,7 @@ enum BusinessChatbotLoomLibrary {
             "title": .string(peer._asPeer().displayTitle),
             "username": .string(username),
             "link": .string(String(decoding: (context.meUrlPrefix + username).utf16.prefix(16_384), as: UTF16.self)),
-            "avatar": .string(BusinessChatbotArtwork.botPrefix + LoomPeerAvatars.name(peer.id)),
+            "avatar": .string(BusinessChatbotArtwork.botPrefix + FeaturePeerAvatars.name(peer.id)),
             "business": .bool(business),
         ])
     }
@@ -254,12 +254,12 @@ private final class BusinessChatbotPickerLoad {
 final class BusinessChatbotArtwork: LoomImageSource {
     static let botPrefix = "businessChatbotBot:"
     private static let counterPrefix = "businessChatbotCounter:"
-    let botAvatars: LoomPeerAvatars
+    let botAvatars: any FeaturePeerAvatarSource
     private var counters: [String: (image: CGImage, size: CGSize)] = [:]
     private var counterColor: NSColor?
 
     init(account: Account) {
-        botAvatars = LoomPeerAvatars(account: account, fallback: nil, placeholderFont: { _ in .avatar(10) })
+        botAvatars = FeaturePeerAvatars.make(account: account, fallback: nil, placeholderFont: { _ in .avatar(10) })
     }
 
     func counter(_ count: String, expanded: Bool) -> Value {

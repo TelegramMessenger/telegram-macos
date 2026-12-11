@@ -13,7 +13,7 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import AvatarUI
-import AlertsUI
+import ModalAlerts
 import TelegramMediaUtils
 import TelegramMedia
 import CurrencyFormat

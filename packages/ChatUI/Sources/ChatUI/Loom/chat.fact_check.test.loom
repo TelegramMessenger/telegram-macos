@@ -1,0 +1,72 @@
+test "absent check keeps the empty editor and disabled button" {
+    set(configuration: ["linkHost": nil, "lengthLimit": nil])
+    expect(element("factCheck").text == "")
+    expect(state("button") == ["title": "Modal.Done", "enabled": false, "destructive": false])
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    expectCall("factCheck.save", count: 0)
+    expectCall("factCheck.remove", count: 0)
+}
+
+test "pending check uses the default limit for unknown configuration" {
+    set(configuration: ["linkHost": "t.me", "lengthLimit": nil])
+    expect(element("factCheck").text == "")
+    set(text: padEnd("", 1025, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    set(text: padEnd("", 1024, "a"))
+    handle("input", args: ["factCheck", padEnd("", 1024, "a"), []])
+    expect(state("button") == ["title": "Modal.Done", "enabled": true, "destructive": false])
+    handle("primary")
+    expectCall("factCheck.save", args: [padEnd("", 1024, "a"), []], count: 1)
+    expectCall("ui.toast", args: ["Fact check is updated"], count: 1)
+}
+
+test "loaded empty check enforces the configured limit in UTF-16 units" {
+    set(configuration: ["linkHost": "", "lengthLimit": 5])
+    set(text: "🙂🙂🙂")
+    handle("input", args: ["factCheck", "🙂🙂🙂", []])
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    expectCall("factCheck.save", count: 0)
+    set(text: "🙂🙂a")
+    handle("input", args: ["factCheck", "🙂🙂a", []])
+    handle("primary")
+    handle("primary")
+    expectCall("factCheck.save", args: ["🙂🙂a", []], count: 1)
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "loaded formatting preserves the text and saves formatting-only changes" {
+    set(configuration: ["linkHost": "t.me", "lengthLimit": 6], originalText: "Old correction", text: "Old correction", originalEntities: [["type": "bold", "offset": 0, "length": 3]], entities: [["type": "bold", "offset": 0, "length": 3]])
+    expect(element("factCheck").text == "Old correction")
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    set(configuration: ["linkHost": "t.me", "lengthLimit": 1024])
+    handle("input", args: ["factCheck", "Old correction", [["type": "italic", "offset": 0, "length": 3]]])
+    expect(state("button") == ["title": "Modal.Done", "enabled": true, "destructive": false])
+    handle("primary")
+    expectCall("factCheck.save", args: ["Old correction", [["type": "italic", "offset": 0, "length": 3]]], count: 1)
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "clearing a loaded right-to-left check removes it once" {
+    set(configuration: ["linkHost": nil, "lengthLimit": 128], originalText: "مراجعة طويلة متعددة الأسطر\n🙂", text: "مراجعة طويلة متعددة الأسطر\n🙂")
+    expect(element("factCheck").text == "مراجعة طويلة متعددة الأسطر\n🙂")
+    set(text: "")
+    handle("input", args: ["factCheck", "", []])
+    expect(state("button") == ["title": "Modal.Remove", "enabled": true, "destructive": true])
+    handle("primary")
+    handle("primary")
+    expectCall("factCheck.remove", args: [], count: 1)
+    expectCall("ui.toast", args: ["Fact check is removed"], count: 1)
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "a configured zero limit does not use the default" {
+    set(configuration: ["linkHost": "example.com", "lengthLimit": 0], text: "a")
+    handle("input", args: ["factCheck", "a", []])
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    expectCall("factCheck.save", count: 0)
+}

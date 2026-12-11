@@ -1,5 +1,6 @@
 import TelegramCore
 import TelegramContext
+import FeatureNavigation
 
 public func requiredBoostSubjectLevel(subject: BoostSubject, group: Bool, context: any AccountContextProtocol, configuration: any BoostPremiumConfiguration) -> Int32 {
     switch subject {
@@ -62,20 +63,4 @@ public enum BoostSubject: Equatable {
     }
 }
 
-public enum BoostChannelSource : Equatable {
-    case basic
-    case story
-    case reactions
-    case nameColor(Int32)
-    case nameIcon(Int32)
-    case profileColor(Int32)
-    case profileIcon(Int32)
-    case emojiStatus(Int32)
-    case emojiPack(Int32)
-    case wallpaper(Int32)
-    case unblockText(Int32)
-    case unblockSlowmode(Int32)
-    case noAds(Int32)
-    case autotranslation(Int32)
-    case wearStatus
-}
+public typealias BoostChannelSource = FeatureNavigation.BoostChannelSource

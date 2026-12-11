@@ -597,6 +597,7 @@ open class TelegramPresentationTheme : PresentationTheme {
     
     private let backgroundModeLock = NSLock()
     private var _backgroundMode: TableBackgroundMode?
+    private var provisionalBackground: TableBackgroundMode?
     private var backgroundLoading = false
     private var backgroundRetryAfter: TimeInterval = 0
     private var backgroundRevision: UInt64 = 0
@@ -607,19 +608,38 @@ open class TelegramPresentationTheme : PresentationTheme {
 
     private func inheritingBackground(_ result: TelegramPresentationTheme) -> TelegramPresentationTheme {
         result.backgroundRevision = self.backgroundRevision
-        if case .emoticon = result.wallpaper.wallpaper { return result }
-        if result.wallpaper == self.wallpaper, result.colors == self.colors,
-           result.backgroundSize.width * result.scaleFactor <= self.backgroundSize.width * self.scaleFactor,
-           result.backgroundSize.height * result.scaleFactor <= self.backgroundSize.height * self.scaleFactor {
-            backgroundModeLock.lock()
-            let cached = self._backgroundMode
-            backgroundModeLock.unlock()
-            if let cached {
-                result.backgroundModeLock.lock()
-                result._backgroundMode = cached
-                result.backgroundModeLock.unlock()
+        result.inheritBackground(from: self)
+        return result
+    }
+
+    private func inheritBackground(from source: TelegramPresentationTheme) {
+        if case .emoticon = wallpaper.wallpaper { return }
+        guard wallpaper.wallpaper == source.wallpaper.wallpaper, colors.isDark == source.colors.isDark else { return }
+        source.backgroundModeLock.lock()
+        let resolved = source._backgroundMode
+        let visible = resolved ?? source.provisionalBackground
+        source.backgroundModeLock.unlock()
+        backgroundModeLock.lock()
+        defer { backgroundModeLock.unlock() }
+        guard _backgroundMode == nil else { return }
+        if let resolved, colors == source.colors,
+           backgroundSize.width * scaleFactor <= source.backgroundSize.width * source.scaleFactor,
+           backgroundSize.height * scaleFactor <= source.backgroundSize.height * source.scaleFactor {
+            _backgroundMode = resolved
+            provisionalBackground = nil
+        } else if provisionalBackground == nil {
+            switch wallpaper.wallpaper {
+            case .image, .file, .custom:
+                provisionalBackground = visible
+            default:
+                break
             }
         }
+    }
+
+    public func withUpdatedWallpaper(_ wallpaper: ThemeWallpaper, retainingBackgroundFrom previous: TelegramPresentationTheme?) -> TelegramPresentationTheme {
+        let result = withUpdatedWallpaper(wallpaper)
+        if let previous { result.inheritBackground(from: previous) }
         return result
     }
 
@@ -635,6 +655,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         } else if let cached = cachedBackground(wallpaper.wallpaper, palette: colors, size: backgroundSize, scaleFactor: scaleFactor) {
             backgroundModeLock.lock()
             self._backgroundMode = cached
+            self.provisionalBackground = nil
             backgroundModeLock.unlock()
             return cached
         }
@@ -648,7 +669,8 @@ open class TelegramPresentationTheme : PresentationTheme {
         }
         if needsDecode, Thread.isMainThread {
             backgroundModeLock.lock()
-            let start = !backgroundLoading && ProcessInfo.processInfo.systemUptime >= backgroundRetryAfter
+            let start = _backgroundMode == nil && !backgroundLoading && ProcessInfo.processInfo.systemUptime >= backgroundRetryAfter
+            let visible = _backgroundMode ?? provisionalBackground
             if start { backgroundLoading = true }
             backgroundModeLock.unlock()
             if start {
@@ -667,9 +689,13 @@ open class TelegramPresentationTheme : PresentationTheme {
                     }
                 }
             }
-            return fallbackBackgroundMode(colors)
+            return visible ?? fallbackBackgroundMode(colors)
         }
-        return loadBackgroundMode() ?? fallbackBackgroundMode(colors)
+        if let loaded = loadBackgroundMode() { return loaded }
+        backgroundModeLock.lock()
+        let visible = _backgroundMode ?? provisionalBackground
+        backgroundModeLock.unlock()
+        return visible ?? fallbackBackgroundMode(colors)
     }
 
     private func loadBackgroundMode() -> TableBackgroundMode? {
@@ -682,6 +708,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         }
         backgroundModeLock.lock()
         self._backgroundMode = computed
+        self.provisionalBackground = nil
         backgroundModeLock.unlock()
         return computed
     }

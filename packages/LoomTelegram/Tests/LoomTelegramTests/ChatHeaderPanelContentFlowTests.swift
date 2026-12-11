@@ -79,46 +79,52 @@ final class ChatHeaderPanelContentFlowTests: XCTestCase {
         return found
     }
 
-    private func pinned(drawn: Bool, protect: Bool = false, tasks: Bool = false, items: [Value] = []) -> Value {
-        .record(LoomRecord([
-            "drawn": .bool(drawn), "protect": .bool(protect), "tasks": .bool(tasks), "preview": .bool(!items.isEmpty), "items": .list(items),
-            "button": .string(""), "buttonWidth": .double(0), "showDismiss": .bool(!tasks),
-            "particles": .record(LoomRecord(["list": .string("list"), "listY": .double(-47), "listH": .double(138), "dot": .string("dot"), "dotY": .double(9), "dotH": .double(12), "duration": .double(0.4)])),
-        ]))
+    private func pinned(drawn: Bool, protect: Bool = false, tasks: Bool = false, items: [Value] = [], selected: Int = 5) -> Value {
+        let particles: Value = .record(["list": .string("list"), "listH": .double(138), "dot": .string("dot"), "dotH": .double(12),
+                                        "count": .int(10), "index": .int(selected), "animated": .bool(true)])
+        return .record([
+            "totalCount": .int(10), "scale": .double(2), "protect": .bool(protect), "tasks": .bool(tasks), "items": .list(items),
+            "previewWidth": .double(310), "particles": drawn ? particles : .null,
+        ])
     }
 
     private func item(round: Bool = false) -> Value {
         .record(LoomRecord([
-            "key": .string("1"), "y": .double(1), "height": .double(38), "opacity": .double(1), "motion": .string(""),
+            "key": .string("1"), "height": .double(38), "leaving": .null, "entering": .bool(false),
             "header": .list([.record(["text": .string("Pinned Message"), "size": .double(13), "weight": .string("medium")])]),
-            "headerX": .double(44), "headerY": .double(2), "headerW": .double(260),
+            "headerHeight": .double(16),
             "message": .list([.record(["text": .string("Photo"), "size": .double(13)])]),
-            "messageX": .double(44), "messageY": .double(18), "messageW": .double(224),
-            "thumbImage": .string("media:pinned.1"), "thumbR": .double(round ? 15 : 2), "thumbX": .double(8), "thumbY": .double(4),
-            "poll": .string(""), "pollX": .double(0), "pollY": .double(0), "pollW": .double(0), "pollH": .double(0),
+            "messageHeight": .double(16), "mediaInset": .double(36), "hasMedia": .bool(true),
+            "thumbImage": .string("media:pinned.1"), "thumbRound": .bool(round),
+            "poll": .string(""), "hasPoll": .bool(false), "pollW": .double(0), "pollH": .double(0),
         ]))
     }
 
     func testDrawnParticlesReplaceTheHostedList() throws {
-        let (runtime, _) = try run("PinnedContent(p: panel, width: width, ns: \"\")", panel: pinned(drawn: true))
-        XCTAssertNil(media("pinned:particles", in: runtime.root), legacyBehaviors[0])
-        let list = try XCTUnwrap(images(runtime.root).first { $0.style.image == "list" })
-        let dot = try XCTUnwrap(images(runtime.root).first { $0.style.image == "dot" })
-        XCTAssertEqual(list.frame.size, CGSize(width: 2, height: 138), legacyBehaviors[0])
-        XCTAssertEqual(list.style.offsetY, -47, legacyBehaviors[0])
-        XCTAssertEqual(dot.frame.size, CGSize(width: 2, height: 12), legacyBehaviors[0])
-        XCTAssertEqual(dot.style.offsetY, 9, legacyBehaviors[0])
-        let clip = try XCTUnwrap(list.parent)
-        XCTAssertEqual(clip.frame, CGRect(x: 22, y: 5, width: 2, height: 30), legacyBehaviors[0])
+        let positions: [(Int, CGFloat, CGFloat)] = [(0, -108, 18), (5, -47, 9), (9, 0, 0)]
+        for (index, listY, dotY) in positions {
+            let (runtime, _) = try run("PinnedContent(p: panel, width: width, ns: \"\")", panel: pinned(drawn: true, selected: index))
+            XCTAssertNil(media("pinned:particles", in: runtime.root), legacyBehaviors[0])
+            let list = try XCTUnwrap(images(runtime.root).first { $0.style.image == "list" })
+            let dot = try XCTUnwrap(images(runtime.root).first { $0.style.image == "dot" })
+            XCTAssertEqual(list.frame.size, CGSize(width: 2, height: 138), legacyBehaviors[0])
+            XCTAssertEqual(list.style.offsetY, listY, legacyBehaviors[0])
+            XCTAssertEqual(dot.frame.size, CGSize(width: 2, height: 12), legacyBehaviors[0])
+            XCTAssertEqual(dot.style.offsetY, dotY, legacyBehaviors[0])
+            let clip = try XCTUnwrap(list.parent)
+            XCTAssertEqual(clip.frame, CGRect(x: 22, y: 5, width: 2, height: 30), legacyBehaviors[0])
+        }
     }
 
     func testDrawnThumbnailIsALoomImage() throws {
         let (runtime, _) = try run("PinnedContent(p: panel, width: width, ns: \"\")", panel: pinned(drawn: true, items: [item()]))
         let thumb = try XCTUnwrap(images(runtime.root).first { $0.style.image == "media:pinned.1" })
         XCTAssertEqual(thumb.frame, CGRect(x: 8, y: 4, width: 30, height: 30), legacyBehaviors[1])
+        XCTAssertEqual(thumb.style.cornerRadius, 2, legacyBehaviors[1])
         XCTAssertNil(media("pinned:content", in: runtime.root), legacyBehaviors[1])
         let (round, _) = try run("PinnedContent(p: panel, width: width, ns: \"\")", panel: pinned(drawn: true, items: [item(round: true)]))
-        XCTAssertNotNil(images(round.root).first { $0.style.image == "media:pinned.1" }, legacyBehaviors[1])
+        let roundThumb = try XCTUnwrap(images(round.root).first { $0.style.image == "media:pinned.1" })
+        XCTAssertEqual(roundThumb.style.cornerRadius, 15, legacyBehaviors[1])
     }
 
     func testCopyProtectionKeepsThePreviewDrawn() throws {
@@ -156,17 +162,17 @@ final class ChatHeaderPanelContentFlowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(media("promo:content", in: off.root)).frame, CGRect(x: 20, y: 0, width: 310, height: 36), legacyBehaviors[6])
     }
 
-    private func botAd(drawn: Bool, photo: String = "", progress: String = "") -> Value {
+    private func botAd(drawn: Bool, photo: String = "", status: String = "none") -> Value {
         .record(LoomRecord([
-            "drawn": .bool(drawn), "height": .double(80), "textY": .double(50), "textWidth": .double(300), "textHeight": .double(16), "textMax": .double(340),
+            "drawn": .bool(drawn), "adHeight": .double(16), "headerHeight": .double(16), "textWidth": .double(300), "textHeight": .double(16), "textConstrainedWidth": .double(340),
             "text": .list([.record(["text": .string("Try the new bot"), "size": .double(13)])]),
-            "photo": .string(photo), "progress": .string(progress), "progressValue": .double(0.5), "progressAnimated": .bool(false), "progressBg": .string("#00000099"),
+            "photo": .string(photo), "photoStatus": .record(["kind": .string(status), "fraction": .double(0.5)]), "photoStatusIsUpdate": .bool(false),
         ]))
     }
 
     func testBotAdTextAndPhotoAreDrawn() throws {
         let body = "BotAdText(p: panel, ns: \"\")\n    BotAdMedia(p: panel, width: width, ns: \"\")"
-        let (runtime, calls) = try run(body, panel: botAd(drawn: true, photo: "media:botad.1", progress: "fetching"), height: 80)
+        let (runtime, calls) = try run(body, panel: botAd(drawn: true, photo: "media:botad.1", status: "fetching"), height: 76)
         XCTAssertNil(media("ad:text", in: runtime.root), legacyBehaviors[4])
         let text = try XCTUnwrap(texts(runtime.root).first)
         XCTAssertEqual(text.frame.minX, 20, legacyBehaviors[4])
@@ -175,10 +181,11 @@ final class ChatHeaderPanelContentFlowTests: XCTestCase {
         let photo = try XCTUnwrap(images(runtime.root).first { $0.style.image == "media:botad.1" })
         XCTAssertEqual(photo.frame.size, CGSize(width: 40, height: 40), legacyBehaviors[5])
         let control = try XCTUnwrap(element("media", in: runtime.root))
-        XCTAssertEqual(control.frame, CGRect(x: 380 - 60, y: 20, width: 40, height: 40), legacyBehaviors[5])
+        XCTAssertEqual(control.frame, CGRect(x: 380 - 60, y: 18, width: 40, height: 40), legacyBehaviors[5])
         var progress: Element?
         runtime.root.forEachDescendant { if progress == nil, $0.kind == .radialProgress { progress = $0 } }
-        XCTAssertNotNil(progress, legacyBehaviors[5])
+        XCTAssertEqual(progress?.style.text, "fetching", legacyBehaviors[5])
+        XCTAssertEqual(progress?.style.progress, 0.5, legacyBehaviors[5])
         runtime.perform(action: try XCTUnwrap(control.style.onTap), on: control)
         _ = runtime.flush()
         XCTAssertEqual(calls.taps, ["openBotAdMedia"], legacyBehaviors[5])
@@ -186,10 +193,10 @@ final class ChatHeaderPanelContentFlowTests: XCTestCase {
 
     func testBotAdSwitchOffAndVideoStayHosted() throws {
         let body = "BotAdText(p: panel, ns: \"\")\n    BotAdMedia(p: panel, width: width, ns: \"\")"
-        let (off, _) = try run(body, panel: botAd(drawn: false), height: 80)
+        let (off, _) = try run(body, panel: botAd(drawn: false), height: 76)
         XCTAssertEqual(try XCTUnwrap(media("ad:text", in: off.root)).frame, CGRect(x: 20, y: 50, width: 300, height: 16), legacyBehaviors[6])
-        XCTAssertEqual(try XCTUnwrap(media("ad:media", in: off.root)).frame, CGRect(x: 320, y: 20, width: 40, height: 40), legacyBehaviors[6])
-        let (video, _) = try run(body, panel: botAd(drawn: true), height: 80)
+        XCTAssertEqual(try XCTUnwrap(media("ad:media", in: off.root)).frame, CGRect(x: 320, y: 18, width: 40, height: 40), legacyBehaviors[6])
+        let (video, _) = try run(body, panel: botAd(drawn: true), height: 76)
         XCTAssertNotNil(media("ad:media", in: video.root), legacyBehaviors[5])
         XCTAssertNil(media("ad:text", in: video.root), legacyBehaviors[4])
     }

@@ -44,9 +44,13 @@ open class MajorNavigationController: NavigationViewController {
     }
 
     open override func push(_ controller: ViewController, _ animated: Bool = true, style: ViewControllerStyle? = nil, clearStack: Bool = false) {
+        push(controller, animated, style: style, clearStack: clearStack, while: { true })
+    }
 
+    public func push(_ controller: ViewController, _ animated: Bool = true, style: ViewControllerStyle? = nil, clearStack: Bool = false, while shouldPresent: @escaping () -> Bool) {
         assertOnMainThread()
 
+        guard shouldPresent() else { return }
         if controller.abolishWhenNavigationSame, controller.navigationIdentity == self.controller.navigationIdentity {
             return
         }
@@ -66,9 +70,9 @@ open class MajorNavigationController: NavigationViewController {
         self.controller.readyToDetach()
         
         self.controller.ableToNextController(controller, { [weak self] controller, result in
-            if result {
+            if result && shouldPresent() {
                 self?.pushDisposable.set((controller.ready.get() |> deliverOnMainQueue |> take(1)).start(next: {[weak self] _ in
-                    if let strongSelf = self {
+                    if let strongSelf = self, shouldPresent() {
 
                         let isMajorController = controller.className == NSStringFromClass(strongSelf.majorClass)
                         let shouldClearStack = clearStack || isMajorController

@@ -13,12 +13,10 @@ import Postbox
 import QuartzCore
 import SwiftSignalKit
 import TelegramContext
-import DiceCache
 import TelegramCore
-import TelegramMedia
+import LottiePlayer
 import TelegramTheme
 import TGUIKit
-import UniqueGiftBackground
 
 func qrStudioNormalizedEmoji(_ emoji: String, removingSkinTone: Bool = false) -> String {
     return String(String.UnicodeScalarView(emoji.unicodeScalars.filter { scalar in
@@ -543,8 +541,8 @@ enum QrStudioLoomLibrary {
                 }
                 if key.hasPrefix("qrStudio.giftBg:") {
                     let parts = key.split(separator: ":")
-                    if parts.count >= 2, let id = Int64(parts[1]), let gift = self.look.gifts.first(where: { $0.id == id }), let content = UniqueGiftBackgroundContent(gift: gift.gift) {
-                        return QrStudioGiftBackdropLayer(context: self.context, content: content)
+                    if parts.count >= 2, let id = Int64(parts[1]), let gift = self.look.gifts.first(where: { $0.id == id }) {
+                        return AppActions.perform(.qrStudioMakeGiftBackdropLayer, self.context, gift.gift) ?? nil
                     }
                 }
                 if key.hasPrefix("qrStudio.giftSticker:") {
@@ -940,7 +938,7 @@ enum QrStudioLoomLibrary {
                 self.applyServerLookIfNeeded()
             }))
 
-            let animatedEmoji = self.context.diceCache.animatedEmojies
+            let animatedEmoji = (AppActions.perform(.qrStudioAnimatedEmojies, self.context) ?? .single([:]))
             |> filter { !$0.isEmpty }
             |> map { stickers in
                 stickers.mapValues { $0.file._parse() }
@@ -2147,25 +2145,6 @@ enum QrStudioLoomLibrary {
         func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
             qrStudioEnsureTopDown(self.layer)
             self.layer.contentsScale = scale
-        }
-    }
-
-    private final class QrStudioGiftBackdropLayer: LoomHostedLayer {
-        private let background = UniqueGiftBackgroundLayer()
-        var layer: CALayer { background }
-        private weak var context: (any AccountContextProtocol)?
-        private let content: UniqueGiftBackgroundContent
-
-        init(context: any AccountContextProtocol, content: UniqueGiftBackgroundContent) {
-            self.context = context
-            self.content = content
-        }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-            guard let context = self.context, size.width > 0, size.height > 0 else { return }
-            self.background.renderScale = scale
-            self.background.renderColorSpace = space
-            self.background.update(context: context, content: self.content, style: .item(giftCenterY: size.height * 0.5, cornerRadius: 16.0, patternOnly: false))
         }
     }
 

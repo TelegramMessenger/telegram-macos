@@ -1,5 +1,4 @@
 import AppAnalytics
-import ChatUI
 import Cocoa
 import InAppSettings
 import InputDataUI

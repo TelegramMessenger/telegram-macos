@@ -1,3 +1,4 @@
+import TelegramMediaImages
 import Foundation
 
 enum VideoRenderUploadChunk {

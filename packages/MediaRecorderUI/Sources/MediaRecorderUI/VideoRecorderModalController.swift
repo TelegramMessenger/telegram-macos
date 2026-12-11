@@ -2,11 +2,12 @@ import Cocoa
 import AppAnalytics
 import TGUIKit
 import TelegramContext
-import TelegramMediaUtils
+import MediaSenderTypes
 import InputDataUI
 import LoomCore
+import MediaRecorder
 
-public class VideoRecorderModalController: ModalViewController {
+public class VideoRecorderModalController: ModalViewController, VideoRecorderPreviewProviding {
     private var loomContent: LoomScreenController?
     private weak var loomPreview: NSView?
 

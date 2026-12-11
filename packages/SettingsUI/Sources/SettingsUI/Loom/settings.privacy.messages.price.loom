@@ -8,7 +8,6 @@ meta buttonInset = 10
 meta buttonEnabled = "canSubmit"
 meta returnKey = "primary"
 
-import messagesPrivacy
 import text
 import ui
 
@@ -18,11 +17,20 @@ state price = ""
 state validInput = ""
 state canSubmit = false
 
+func boundedPrice(raw, maximum) {
+    let suffixStart = max(0, count(raw) - 10)
+    return replace(substring(raw, 0, suffixStart), "0", "") != "" ? maximum + 1
+        : min(maximum + 1, parseInt(substring(raw, suffixStart)) ?? 0)
+}
+
+func priceInput(raw, maximum) = raw == "" || maximum <= 0 || maximum > 2147483647 || floor(maximum) != maximum
+    ? nil : boundedPrice(raw, maximum)
+
 on input(id, raw) {
     if text.digits(raw) != raw {
         price = validInput
     } else {
-        let amount = messagesPrivacy.priceInput(raw, maximum)
+        let amount = priceInput(raw, maximum)
         if amount > maximum {
             price = str(maximum)
             ui.shake("price")
@@ -37,7 +45,7 @@ on input(id, raw) {
 on submit(id) { emit("primary") }
 on primary() {
     if price != "" {
-        let amount = messagesPrivacy.priceInput(price, maximum)
+        let amount = text.digits(price) == price ? priceInput(price, maximum) : nil
         if amount >= 1 && amount <= maximum {
             ui.done(amount)
         } else {

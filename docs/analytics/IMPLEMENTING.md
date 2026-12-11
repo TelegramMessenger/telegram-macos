@@ -345,7 +345,7 @@ Nine generation cases execute the entire production factory and receiving callba
 
 ### Rich-editor internal paste context
 
-RichTextEditorUI exposes a neutral withPasteContext wrapper from its facade to DocumentCanvasView. pasteFromPasteboard executes the entire existing import operation through it: native DocumentCodec fragment, host/private converter, then plain-string fallback. The wrapper must enclose reads/conversion and all synchronous insertion/selection callbacks, not just the host converter; the native-fragment branch bypasses that converter. Without a host wrapper the reusable editor keeps its prior behavior and has no AppAnalytics dependency.
+RichTextEditorViews exposes a neutral withPasteContext wrapper from its facade to DocumentCanvasView. pasteFromPasteboard executes the entire existing import operation through it: native DocumentCodec fragment, host/private converter, then plain-string fallback. The wrapper must enclose reads/conversion and all synchronous insertion/selection callbacks, not just the host converter; the native-fragment branch bypasses that converter. Without a host wrapper the reusable editor keeps its prior behavior and has no AppAnalytics dependency.
 
 Both Telegram hosts install the wrapper. The full editor excludes its original scope and holds an unresolved presentation across paste. Inline preview holds an unresolved presentation, excludes the stored draft origin and invalidates pending draft revisions, then performs the paste. excludeRichTextDraftAnalytics changes origin only: keep the page and do not emit richTextDraftPromise, which would reseed the live editor and lose current edits/caret. A missing draft stays missing. The inline wrapper remains functional and guarded after its weak host is released.
 

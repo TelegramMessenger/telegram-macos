@@ -14,7 +14,7 @@ component PluginModifiedBadge(pluginID) {
 }
 
 component PluginCopyUpdate(plugin) {
-    Text(plugin.pendingUpdate).font(size: 12, weight: .semibold).color(.accent).padding(h: 14, v: 10).fillWidth().id("copyUpdate:\(plugin.id)")
+    Text(plugin.pendingUpdate).font(size: 12, weight: .semibold).color(.accent).padding(h: rowInset, v: 10).fillWidth().id("copyUpdate:\(plugin.id)")
     RowSeparator()
     ActionRow(title: l10n("Plugins.ShowChanges"), id: "showChanges:\(plugin.id)", color: "accent").onTap { emit("showChanges", plugin.id) }
     RowSeparator()
@@ -34,24 +34,28 @@ component PluginEditRows(plugin) {
     }
 }
 
+component PluginTitleLines(plugin) {
+    VStack(spacing: 3, alignment: .leading) {
+        HStack(spacing: 6, alignment: .center) {
+            Text(plugin.name).font(size: 15, weight: .semibold).color(.text).lineLimit(1)
+            if plugin.modified { PluginModifiedBadge(pluginID: plugin.id) }
+            Spacer()
+        }.fillWidth()
+        Text(plugin.publisher).font(size: 12).color(.secondary).fillWidth()
+        if plugin.origin != "" {
+            Text(plugin.origin).font(size: 12, weight: .semibold).color(.accent).fillWidth()
+        } else if plugin.modified {
+            Text(plugin.editedFrom).font(size: 12).color(.secondary).fillWidth().id("editedFrom:\(plugin.id)")
+        } else {
+            Text(plugin.signer).font(size: 12).color(.secondary).fillWidth()
+        }
+    }
+}
+
 component PluginIdentity(plugin) {
-    HStack(spacing: 12, alignment: .center) {
+    HStack(spacing: 12, alignment: .top) {
         PluginIcon(plugin: plugin)
-        VStack(spacing: 3, alignment: .leading) {
-            HStack(spacing: 6, alignment: .center) {
-                Text(plugin.name).font(size: 15, weight: .semibold).color(.text).lineLimit(1)
-                if plugin.modified { PluginModifiedBadge(pluginID: plugin.id) }
-                Spacer()
-            }.fillWidth()
-            Text(plugin.publisher).font(size: 12).color(.secondary).fillWidth()
-            if plugin.origin != "" {
-                Text(plugin.origin).font(size: 12, weight: .semibold).color(.accent).fillWidth()
-            } else if plugin.modified {
-                Text(plugin.editedFrom).font(size: 12).color(.secondary).fillWidth().id("editedFrom:\(plugin.id)")
-            } else {
-                Text(plugin.signer).font(size: 12).color(.secondary).fillWidth()
-            }
-        }.grow(1)
+        PluginTitleLines(plugin: plugin).grow(1)
     }.fillWidth()
 }
 
@@ -69,20 +73,65 @@ component DetailPermissions(pluginID, title, entries) {
                         Text(grant.reason).font(size: 12).color(.text).fillWidth()
                     }.grow(1)
                     Toggle(value: grant.allowed).onChange { emit("toggleGrant", pluginID, grant.id) }.onTap { emit("toggleGrant", pluginID, grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
-                }.padding(h: 14, v: 12).fillWidth()
+                }.padding(h: rowInset, v: 12).fillWidth()
             }
         }
     }
 }
 
-component PluginDetails(plugin, journal, uninstall) {
+func pluginUpdateNotice(plugin) = plugin.updateNeedsApp
+    ? l10n("Plugins.UpdateNeedsTelegramNotice", plugin.availableUpdate, plugin.updateEngine, plugin.engine)
+    : l10n("Plugins.UpdateNeedsReview", plugin.availableUpdate)
+
+component PluginUpdates(plugin) {
+    if plugin.updates != "" {
+        SectionGap()
+        Header(text: l10n("Plugins.Updates"))
+        Card(trailing: 0) {
+            if plugin.availableUpdate != "" {
+                Text(pluginUpdateNotice(plugin)).font(size: 12, weight: .semibold).color(.accent)
+                    .padding(h: rowInset, v: 10).fillWidth().id("availableUpdate:\(plugin.id)")
+                RowSeparator()
+                if plugin.updateNeedsApp {
+                    ActionRow(title: l10n("Plugins.UpdateTelegramButton"), id: "updateApp:\(plugin.id)", color: "accent").onTap { emit("updateApp", plugin.id) }
+                } else {
+                    ActionRow(title: l10n("Plugins.ReviewUpdate"), id: "reviewUpdate:\(plugin.id)", color: "accent").onTap { emit("reviewUpdate", plugin.id) }
+                }
+                RowSeparator()
+            }
+            HStack(spacing: 10, alignment: .center) {
+                RowTitle(text: l10n("Plugins.UpdateAutomatically"))
+                Spacer()
+                Toggle(value: plugin.autoUpdate).onChange { emit("autoUpdate", plugin.id) }.onTap { emit("autoUpdate", plugin.id) }.id("autoUpdate:\(plugin.id)").accessibility(l10n("Plugins.UpdateAutomatically"))
+            }.padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth()
+            RowSeparator()
+            ActionRow(title: plugin.checkingUpdate ? l10n("Plugins.CheckingForUpdates") : l10n("Plugins.CheckForUpdates"), id: "checkUpdates:\(plugin.id)", color: "accent")
+                .onTap { if !plugin.checkingUpdate { emit("checkUpdates", plugin.id) } }
+        }
+        Footer(text: plugin.updatesCatalog ? l10n("Plugins.UpdatesFooterCatalog") : l10n("Plugins.UpdatesFooter", plugin.updates))
+    }
+}
+
+component PluginEmptyChatSwitch(plugin) {
+    SectionGap()
+    Card(trailing: 0) {
+        HStack(spacing: 10, alignment: .center) {
+            RowTitle(text: l10n("Plugins.ShowWhenNoChat"))
+            Spacer()
+            Toggle(value: plugin.emptyChat).onChange { emit("emptyChat", plugin.id) }.onTap { emit("emptyChat", plugin.id) }.id("emptyChat:\(plugin.id)").accessibility(l10n("Plugins.ShowWhenNoChat"))
+        }.padding(h: rowInset).frame(minHeight: listRowHeight).fillWidth()
+    }
+    Footer(text: l10n("Plugins.ShowWhenNoChatFooter"))
+}
+
+component PluginDetails(plugin, journal, uninstall, limit) {
     VStack(spacing: 0, alignment: .leading) {
         SectionGap()
         Card(trailing: 0) {
             VStack(spacing: 10, alignment: .leading) {
                 PluginIdentity(plugin: plugin)
                 Text(plugin.places).font(size: 12).color(.secondary).fillWidth()
-            }.padding(h: 14, v: 14).fillWidth()
+            }.padding(h: rowInset, v: 14).fillWidth()
             if plugin.undoable {
                 RowSeparator()
                 ActionRow(title: l10n("Plugins.Undo"), id: "undo:\(plugin.id)", color: "accent").onTap { emit("undo", plugin.id) }
@@ -103,6 +152,8 @@ component PluginDetails(plugin, journal, uninstall) {
                 }
             }
         }
+        if plugin.hasEmptyChat { PluginEmptyChatSwitch(plugin: plugin) }
+        PluginUpdates(plugin: plugin)
         if plugin.grants.count == 0 {
             Footer(text: l10n("Plugins.NoGrants"))
         } else {
@@ -116,16 +167,20 @@ component PluginDetails(plugin, journal, uninstall) {
         Header(text: l10n("Plugins.Journal"))
         Card(trailing: 0) {
             if journal.count == 0 {
-                Text(l10n("Plugins.EmptyJournal")).font(size: 12).color(.secondary).padding(h: 14, v: 12).fillWidth()
+                Text(l10n("Plugins.EmptyJournal")).font(size: 12).color(.secondary).padding(h: rowInset, v: 12).fillWidth()
             } else {
-                for item, i in journal key item.id {
+                for item, i in slice(journal, 0, limit) key item.id {
                     if i > 0 { RowSeparator() }
                     HStack(spacing: 10) {
                         Text(item.time).font(size: 12).color(.secondary)
                         Text(item.operation).font(size: 12).color(.text).lineLimit(1)
                         Spacer()
                         Text(item.result).font(size: 12).color(.secondary)
-                    }.padding(h: 14, v: 10).fillWidth()
+                    }.padding(h: rowInset, v: 10).fillWidth()
+                }
+                if journal.count > limit {
+                    RowSeparator()
+                    slot journalMore
                 }
             }
         }
@@ -136,4 +191,21 @@ component PluginDetails(plugin, journal, uninstall) {
             }
         }
     }.fillWidth()
+}
+
+component PluginGrantToggles(entries) {
+    Card(trailing: 0) {
+        for grant, i in entries key grant.id {
+            if i > 0 { RowSeparator() }
+            HStack(spacing: 10, alignment: .center) {
+                VStack(spacing: 4, alignment: .leading) {
+                    Text(grant.title).font(size: 13, weight: .semibold).color(.text).fillWidth()
+                    Text(grant.explanation).font(size: 12).color(.secondary).fillWidth()
+                    Text(grant.reason).font(size: 12).color(.text).fillWidth()
+                    if grant.unused == true { Text(l10n("Plugins.Permission.Unused")).font(size: 12).color(.secondary).fillWidth() }
+                }.grow(1)
+                Toggle(value: grant.allowed).onChange { emit("toggle", grant.id) }.onTap { emit("toggle", grant.id) }.id("grant:\(grant.id)").accessibility(grant.title)
+            }.padding(h: rowInset, v: 12).fillWidth()
+        }
+    }
 }

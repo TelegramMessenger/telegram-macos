@@ -28,7 +28,13 @@ final class CSearchContextState : Equatable {
         return CSearchContextState(inputQueryResult: f(self.inputQueryResult), messages: self.messages, totalCount: self.totalCount, selectedIndex: self.selectedIndex, searchState: self.searchState, tokenState: self.tokenState, peerId: self.peerId)
     }
     func updatedTokenState(_ token: TokenSearchState) -> CSearchContextState {
-        return CSearchContextState(inputQueryResult: self.inputQueryResult, messages: self.messages, totalCount: self.totalCount, selectedIndex: self.selectedIndex, searchState: self.searchState, tokenState: token, peerId: self.peerId)
+        let peerId: PeerId?
+        if case .from(_, true) = token {
+            peerId = self.peerId
+        } else {
+            peerId = nil
+        }
+        return CSearchContextState(inputQueryResult: self.inputQueryResult, messages: self.messages, totalCount: self.totalCount, selectedIndex: self.selectedIndex, searchState: self.searchState, tokenState: token, peerId: peerId)
     }
     func updatedPeerId(_ peerId: PeerId?) -> CSearchContextState {
         return CSearchContextState(inputQueryResult: self.inputQueryResult, messages: self.messages, totalCount: self.totalCount, selectedIndex: self.selectedIndex, searchState: self.searchState, tokenState: self.tokenState, peerId: peerId)
@@ -54,7 +60,7 @@ func ==(lhs: CSearchContextState, rhs: CSearchContextState) -> Bool {
             }
         }
     }
-    return lhs.inputQueryResult == rhs.inputQueryResult && lhs.tokenState == rhs.tokenState && lhs.selectedIndex == rhs.selectedIndex && lhs.totalCount == rhs.totalCount && lhs.searchState == rhs.searchState && lhs.messages.1 == rhs.messages.1
+    return lhs.inputQueryResult == rhs.inputQueryResult && lhs.tokenState == rhs.tokenState && lhs.peerId == rhs.peerId && lhs.selectedIndex == rhs.selectedIndex && lhs.totalCount == rhs.totalCount && lhs.searchState == rhs.searchState && lhs.messages.1 == rhs.messages.1
 }
 
 final class CSearchInteraction {

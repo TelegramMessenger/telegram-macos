@@ -11,19 +11,23 @@ final class AIShortcutLibraryFlowTests: XCTestCase {
         var update: ((Value) -> Void)?
     }
 
-    private let digest = AIShortcutLibraryFlowTests.item("digest", title: "Digest", pinned: true)
+    private let digest = AIShortcutLibraryFlowTests.item("digest", title: "Digest")
     private let reply = AIShortcutLibraryFlowTests.item("reply", title: "Reply", needsChat: true)
     private let starter = AIShortcutLibraryFlowTests.item("starter", title: "Starter")
 
-    private static func item(_ id: String, title: String, pinned: Bool = false, needsChat: Bool = false) -> Value {
+    private static func item(_ id: String, title: String, needsChat: Bool = false) -> Value {
         .record([
-            "id": .string(id), "title": .string(title), "icon": .string("⚡️"), "summary": .string("1 step"),
-            "pinned": .bool(pinned), "needsChat": .bool(needsChat),
+            "id": .string(id), "title": .string(title), "icon": .string(""),
+            "steps": .list([.string(needsChat ? "send" : "say")]), "needsChat": .bool(needsChat),
         ])
     }
 
-    private func library(_ saved: [Value], starters: [Value], hasContents: Bool, hasChat: Bool) -> Value {
-        .record(["saved": .list(saved), "starters": .list(starters), "hasContents": .bool(hasContents), "hasChat": .bool(hasChat)])
+    private func library(_ saved: [Value], starters: [Value], pinned: [String], hasContents: Bool, hasChat: Bool) -> Value {
+        .record([
+            "saved": .list(saved), "starters": .list(starters),
+            "pinned": .record(Dictionary(uniqueKeysWithValues: pinned.map { ($0, .bool(true)) })),
+            "hasContents": .bool(hasContents), "hasChat": .bool(hasChat),
+        ])
     }
 
     private func screen(_ calls: Calls, hasContents: Bool = true, hasChat: Bool = true) throws -> LoomRuntime {
@@ -31,7 +35,7 @@ final class AIShortcutLibraryFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/ai.shortcut.library.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let initial = library([digest, reply], starters: [starter], hasContents: hasContents, hasChat: hasChat)
+        let initial = library([digest, reply], starters: [starter], pinned: ["digest"], hasContents: hasContents, hasChat: hasChat)
         libraries.implementSource("shortcutLibrary.items") { _, _, update in
             calls.update = update
             update(initial)
@@ -122,8 +126,8 @@ final class AIShortcutLibraryFlowTests: XCTestCase {
         try pick("edit", "starter", calls, runtime)
         try pick("duplicate", "starter", calls, runtime)
         try pick("pin", "starter", calls, runtime)
-        let pinned = Self.item("saved-starter", title: "Starter", pinned: true)
-        let updated = library([digest, reply, pinned], starters: [], hasContents: true, hasChat: true)
+        let pinned = Self.item("saved-starter", title: "Starter")
+        let updated = library([digest, reply, pinned], starters: [], pinned: ["digest", "saved-starter"], hasContents: true, hasChat: true)
         calls.update?(updated)
         _ = runtime.flush()
         XCTAssertTrue(elements(runtime, matching: { $0.style.id == "shortcut.starter" }).isEmpty)
@@ -131,6 +135,9 @@ final class AIShortcutLibraryFlowTests: XCTestCase {
         try pick("unpin", "saved-starter", calls, runtime)
         XCTAssertEqual(calls.actions, ["edit|nil|new", "edit|starter|shortcut.starter", "duplicate|starter|Starter copy", "setPinned|starter|true", "setPinned|saved-starter|false"])
         XCTAssertEqual(runtime.value(of: "library"), updated)
+        XCTAssertEqual(elements(runtime, matching: { $0.style.image == "icon.shortcutLibraryPinned" }).count, 2)
+        calls.update?(library([digest, reply, pinned], starters: [], pinned: ["digest"], hasContents: true, hasChat: true))
+        XCTAssertEqual(elements(runtime, matching: { $0.style.image == "icon.shortcutLibraryPinned" }).count, 1)
     }
 
     func testDeleteAsksFirstAndUsesThePinnedShortcutWarning() throws {
@@ -147,7 +154,7 @@ final class AIShortcutLibraryFlowTests: XCTestCase {
         XCTAssertEqual(calls.confirmation.map(\.text), ["deleteConfirmed", "Delete Digest?", "AIShortcut.ChipMenu.RemovedFromAllChats", "AIAssistant.Shortcuts.Delete"])
         XCTAssertTrue(runtime.handle("deleteConfirmed"))
         XCTAssertTrue(runtime.handle("deleteConfirmed"))
-        let updated = library([reply], starters: [starter], hasContents: true, hasChat: true)
+        let updated = library([reply], starters: [starter], pinned: [], hasContents: true, hasChat: true)
         calls.update?(updated)
         _ = runtime.flush()
         XCTAssertEqual(calls.actions, ["delete|digest"])
@@ -165,7 +172,7 @@ final class AIShortcutLibraryFlowTests: XCTestCase {
         runtime.performMove(loop, from: 0, to: 0)
         runtime.performMove(loop, from: 0, to: 1)
         XCTAssertEqual(calls.actions, ["move|digest|1"])
-        let updated = library([reply, digest], starters: [starter], hasContents: true, hasChat: true)
+        let updated = library([reply, digest], starters: [starter], pinned: ["digest"], hasContents: true, hasChat: true)
         calls.update?(updated)
         XCTAssertEqual(elements(runtime, matching: { $0.style.id.hasPrefix("shortcut.") }).map(\.style.id), ["shortcut.reply", "shortcut.digest", "shortcut.starter"])
         XCTAssertEqual(runtime.value(of: "library"), updated)

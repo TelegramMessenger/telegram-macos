@@ -31,3 +31,163 @@ test "the actions shimmer starts after its wait and ends after its length" {
     advance(200)
     expect(!element("glare").exists)
 }
+
+test "staking stays hidden before a pool position arrives" {
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(!element("stakingPayout").exists)
+    expect(!element("staking").exists)
+}
+
+test "an open round without withdrawals has no payout" {
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 0],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(!element("stakingPayout").exists)
+}
+
+test "the pool payout shows even before history catches up" {
+    scenario("stakingAmount")
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 12340000000],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(element("stakingPayout").text == "12.34 unlocks in 2:12")
+    expect(element("stakingPayout").frame.y < element("staking").frame.y)
+    tap("stakingPayout")
+    expectCall("walletHome.openStaking", args: ["withdrawal", 12340000000, 1800000132, "stakingPayout"])
+    set(visible: true, stakingNow: 1800000132)
+    handle("change", args: ["stakingNow"])
+    expect(!element("stakingPayout").exists)
+    expectCall("walletStaking.refresh")
+}
+
+test "a single reconciled withdrawal supplies the payout amount" {
+    scenario("stakingAmount")
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 0],
+        "withdrawals": ["later-withdrawal-طلب-معلق": ["amount": 12340000000, "closesAt": 1800000132]],
+        "withdrawalAmounts": [12340000000],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(element("stakingPayout").text == "12.34 unlocks in 2:12")
+    expect(element("stakingPayout").frame.y < element("staking").frame.y)
+    tap("stakingPayout")
+    expectCall("walletHome.openStaking", args: ["withdrawal", 12340000000, 1800000132, "stakingPayout"])
+}
+
+test "two reconciled withdrawals supply the payout total in RTL layout" {
+    scenario("stakingSumRTL")
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 0],
+        "withdrawals": ["earlier-withdrawal": ["amount": 3000000000, "closesAt": 1800000132], "later-withdrawal-طلب-معلق": ["amount": 12340000000, "closesAt": 1800000132]],
+        "withdrawalAmounts": [3000000000, 12340000000],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(element("stakingPayout").text == "15.34 unlocks in 2:12")
+    expect(element("stakingPayout").frame.y < element("staking").frame.y)
+    tap("stakingPayout")
+    expectCall("walletHome.openStaking", args: ["withdrawal", 15340000000, 1800000132, "stakingPayout"])
+}
+
+test "a withdrawal with unknown amount still shows a countdown" {
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 0],
+        "withdrawals": ["later-withdrawal-طلب-معلق": ["amount": nil, "closesAt": 1800000132]],
+        "withdrawalAmounts": [nil],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(element("stakingPayout").text == "Withdrawal unlocks in 2:12")
+    expect(element("stakingPayout").frame.y < element("staking").frame.y)
+    tap("stakingPayout")
+    expectCall("walletHome.openStaking", args: ["withdrawal", nil, 1800000132, "stakingPayout"])
+}
+
+test "one unknown withdrawal makes the payout total unknown" {
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 0],
+        "withdrawals": ["earlier-withdrawal": ["amount": nil, "closesAt": 1800000132], "later-withdrawal-طلب-معلق": ["amount": 12340000000, "closesAt": 1800000132]],
+        "withdrawalAmounts": [nil, 12340000000],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(element("stakingPayout").text == "Withdrawal unlocks in 2:12")
+    expect(element("stakingPayout").frame.y < element("staking").frame.y)
+    tap("stakingPayout")
+    expectCall("walletHome.openStaking", args: ["withdrawal", nil, 1800000132, "stakingPayout"])
+}
+
+test "the pool payout takes priority over withdrawal estimates" {
+    scenario("stakingPoolTotal")
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 8000000000],
+        "withdrawals": ["earlier-withdrawal": ["amount": nil, "closesAt": 1800000132], "later-withdrawal-طلب-معلق": ["amount": 12340000000, "closesAt": 1800000132]],
+        "withdrawalAmounts": [nil, 12340000000],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(element("stakingPayout").text == "8 unlocks in 2:12")
+    expect(element("stakingPayout").frame.y < element("staking").frame.y)
+    tap("stakingPayout")
+    expectCall("walletHome.openStaking", args: ["withdrawal", 8000000000, 1800000132, "stakingPayout"])
+    set(staking: ["available": false])
+    handle("change", args: ["staking"])
+    expect(!element("stakingPayout").exists)
+}
+
+test "a round closed at the history snapshot has no payout" {
+    set(stakingNow: 1799999999, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000000, "depositsClosed": false, "halted": false, "staked": 0, "pending": 12340000000],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(!element("stakingPayout").exists)
+}
+
+test "pool data from a screen without history has no payout" {
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": 0.042, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 12340000000]
+    ])
+    handle("change", args: ["staking"])
+    expect(!element("stakingPayout").exists)
+}
+
+test "an unavailable APR displays as zero percent" {
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": nil, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 0],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(!element("stakingPayout").exists)
+    expect(contains(element("staking").text, "Earn 0% per year"))
+}
+
+test "a negative APR displays as zero percent" {
+    set(stakingNow: 1800000000, staking: [
+        "separator": ".",
+        "info": ["apr": -0.03, "closesAt": 1800000132, "depositsClosed": false, "halted": false, "staked": 0, "pending": 0],
+        "historyAt": 1800000000
+    ])
+    handle("change", args: ["staking"])
+    expect(!element("stakingPayout").exists)
+    expect(contains(element("staking").text, "Earn 0% per year"))
+}

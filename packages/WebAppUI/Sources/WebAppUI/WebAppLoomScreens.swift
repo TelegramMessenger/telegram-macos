@@ -1,4 +1,7 @@
+import FeatureNavigation
 import InputDataUI
+import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 public enum WebAppLoomScreens {
@@ -19,6 +22,17 @@ public enum WebAppLoomScreens {
                 return nil
             }
             return WebAppEmojiStatusPermissionLoomLibrary.make(context: context, bot: bot, account: account)
+        }
+        AppActions.register(.featureOpenMainMiniApp) { context, bot in
+            BrowserStateContext.get(context).open(tab: .mainapp(bot: bot, source: .generic))
+        }
+        AppActions.register(.featureHasOpenMiniApps) { context, _ in
+            BrowserStateContext.get(context).fullState()
+                |> map { $0.opened.contains { $0.data.peer != nil } }
+                |> distinctUntilChanged
+        }
+        AppActions.register(.featureBringMiniAppsToFront) { context, _ in
+            BrowserStateContext.get(context).browser?.makeKeyAndOrderFront()
         }
     }
 }

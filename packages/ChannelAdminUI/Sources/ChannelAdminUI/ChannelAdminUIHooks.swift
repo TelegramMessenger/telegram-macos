@@ -19,6 +19,8 @@ public struct ChannelAdminUIHooks {
     public let getAudioPlayer: (any AccountContextProtocol) -> APController?
     public let makeInlineAudioPlayerContextObject: (APController, any AccountContextProtocol) -> Any
     public let showInlineAudioPlayer: (APController, any AccountContextProtocol) -> Void
+    public var selectAdminCandidate: (any AccountContextProtocol, PeerId, String) -> Signal<(PeerId, ChannelParticipant?)?, NoError> = { _, _, _ in .complete() }
+    public var chatMessagePhoto: (Account, ImageMediaReference, NSSize, CGFloat) -> Signal<ImageDataTransformation, NoError> = { _, _, _, _ in .complete() }
 
     public init(messageWithUpdatedTimestamp: @escaping (Message, Int32) -> Message,
                 getAudioPlayer: @escaping (any AccountContextProtocol) -> APController?,

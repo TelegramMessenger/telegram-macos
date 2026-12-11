@@ -1,10 +1,10 @@
 import Cocoa
-import HiddenChats
+import HiddenChatHooks
+import PeerAvatarHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -18,16 +18,15 @@ enum ShareCloudFolderLoomLibrary {
         filter: ChatListFilter,
         link: ExportedChatFolderLink?,
         updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void
-    ) -> (state: [String: Value], meta: [String: Value], libraries: LoomLibraries, images: LoomPeerAvatars, onResult: (Value) -> Void) {
-        let visibility = HiddenChatsContext.context(for: context.account).current
+    ) -> (state: [String: Value], meta: [String: Value], libraries: LoomLibraries, images: any FeaturePeerAvatarSource, onResult: (Value) -> Void) {
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
         let linkIds = link?.peerIds ?? []
         let visibleLinkIds = linkIds.filter { visibility.isVisible($0) }
         let hiddenLinkIds = Set(linkIds).subtracting(visibleLinkIds)
-        let included = filter.data?.includePeers.peers ?? []
-        let includedIds = Set(included)
-        let ids = filter.data == nil ? [] : (linkIds + included).uniqueElements.filter { visibility.isVisible($0) }
+        let visibleIncludedIds = (filter.data?.includePeers.peers ?? []).filter { visibility.isVisible($0) }
+        let ids = filter.data == nil ? [] : (visibleLinkIds + visibleIncludedIds).uniqueElements
         let libraries = LoomLibraries([LoomTelegramLibraries.shareCloudFolder])
-        let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let request = ShareCloudFolderLinkRequest()
 
         libraries.implementSource("shareCloudFolder.peers") { _, _, update in
@@ -37,8 +36,8 @@ enum ShareCloudFolderLoomLibrary {
             let disposable = (peers |> deliverOnMainQueue).start(next: { peers in
                 let visible = peers.compactMap { $0 }.filter { ($0 as? TelegramGroup)?.migrationReference == nil }
                 avatars.update(visible)
-                request.eligibleIds = visible.filter { peerCanBeSharedInFolder($0) }.map(\.id)
-                update(peerData(visible, included: includedIds))
+                request.eligibleIds.formUnion(visible.filter { peerCanBeSharedInFolder($0) }.map(\.id))
+                update(peerData(visible))
             })
             return { disposable.dispose() }
         }
@@ -57,15 +56,15 @@ enum ShareCloudFolderLoomLibrary {
         libraries.implementAction("shareCloudFolder.save") { args, call in
             let event = args[0].text
             let selected = Set(args[2].asList?.map(\.text) ?? [])
-            let visibleIds = request.eligibleIds.filter { selected.contains(String($0.toInt64())) }
-            guard let link, !visibleIds.isEmpty else {
+            let allowed = request.eligibleIds.union(visibleLinkIds)
+            let visibleIds = allowed.filter { selected.contains(String($0.toInt64())) }
+            guard let link, !visibleIds.isEmpty, Set(visibleIds.map { String($0.toInt64()) }) == selected else {
                 call.send(event, [.string("failed")])
                 return
             }
-            let peerIds = visibleIds + linkIds.filter { hiddenLinkIds.contains($0) }
-            let edit = context.engine.peers.editChatFolderLink(filterId: filter.folderSharingId, link: link, title: args[1].text, peerIds: peerIds, revoke: false)
-                |> map { ShareCloudFolderLinkResult.saved($0) }
-                |> `catch` { _ -> Signal<ShareCloudFolderLinkResult, NoError> in .single(.failed) }
+            let chosen = visibleIds.union(hiddenLinkIds)
+            let peerIds = linkIds.filter { chosen.contains($0) } + visibleIds.subtracting(linkIds).sorted()
+            let edit = folderSharingEditLink(context: context, filterId: filter.folderSharingId, link: link, title: args[1].text, peerIds: Set(peerIds) == Set(linkIds) ? nil : peerIds)
             request.start(edit, window: context.window, event: event, call: call)
         }
         libraries.implementAction("shareCloudFolder.delete") { args, call in
@@ -83,15 +82,19 @@ enum ShareCloudFolderLoomLibrary {
             request.start(outcome, window: context.window, event: args[0].text, call: call)
         }
 
-        return (input(filter: filter, link: link, visibleLinkIds: visibleLinkIds), presentation(link), libraries, avatars, { value in
+        return (input(filter: filter, link: link, visibleLinkIds: visibleLinkIds, visibleIncludedIds: visibleIncludedIds), presentation(link), libraries, avatars, { value in
             guard let link else { return }
             request.finish(value, original: link, updated: updated)
         })
     }
 
-    static func input(filter: ChatListFilter, link: ExportedChatFolderLink?, visibleLinkIds: [PeerId]) -> [String: Value] {
-        [
-            "folderName": .string(filter.title),
+    static func input(filter: ChatListFilter, link: ExportedChatFolderLink?, visibleLinkIds: [PeerId], visibleIncludedIds: [PeerId]) -> [String: Value] {
+        let includedIds = visibleIncludedIds.reduce(into: [String: Value]()) { ids, id in
+            ids[String(id.toInt64())] = .bool(true)
+        }
+        return [
+            "folderName": filter.data == nil ? .null : .string(filter.title),
+            "includedIds": .record(includedIds),
             "link": link.map { link in
                 .record([
                     "url": .string(link.link),
@@ -106,16 +109,15 @@ enum ShareCloudFolderLoomLibrary {
         link == nil ? ["button": .null] : [:]
     }
 
-    static func peerData(_ peers: [Peer], included: Set<PeerId>) -> Value {
-        let sorted = peers.filter { peerCanBeSharedInFolder($0) } + peers.filter { !peerCanBeSharedInFolder($0) }
-        let records = sorted.map { peer -> Value in
+    static func peerData(_ peers: [Peer]) -> Value {
+        let records = peers.map { peer -> Value in
             .record([
                 "id": .string(String(peer.id.toInt64())),
-                "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                "title": .string(peer.displayTitle),
+                "title": .string(FeaturePeerAvatars.peerDisplayTitle(peer)),
                 "eligible": .bool(peerCanBeSharedInFolder(peer)),
-                "included": .bool(included.contains(peer.id)),
-                "kind": .string(peer.isBot ? "bot" : peer.isUser ? "user" : peer.isChannel ? "channel" : "group"),
+                "bot": .bool(peer.isBot),
+                "user": .bool(peer.isUser),
+                "channel": .bool(peer.isChannel),
             ])
         }
         return .record(["ready": .bool(true), "peers": .list(records)])
@@ -126,20 +128,45 @@ private enum ShareCloudFolderLinkResult {
     case saved(ExportedChatFolderLink)
     case deleted
     case failed
+    case unresolved
 
     var status: String {
         switch self {
         case .saved: return "saved"
         case .deleted: return "deleted"
         case .failed: return "failed"
+        case .unresolved: return "unresolved"
         }
+    }
+}
+
+private func folderSharingEditLink(context: any AccountContextProtocol, filterId: Int32, link: ExportedChatFolderLink, title: String, peerIds: [PeerId]?) -> Signal<ShareCloudFolderLinkResult, NoError> {
+    let resolved: Signal<Bool, NoError>
+    if let peerIds {
+        resolved = context.engine.data.get(EngineDataMap(peerIds.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0) }))
+        |> map { peers in
+            peerIds.allSatisfy { id in
+                guard let peer = peers[id] ?? nil else { return false }
+                return PeerReference(peer._asPeer()) != nil
+            }
+        }
+    } else {
+        resolved = .single(true)
+    }
+    return resolved |> mapToSignal { resolved -> Signal<ShareCloudFolderLinkResult, NoError> in
+        guard resolved else {
+            return .single(.unresolved)
+        }
+        return context.engine.peers.editChatFolderLink(filterId: filterId, link: link, title: title, peerIds: peerIds, revoke: false)
+        |> map { ShareCloudFolderLinkResult.saved($0) }
+        |> `catch` { _ -> Signal<ShareCloudFolderLinkResult, NoError> in .single(.failed) }
     }
 }
 
 private final class ShareCloudFolderLinkRequest {
     private let disposable = MetaDisposable()
     private var result: ShareCloudFolderLinkResult?
-    var eligibleIds: [PeerId] = []
+    var eligibleIds: Set<PeerId> = []
 
     func start(_ signal: Signal<ShareCloudFolderLinkResult, NoError>, window: Window, event: String, call: LoomCall) {
         result = nil
@@ -162,7 +189,7 @@ private final class ShareCloudFolderLinkRequest {
         switch result {
         case let .saved(link): updated(original, link)
         case .deleted: updated(original, nil)
-        case .failed: break
+        case .failed, .unresolved: break
         }
     }
 

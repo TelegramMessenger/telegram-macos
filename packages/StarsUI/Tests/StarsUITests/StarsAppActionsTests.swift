@@ -2,6 +2,8 @@ import Cocoa
 import XCTest
 import AppAnalytics
 import ChatModeTypes
+import FeatureNavigation
+import InputDataUI
 import Postbox
 import SwiftSignalKit
 import TGUIKit
@@ -50,6 +52,16 @@ final class StarsAppActionsTests: XCTestCase {
         AppActions.unregister(.starsUpdateBirthday)
         AppActions.unregister(.starsOpenAffiliatePeer)
         super.tearDown()
+    }
+
+    func testPurchaseInstallerRegistersBothPurchaseActions() {
+        StarsHooks.installPurchaseAppActions()
+        defer {
+            AppActions.unregister(.featureShowStarsPurchase)
+            AppActions.unregister(.featureShowStarsPurchaseForStoryReply)
+        }
+        XCTAssertTrue(AppActions.isRegistered(.featureShowStarsPurchase))
+        XCTAssertTrue(AppActions.isRegistered(.featureShowStarsPurchaseForStoryReply))
     }
 
     func testStarsAppActionsRegisterByTypedKey() {

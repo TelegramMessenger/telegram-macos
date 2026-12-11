@@ -328,104 +328,105 @@ class SharedAccountContext {
         
 
         let differenceDisposable = MetaDisposable()
-        let _ = (accountManager.accountRecords()
-            |> map { view -> (AccountRecordId?, [AccountRecordId: AccountAttributes], (AccountRecordId, Bool)?) in
-                var result: [AccountRecordId: AccountAttributes] = [:]
-                for record in view.records {
-                    let isLoggedOut = record.attributes.contains(where: { attribute in
-                        if case .loggedOut = attribute {
-                            return true
-                        } else {
-                            return false
-                        }
-                    })
-                    if isLoggedOut {
-                        continue
+        typealias AccountRecordsSnapshot = (AccountRecordId?, [AccountRecordId: AccountAttributes], (AccountRecordId, Bool)?)
+        let mappedRecords: Signal<AccountRecordsSnapshot, NoError> = accountManager.accountRecords() |> map { view -> AccountRecordsSnapshot in
+            var result: [AccountRecordId: AccountAttributes] = [:]
+            for record in view.records {
+                let isLoggedOut = record.attributes.contains(where: { attribute in
+                    if case .loggedOut = attribute {
+                        return true
+                    } else {
+                        return false
                     }
-
-                    let isTestingEnvironment = record.attributes.contains(where: { attribute in
-                        if case let .environment(environment) = attribute, case .test = environment.environment {
-                            return true
-                        } else {
-                            return false
-                        }
-                    })
-
-                    var sortIndex: Int32 = 0
-                    for attribute in record.attributes {
-                        if case let .sortOrder(sortOrder) = attribute {
-                            sortIndex = sortOrder.order
-                        }
-                    }
-
-                    result[record.id] = AccountAttributes(sortIndex: sortIndex, isTestingEnvironment: isTestingEnvironment)
+                })
+                if isLoggedOut {
+                    continue
                 }
-                let authRecord: (AccountRecordId, Bool)? = view.currentAuthAccount.flatMap({ authAccount in
-                    let isTestingEnvironment = authAccount.attributes.contains(where: { attribute in
-                        if case let .environment(environment) = attribute, case .test = environment.environment {
-                            return true
-                        } else {
-                            return false
-                        }
-                    })
-                    return (authAccount.id, isTestingEnvironment)
+
+                let isTestingEnvironment = record.attributes.contains(where: { attribute in
+                    if case let .environment(environment) = attribute, case .test = environment.environment {
+                        return true
+                    } else {
+                        return false
+                    }
                 })
 
-                return (view.currentRecord?.id, result, authRecord)
+                var sortIndex: Int32 = 0
+                for attribute in record.attributes {
+                    if case let .sortOrder(sortOrder) = attribute {
+                        sortIndex = sortOrder.order
+                    }
+                }
+
+                result[record.id] = AccountAttributes(sortIndex: sortIndex, isTestingEnvironment: isTestingEnvironment)
             }
-            |> distinctUntilChanged(isEqual: { lhs, rhs in
-                if lhs.0 != rhs.0 {
-                    return false
-                }
-                if lhs.1 != rhs.1 {
-                    return false
-                }
-                if lhs.2?.0 != rhs.2?.0 {
-                    return false
-                }
-                if lhs.2?.1 != rhs.2?.1 {
-                    return false
-                }
-                return true
+            let authRecord: (AccountRecordId, Bool)? = view.currentAuthAccount.flatMap({ authAccount in
+                let isTestingEnvironment = authAccount.attributes.contains(where: { attribute in
+                    if case let .environment(environment) = attribute, case .test = environment.environment {
+                        return true
+                    } else {
+                        return false
+                    }
+                })
+                return (authAccount.id, isTestingEnvironment)
             })
-            |> deliverOnMainQueue).start(next: { primaryId, records, authRecord in
+
+            return (view.currentRecord?.id, result, authRecord)
+        }
+        let distinctRecords: Signal<AccountRecordsSnapshot, NoError> = mappedRecords |> distinctUntilChanged(isEqual: { lhs, rhs in
+            if lhs.0 != rhs.0 {
+                return false
+            }
+            if lhs.1 != rhs.1 {
+                return false
+            }
+            if lhs.2?.0 != rhs.2?.0 {
+                return false
+            }
+            if lhs.2?.1 != rhs.2?.1 {
+                return false
+            }
+            return true
+        })
+        let deliveredRecords: Signal<AccountRecordsSnapshot, NoError> = distinctRecords |> deliverOnMainQueue
+        let _ = deliveredRecords.start(next: { primaryId, records, authRecord in
                 var addedSignals: [Signal<AddedAccountResult, NoError>] = []
                 var addedAuthSignal: Signal<UnauthorizedAccount?, NoError> = .single(nil)
                 for (id, attributes) in records {
                     if self.activeAccountsValue?.accounts.firstIndex(where: { $0.0 == id}) == nil {
                         let resetBackup = DeveloperAppResetBackupStore(accountBasePath: rootPath + "/" + accountRecordIdPathName(id), accountId: id, encryptionParameters: encryptionParameters)
-                        addedSignals.append(loadDeveloperAppResetBackup(store: resetBackup)
-                            |> deliverOnMainQueue
-                            |> mapToSignal { backupData -> Signal<AccountResult, DeveloperAppResetBackupError> in
-                                return accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: attributes.isTestingEnvironment, backupData: backupData?.data, auxiliaryMethods: telegramAccountAuxiliaryMethods)
-                                |> map { result in
-                                    if case .authorized = result {
-                                        try? resetBackup.completeRestoration(backupData)
-                                    }
-                                    return result
+                        let backupOnMain: Signal<DeveloperAppResetBackup?, DeveloperAppResetBackupError> = loadDeveloperAppResetBackup(store: resetBackup) |> deliverOnMainQueue
+                        let openedAccount: Signal<AccountResult, DeveloperAppResetBackupError> = backupOnMain |> mapToSignal { backupData -> Signal<AccountResult, DeveloperAppResetBackupError> in
+                            let rawAccount: Signal<AccountResult, NoError> = accountWithId(accountManager: accountManager, networkArguments: networkArguments, id: id, encryptionParameters: encryptionParameters, supplementary: supplementary, isSupportUser: false, rootPath: rootPath, beginWithTestingEnvironment: attributes.isTestingEnvironment, backupData: backupData?.data, auxiliaryMethods: telegramAccountAuxiliaryMethods)
+                            let restoredAccount: Signal<AccountResult, NoError> = rawAccount |> map { result in
+                                if case .authorized = result {
+                                    try? resetBackup.completeRestoration(backupData)
                                 }
-                                |> castError(DeveloperAppResetBackupError.self)
+                                return result
                             }
-                            |> `catch` { _ -> Signal<AccountResult, NoError> in
-                                Logger.shared.log("Account", "Could not open encrypted reset backup")
-                                return .single(.upgrading(0.0))
-                            }
-                            |> map { result -> AddedAccountResult in
-                                switch result {
-                                case let .authorized(account):
-                                    #if SHARE
-                                    setupAccount(account)
-                                    #else
-                                    setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
-                                    #endif
+                            return restoredAccount |> castError(DeveloperAppResetBackupError.self)
+                        }
+                        let safeAccount: Signal<AccountResult, NoError> = openedAccount |> `catch` { _ -> Signal<AccountResult, NoError> in
+                            Logger.shared.log("Account", "Could not open encrypted reset backup")
+                            return .single(.upgrading(0.0))
+                        }
+                        let addedAccount: Signal<AddedAccountResult, NoError> = safeAccount |> map { result -> AddedAccountResult in
+                            switch result {
+                            case let .authorized(account):
+                                #if SHARE
+                                setupAccount(account)
+                                #else
+                                setupAccount(account, fetchCachedResourceRepresentation: fetchCachedResourceRepresentation, transformOutgoingMessageMedia: transformOutgoingMessageMedia)
+                                #endif
 
-                                    return .ready(id, account, attributes.sortIndex)
-                                case let .upgrading(progress):
-                                    return .upgrading(progress)
-                                default:
-                                    return .ready(id, nil, attributes.sortIndex)
-                                }
-                            })
+                                return .ready(id, account, attributes.sortIndex)
+                            case let .upgrading(progress):
+                                return .upgrading(progress)
+                            default:
+                                return .ready(id, nil, attributes.sortIndex)
+                            }
+                        }
+                        addedSignals.append(addedAccount)
 
                     }
                 }

@@ -7,7 +7,6 @@ import LoomUI
 import Postbox
 import TelegramContext
 import TelegramCore
-import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import TGUIKit

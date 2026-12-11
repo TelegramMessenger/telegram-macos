@@ -29,6 +29,7 @@ public final class LoomPluginPanels {
 
     private weak var parent: NSWindow?
     private let theme: () -> LoomTheme
+    private let localize: (String) -> String
     private let persistence: URL
     private let dock: Dock
     private var placements: [String: LoomPluginPanelPlacement]
@@ -47,10 +48,12 @@ public final class LoomPluginPanels {
     }
 
     public init(parent: NSWindow, persistence: URL, theme: @escaping () -> LoomTheme,
+                localize: @escaping (String) -> String = { Bundle.main.localizedString(forKey: $0, value: nil, table: nil) },
                 placements: [String: LoomPluginPanelPlacement]? = nil, dock: @escaping Dock) {
         self.parent = parent
         self.persistence = persistence
         self.theme = theme
+        self.localize = localize
         self.dock = dock
         self.placements = placements ?? (try? Self.preparePlacements(at: persistence)) ?? [:]
     }
@@ -76,7 +79,7 @@ public final class LoomPluginPanels {
             throw LoomPluginError.unavailable("The plugin document could not be opened")
         }
         let panel = LoomPluginPanel(key: key, contribution: contribution, session: session,
-                                    placement: placement, view: view, parent: parent, theme: theme())
+                                    placement: placement, view: view, parent: parent, theme: theme(), localize: localize)
         panels[panel.id] = panel
         panel.onSave = { [weak self, weak panel] in if let panel { self?.save(panel) } }
         panel.onClose = { [weak self, weak panel] in if let panel { self?.close(panel.id) } }
@@ -242,14 +245,16 @@ private final class LoomPluginPanel: NSObject, NSWindowDelegate {
     private var dragging = false
 
     init(key: String, contribution: LoomPluginContribution, session: LoomPluginSession, placement: LoomPluginPanelPlacement,
-         view: LoomView, parent: NSWindow, theme: LoomTheme) {
+         view: LoomView, parent: NSWindow, theme: LoomTheme, localize: @escaping (String) -> String) {
         self.key = key
         self.contribution = contribution
         self.session = session
         self.placement = placement
         self.parent = parent
         window = LoomPluginWindow(contentRect: placement.frame, styleMask: [.titled, .closable, .resizable, .utilityWindow], backing: .buffered, defer: false)
-        body = PluginPanelBody(view: view, session: session, title: contribution.title, author: session.manifest.name, theme: theme)
+        body = PluginPanelBody(view: view, session: session, title: contribution.title, author: session.manifest.name, theme: theme,
+                               ownsHeader: session.manifest.extensions.first { $0.id == contribution.entryID }?.drawsOwnHeader == true,
+                               localize: localize)
         super.init()
         window.delegate = self
         window.title = session.manifest.name
@@ -394,17 +399,33 @@ private final class PluginPanelBody: NSView {
     private let view: LoomView
     private weak var session: LoomPluginSession?
     private let chrome: LoomView
+    let floating: LoomPluginFloatingChrome?
+    private let localize: (String) -> String
     private var collapsed = false
     var onAction: ((String) -> Void)?
 
-    init(view: LoomView, session: LoomPluginSession, title: String, author: String, theme: LoomTheme) {
+    init(view: LoomView, session: LoomPluginSession, title: String, author: String, theme: LoomTheme, ownsHeader: Bool,
+         localize: @escaping (String) -> String) {
         self.view = view
         self.session = session
-        chrome = LoomPluginInterface.view("plugin.panel", theme: theme, state: ["title": .string(title), "author": .string(author)])
+        self.localize = localize
+        chrome = LoomPluginInterface.view("plugin.panel", theme: theme, state: ["title": .string(title), "author": .string(author)], localize: localize)
+        floating = ownsHeader ? LoomPluginFloatingChrome(name: author, icon: "", theme: theme, leading: [], trailing: [],
+                                                         localize: localize, images: nil) : nil
         super.init(frame: .zero)
         addSubview(view)
-        addSubview(chrome)
-        addSubview(grip)
+        if let floating {
+            floating.host.wantsLayer = true
+            grip.content = view
+            grip.showsHandle(theme)
+            floating.host.addSubview(grip, positioned: .below, relativeTo: nil)
+            addSubview(floating.host)
+            floating.onAction = { [weak self] action in self?.onAction?(action) }
+            session.hostChrome = floating
+        } else {
+            addSubview(chrome)
+            addSubview(grip)
+        }
         chrome.onEmit = { [weak self] action, _ in self?.onAction?(action) }
     }
 
@@ -418,7 +439,9 @@ private final class PluginPanelBody: NSView {
             context.libraries = view.runtime.libraries ?? .standard
             view.update(theme: context)
         }
-        chrome.update(theme: LoomUIContext(theme: theme, localize: { $0 }))
+        chrome.update(theme: LoomUIContext(theme: theme, localize: localize))
+        floating?.retheme(theme)
+        if floating != nil { grip.showsHandle(theme) }
     }
 
     func update(pinned: Bool, collapsed: Bool, docked: Bool) {
@@ -427,11 +450,32 @@ private final class PluginPanelBody: NSView {
         chrome.publish("pinned", .bool(pinned))
         chrome.publish("collapsed", .bool(collapsed))
         chrome.publish("docked", .bool(docked))
+        if let floating {
+            var controls: [LoomPluginChromeControl] = []
+            if !docked {
+                controls.append(LoomPluginChromeControl(id: "pin", symbol: pinned ? "pin.fill" : "pin",
+                                                        label: localize(pinned ? "Plugins.Panel.Unpin" : "Plugins.Panel.Pin")))
+                controls.append(LoomPluginChromeControl(id: "collapse", symbol: collapsed ? "chevron.down" : "chevron.up",
+                                                        label: localize(collapsed ? "Plugins.Panel.Expand" : "Plugins.Panel.Collapse")))
+            }
+            controls.append(LoomPluginChromeControl(id: "dock", symbol: docked ? "macwindow" : "sidebar.right",
+                                                    label: localize(docked ? "Plugins.Panel.Undock" : "Plugins.Panel.Dock")))
+            if docked { controls.append(LoomPluginChromeControl(id: "close", symbol: "xmark", label: localize("Plugins.Close"))) }
+            floating.setControls(leading: [], trailing: controls)
+        }
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
+        if let floating {
+            floating.host.frame = bounds
+            grip.frame = NSRect(x: 0, y: 0, width: bounds.width, height: min(LoomPluginFloatingChrome.band, bounds.height))
+            let insets = floating.layout(width: bounds.width, leadingObstruction: 0)
+            session?.chromeInsetsChanged(insets)
+            if !collapsed { view.frame = bounds }
+            return
+        }
         let height = min(50, bounds.height)
         chrome.frame = NSRect(x: 0, y: bounds.maxY - height, width: bounds.width, height: height)
         grip.frame = NSRect(x: 0, y: bounds.maxY - height, width: max(36, bounds.width - 248), height: height)
@@ -439,24 +483,51 @@ private final class PluginPanelBody: NSView {
     }
 }
 
-private final class PluginPanelGrip: NSView {
+final class PluginPanelGrip: NSView {
+    static let strip: CGFloat = 10
+    static let handleSize = CGSize(width: 36, height: 4)
     var onDrag: ((NSEvent) -> Void)?
+    weak var content: LoomView?
+    private(set) var handle: CALayer?
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        guard let content, let parent = superview, point.y - frame.minY >= Self.strip else { return hit }
+        return content.hasControl(at: content.convert(point, from: parent)) ? nil : hit
+    }
+
     override func mouseDown(with event: NSEvent) { onDrag?(event) }
+
+    override func scrollWheel(with event: NSEvent) {
+        if let content { content.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+    }
+
+    func showsHandle(_ theme: LoomTheme) {
+        wantsLayer = true
+        let handle = self.handle ?? CALayer()
+        if self.handle == nil {
+            handle.cornerRadius = Self.handleSize.height / 2
+            layer?.addSublayer(handle)
+            self.handle = handle
+        }
+        handle.backgroundColor = theme.color(nil, default: "secondary").copy(alpha: 0.45)
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        guard let handle else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        handle.frame = CGRect(x: (bounds.width - Self.handleSize.width) / 2, y: 4,
+                              width: Self.handleSize.width, height: Self.handleSize.height)
+        CATransaction.commit()
+    }
 }
 
 final class LoomPluginWindow: NSPanel {
-    var verifiesDirectInput = false
-    private(set) var handlingDirectInput = false
-
-    override func sendEvent(_ event: NSEvent) {
-        guard verifiesDirectInput else { super.sendEvent(event); return }
-        let previous = handlingDirectInput
-        handlingDirectInput = (event.type == .leftMouseUp || event.type == .keyDown)
-            && event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == 0
-        defer { handlingDirectInput = previous }
-        super.sendEvent(event)
-    }
-
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         guard screen != nil || !NSScreen.screens.isEmpty else { return frameRect }
         return super.constrainFrameRect(frameRect, to: screen)

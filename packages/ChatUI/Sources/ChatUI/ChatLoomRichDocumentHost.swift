@@ -1,7 +1,7 @@
 import Cocoa
 import CoreText
 import InAppSettings
-import InstantPageUI
+import InstantPageRendering
 import LoomCore
 import LoomUI
 import MessageUtils

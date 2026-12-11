@@ -15,6 +15,12 @@ state setPhoto = false
 state preview = nil from peerInfo.photoConfirmation()
 state submitted = false
 
+func compactName(user) {
+    let name = find([user.firstName, user.lastName, user.phone], value => value != nil && value != "")
+    let deleted = user.firstName == nil && user.lastName == nil
+    return user.anonymous ? l10n("ChatList.AuthorHidden") : (name ?? (deleted ? l10n("Peer.DeletedUser") : " "))
+}
+
 on primary() {
     if preview != nil && !submitted {
         submitted = true
@@ -33,7 +39,8 @@ Screen {
                 Image(preview.proposed).frame(width: 50, height: 50).contentMode("fit").cornerRadius(25).clip()
                     .accessibility(l10n("VoiceOver.Common.Photo"), role: "image")
             }.frame(width: 150, height: 50)
-            Text(setPhoto ? l10n("UserInfo.SetPhoto.Confirm", preview.name, preview.name) : l10n("UserInfo.Suggest.Confirm", preview.name))
+            let name = compactName(preview)
+            Text(setPhoto ? l10n("UserInfo.SetPhoto.Confirm", name, name) : l10n("UserInfo.Suggest.Confirm", name))
                 .font(.body).color(.listGray).textAlign(.center).fillWidth().padding(h: 34, top: 12)
         }.id("preview").fillWidth()
     }

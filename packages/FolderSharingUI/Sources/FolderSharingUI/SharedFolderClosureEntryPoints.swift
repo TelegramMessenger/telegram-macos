@@ -11,9 +11,9 @@ public enum JoinCloudFolderMode {
     case joinChats(updates: ChatFolderUpdates,content: ChatFolderLinkContents, filter: ChatListFilter)
     case remove(filter: ChatListFilter, peers: [Peer], default: [PeerId])
     case sharedLinks(filter: ChatListFilter, links:[ExportedChatFolderLink])
-    var initialSelection: Set<PeerId>? {
+    var initialSelection: [PeerId]? {
         if case let .remove(_, _, defaults) = self {
-            return Set(defaults)
+            return defaults
         }
         return nil
     }

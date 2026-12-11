@@ -4,7 +4,8 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import TelegramMedia
+import MediaPlayerCore
+import VideoPreload
 import TelegramContext
 import ChatModeTypes
 import PerfLab

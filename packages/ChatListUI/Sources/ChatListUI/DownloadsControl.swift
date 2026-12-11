@@ -8,7 +8,9 @@ import Cocoa
 import Localization
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import InputDataUI
 import LoomCore
 import LoomUI

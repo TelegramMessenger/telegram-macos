@@ -8,14 +8,14 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def production_initialization():
-    source = (ROOT / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+    source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
     body = source.split('    private func startInitialization() {', 1)[1].split('        if Thread.isMainThread,', 1)[0]
     return '        if self.animation.type == .webm {' + body.split('        if self.animation.type == .webm {', 1)[1]
 
 
 class WebMInitializationTests(unittest.TestCase):
     def test_cache_preparation_never_blocks_main_or_animation_queue(self):
-        media = ROOT / 'packages/TelegramMedia/Sources'
+        media = ROOT / 'packages/LottiePlayer/Sources/LottiePlayer'
         cache = (media / 'LottieBufferCompressor.swift').read_text().split('private final class CacheRemovable', 1)[0]
         cache = '\n'.join(line for line in cache.splitlines() if not line.startswith('import '))
         codec = (media / 'LottieFrameCodec.swift').read_text()

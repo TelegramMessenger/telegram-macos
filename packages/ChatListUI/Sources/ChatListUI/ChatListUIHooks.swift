@@ -8,7 +8,6 @@ import TelegramContext
 import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
-import ChatUI
 
 public protocol ChatListForwardAction: NavigationModalAction {
     var messages: [Message] { get }
@@ -22,7 +21,6 @@ public protocol ChatListPeerInfoController: ViewController {
 public protocol ChatListChatController: ViewController {
     func inheritAnalyticsContext(_ context: AnalyticsContext)
     var chatLocation: ChatLocation { get }
-    var chatInteraction: ChatInteraction { get }
 }
 
 protocol ChatListControllerKind: ViewController {

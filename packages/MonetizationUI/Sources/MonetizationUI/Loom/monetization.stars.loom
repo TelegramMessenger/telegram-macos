@@ -65,7 +65,7 @@ component OverviewAmount(stars, usd, label) {
             Text(spans: [["text": amount, "size": 15, "weight": "medium"]] + usdSpans(usd, " ≈")).padding(leading: 22)
         }.fillWidth()
         Text(label).font(size: 13).color(.secondary)
-    }.padding(h: 14, v: 12).fillWidth().accessibility(label, value: amount + " " + l10n("VoiceOver.Common.Stars") + ", ≈" + usd)
+    }.padding(h: rowInset, v: 12).fillWidth().accessibility(label, value: amount + " " + l10n("VoiceOver.Common.Stars") + ", ≈" + usd)
 }
 
 component BalanceAction(label, enabled, seconds = -1) {
@@ -103,7 +103,7 @@ component BalanceCard() {
                     if dashboard.showAds {
                         BalanceAction(label: l10n("Stars.Balance.BuyAds"), enabled: dashboard.adsUrl != nil).id("ads").onTap { if dashboard.adsUrl != nil { navigate.link(dashboard.adsUrl) } }
                     }
-                }.fillWidth().padding(h: 14, bottom: 14)
+                }.fillWidth().padding(h: rowInset, bottom: 14)
             }.fillWidth().fillHeight()
         }.frame(height: 147).fillWidth()
     }
@@ -158,7 +158,7 @@ component OverviewSkeleton() {
     VStack(spacing: 7, alignment: .leading) {
         SkeletonShape(width: 150, height: 16, radius: 6)
         SkeletonShape(width: 96, height: 10, radius: 5)
-    }.padding(h: 14, top: 13, bottom: 14).frame(height: 61, alignment: .top).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"))
+    }.padding(h: rowInset, top: 13, bottom: 14).frame(height: 61, alignment: .top).fillWidth().accessibility(l10n("VoiceOver.Common.Loading"))
 }
 
 Screen {
@@ -185,7 +185,7 @@ Screen {
                         SkeletonShape(width: 90, height: 10, radius: 5)
                         Spacer()
                         Rect().background(color(light: "black", dark: "white", opacity: 0.07)).frame(height: 40).cornerRadius(10).fillWidth().margin(bottom: 24)
-                    }.padding(h: 14).frame(height: 147).fillWidth()
+                    }.padding(h: rowInset).frame(height: 147).fillWidth()
                 }
                 SectionGap()
                 Header(text: l10n("Monetization.TransactionsTitle"))
@@ -199,7 +199,7 @@ Screen {
                             }
                             Spacer()
                             SkeletonShape(width: 58, height: 11, radius: 5.5)
-                        }.padding(h: 14).frame(height: 50).fillWidth()
+                        }.padding(h: rowInset).frame(height: 50).fillWidth()
                         if i < 2 { RowSeparator() }
                     }
                 }

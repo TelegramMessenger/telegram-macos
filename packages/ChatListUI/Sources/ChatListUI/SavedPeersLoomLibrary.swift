@@ -1,11 +1,11 @@
-import AlertsUI
+import BasicAlerts
+import LockdownDialogs
 import AppAnalytics
-import ChatUI
+import ChatHistoryModel
 import HiddenChats
 import Localization
 import LoomCore
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -60,8 +60,8 @@ enum SavedPeersLoomLibrary {
             })
             return { disposable.dispose() }
         }
-        libraries.implement("savedPeers.menuAllowed") { _ in
-            .bool(!context.isFrozen)
+        libraries.implement("savedPeers.isFrozen") { _ in
+            .bool(context.isFrozen)
         }
         libraries.implementAction("savedPeers.trackMenu") { args, _ in
             switch args.first?.asString {
@@ -73,9 +73,9 @@ enum SavedPeersLoomLibrary {
                 break
             }
         }
-        libraries.implementAction("savedPeers.preview") { _, _ in
-            guard !context.isFrozen else { return }
-            ChatListRowItem.previewChat(peerId: context.peerId, peer: context.myPeer, context: context)
+        libraries.implementAction("savedPeers.preview") { args, _ in
+            guard !context.isFrozen, let id = args.first?.asString.flatMap(Int64.init) else { return }
+            ChatListRowItem.previewSavedChat(peerId: context.peerId, threadId: id, context: context)
         }
         libraries.implementAction("savedPeers.openInWindow") { _, _ in
             guard !context.isFrozen else { return }
@@ -86,14 +86,12 @@ enum SavedPeersLoomLibrary {
             Analytics.shared.send(AnalyticsEvents.menuSelect(chatListItem: pinned.isTruthy ? .unpin : .pin, screen: .chatSavedChats))
             let signal = context.engine.peers.toggleForumChannelTopicPinned(id: context.peerId, threadId: id)
             _ = (signal |> deliverOnMainQueue).startStandalone(error: { error in
-                let message: String
                 switch error {
                 case let .limitReached(count):
-                    message = L.chatList.contextPinErrorTopics(count)
+                    call.send("pinError", [.int(count)])
                 default:
-                    message = L.unscoped.unknownError
+                    call.send("pinError", [.null])
                 }
-                call.send("pinError", [.string(message)])
             })
         }
         libraries.implementAction("savedPeers.reorder") { args, _ in
@@ -125,7 +123,7 @@ enum SavedPeersLoomLibrary {
             _ = confirmLockdownDestructiveActionSignal(for: context.window, title: title, information: information, action: title).start(next: { confirmed in
                 guard confirmed, !context.isFrozen else { return }
                 _ = context.engine.peers.removeForumChannelThread(id: context.peerId, threadId: id).start()
-                closeDeletedSavedChat(context: context, threadId: id)
+                AppActions.perform(.chatCloseDeletedSavedChat, context, id)
             })
         }
         return screen
@@ -135,11 +133,30 @@ enum SavedPeersLoomLibrary {
         .record([
             "query": .string(query),
             "items": .list(peers.map { peer in
-                .record([
-                    "id": .string(String(peer.id.toInt64())),
-                    "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                    "title": .string(peer._asPeer().displayTitle),
-                ])
+                var fields: [String: Value] = ["id": .string(String(peer.id.toInt64()))]
+                switch peer {
+                case let .user(user):
+                    if user.id.isAnonymousSavedMessages {
+                        fields["anonymous"] = .bool(true)
+                    } else if let firstName = user.firstName, let lastName = user.lastName {
+                        fields["fullName"] = .string(firstName + " " + lastName)
+                    } else {
+                        fields["names"] = .list([
+                            user.firstName.map(Value.string) ?? .null,
+                            user.lastName.map(Value.string) ?? .null,
+                            user.phone.map(Value.string) ?? .null,
+                        ])
+                    }
+                case let .legacyGroup(group):
+                    fields["title"] = .string(group.title)
+                case let .channel(channel):
+                    fields["title"] = .string(channel.title)
+                case let .community(community):
+                    fields["title"] = .string(community.title)
+                case .secretChat:
+                    break
+                }
+                return .record(fields)
             }),
         ])
     }

@@ -9,7 +9,7 @@ meta structuralAnimation = 0
 import avatarConstructor
 import ui
 
-state data = ["ready": false, "letters": [], "emojis": [:], "stickers": [:], "gradients": [], "patterns": []] from avatarConstructor.state("🤖")
+state data = ["ready": false, "names": [], "emojis": [:], "stickers": [:], "gradients": [], "patterns": []] from avatarConstructor.state("🤖")
 state patternRows = []
 state defaultEmoji = nil
 state defaultSticker = nil
@@ -44,6 +44,22 @@ func currentText() = item == "m" && seeded ? monogram : nil
 func limit() = 2 + (1 - zoom)
 func clamp(v) = min(limit(), max(0 - limit(), v))
 func previewData() = ["bg": color, "file": currentFile(), "text": currentText(), "zoom": zoom, "x": ox, "y": oy]
+func initials(names) = join(map(names, name => upper(substring(name ?? "", 0, 1))), "")
+func swatchColor(rgb) = "#" + upper(padStart(hex(rgb), 6, "0"))
+
+func fitted(size, width, height) {
+    let scale = min(width / max(1, size.width), height / max(1, size.height))
+    return ["width": floor(size.width * scale), "height": floor(size.height * scale)]
+}
+
+func stickerSize(card) {
+    let side = min(200, card.width / 2.2)
+    return card.stickerDimensions == nil ? ["width": side, "height": side] : fitted(card.stickerDimensions, side, side)
+}
+
+func effectSize(card, sticker) = card.effectDimensions == nil
+    ? ["width": 0, "height": 0]
+    : fitted(card.effectDimensions, sticker.width * 1.5, sticker.height * 1.5)
 
 func emojiSource(emojis) = emojis.matching != nil ? "matching" : "first"
 func stickerSource(stickers) = stickers.saved != nil ? "saved" : (stickers.recent != nil ? "recent" : (stickers.installed != nil ? "installed" : nil))
@@ -61,7 +77,7 @@ on change(name) {
         defaultEmoji = data.emojis[emoji]
         defaultSticker = source != nil ? data.stickers[source] : nil
         if data.ready && !seeded {
-            monogram = join(data.letters, "")
+            monogram = initials(data.names)
             seeded = true
         }
     }
@@ -154,7 +170,7 @@ component ItemRow(entry, selected, hot) {
 
 component Swatch(swatch, selected) {
     ZStack(alignment: .topLeading) {
-        Rect().gradient(colors: swatch.colors, start: [0.5, 1], end: [0.5, 0]).frame(width: 35, height: 35).cornerRadius(17.5)
+        Rect().gradient(colors: map(swatch.colors, rgb => swatchColor(rgb)), start: [0.5, 1], end: [0.5, 0]).frame(width: 35, height: 35).cornerRadius(17.5)
         if selected {
             Rect().frame(width: 31, height: 31).cornerRadius(15.5).border(.background, 2).margin(leading: 2, top: 2)
         }
@@ -193,7 +209,7 @@ component Backgrounds() {
                     for swatch in data.gradients key swatch.id {
                         Swatch(swatch: swatch, selected: swatch.id == color)
                     }
-                }.padding(h: 20)
+                }.padding(h: pageInset)
             }.frame(height: 35).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "none")
             SectionGap()
             Caption(text: l10n("Avatar.Background.Patters"))
@@ -278,6 +294,8 @@ component RightPane() {
 }
 
 component PremiumPreview(card) {
+    let sticker = stickerSize(card)
+    let effect = effectSize(card, sticker)
     ZStack(alignment: .topLeading) {
         Rect().backdrop(material: card.dark ? "dark" : "light").fillWidth().fillHeight().onTap {}.accessibility(role: "none").id("premiumMaterial")
         ImageButton(image: "icon.glassClose", width: 36, height: 36, scale: 1.03)
@@ -285,21 +303,21 @@ component PremiumPreview(card) {
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { emit("premiumEvent", "close") }
         VStack(spacing: 0) {
             ZStack {
-                Media(card.sticker).frame(width: card.stickerWidth, height: card.stickerHeight).id("premiumSticker")
-                if card.effectHeight > 0 {
-                    Media(card.effect).frame(width: card.effectWidth, height: card.effectHeight)
-                        .offset(x: (card.effectWidth - card.stickerWidth) / 2 - 15, y: -1).id("premiumEffect")
+                Media(card.sticker).frame(width: sticker.width, height: sticker.height).id("premiumSticker")
+                if effect.height > 0 {
+                    Media(card.effect).frame(width: effect.width, height: effect.height)
+                        .offset(x: (effect.width - sticker.width) / 2 - 15, y: -1).id("premiumEffect")
                 }
-            }.frame(height: max(card.effectHeight, card.stickerHeight)).pixelCenter()
+            }.frame(height: max(effect.height, sticker.height)).pixelCenter()
             Spacer()
             Text(l10n("Stickers.Preview.Premium")).font(size: 13).color(.secondary).textAlign(.center)
-                .padding(h: 20, bottom: 10)
+                .padding(h: pageInset, bottom: 10)
             ZStack {
                 Rect().fillWidth().fillHeight().gradient(type: "shimmer", colors: ["clear", "#ffffff4d"], static: true).accessibility(role: "none")
                 HStack(spacing: 10) {
                     Text(l10n("Stickers.Premium.Unlock")).font(size: 13, weight: .medium).color(.white)
                     Media("lottie:premium_unlock:tint").frame(width: 24, height: 24).color(.white).accessibility(role: "none")
-                }.padding(h: 20).frame(height: 40)
+                }.padding(h: pageInset).frame(height: 40)
             }.frame(height: 40).cornerRadius(20).clip()
                 .gradient(colors: ["#6b93ff", "#976fff", "#e46ace"], angle: 0)
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")

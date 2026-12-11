@@ -7,7 +7,8 @@ import aiAgentEditor
 import ui
 
 state callNotesSupported = false
-state otherCallAgent = false
+state callAgentId = nil
+state otherCallAgent = nil
 
 func templates() = [
     ["id": "calls", "name": "AIAssistant.SidebarController.CallNotes", "symbol": "phone.fill", "summary": "AIAssistant.SidebarController.CallNotesSummary", "instructions": "AIAssistant.SidebarController.CallNotesInstructions", "callNotes": true, "colors": ["#34c759", "#1f9e57"]],
@@ -42,7 +43,7 @@ component TemplateRow(t) {
             "instructions": t.instructions == "" ? "" : l10n(t.instructions),
             "callNotes": t.callNotes,
             "showsCallNotes": callNotesSupported && t.callNotes,
-            "otherCallAgent": otherCallAgent
+            "otherCallAgent": otherCallAgent ?? (callAgentId != nil)
         ])
     }
 }

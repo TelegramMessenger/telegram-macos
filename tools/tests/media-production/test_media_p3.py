@@ -40,13 +40,13 @@ class MediaP3RoutingTests(unittest.TestCase):
         self.assertIn('failPlayback(seekId:', source)
 
     def test_fragment_timing_never_parses_in_the_app(self):
-        source = (MEDIA / 'HLSNative/HLSNativePartStore.swift').read_text()
+        source = (ROOT / 'packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartStore.swift').read_text()
         self.assertIn('isolatedMediaTiming(path: tempFile.path, fragment: true)', source)
         self.assertNotIn('extractFFMpegMediaInfo(', source)
         self.assertNotIn('HLSFragmentTiming.parse(', source)
 
     def test_gallery_scrubbing_uses_the_quarantined_source(self):
-        source = (MEDIA / 'MediaPlayerFramePreview.swift').read_text()
+        source = (ROOT / 'packages/GalleryUI/Sources/GalleryUI/MediaPlayerFramePreview.swift').read_text()
         self.assertIn('IsolatedMediaFramePreviewSource(queue: queue', source)
         self.assertNotIn('UniversalSoftwareVideoSource', source)
         self.assertNotIn('._cgImage!', source)

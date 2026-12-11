@@ -38,5 +38,5 @@ VStack(spacing: 0, alignment: .leading) {
         for row, i in table.rows key row.id {
             TableRow(row: row, column: min(table.column, max(1, width / 1.5 - 40) + 20), titleColor: table.titleColor, last: i == count(table.rows) - 1, width: width)
         }
-    }.background(.card).cornerRadius(20).border(.separator, 1).clip().fillWidth()
-}.padding(h: 20).fillWidth().id("table")
+    }.background(.card).cornerRadius(cardCornerRadius).border(.separator, 1).clip().fillWidth()
+}.padding(h: pageInset).fillWidth().id("table")

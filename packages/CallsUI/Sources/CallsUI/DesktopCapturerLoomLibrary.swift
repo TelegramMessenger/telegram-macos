@@ -30,26 +30,24 @@ enum DesktopCapturerLoomLibrary {
 
     static func permissionText(_ text: String) -> Value {
         let markdown = LoomMarkdown.parse(text)
-        let bold = NSAttributedString.Key("weight")
+        let bold = NSAttributedString.Key("bold")
         let link = NSAttributedString.Key("link")
         let attributed = NSMutableAttributedString(string: markdown.string)
         for range in markdown.bold {
-            attributed.addAttribute(bold, value: "bold", range: range)
+            attributed.addAttribute(bold, value: true, range: range)
         }
         for item in markdown.links {
             attributed.addAttribute(link, value: item.target, range: item.range)
         }
-        var spans: [Value] = []
+        var runs: [Value] = []
         attributed.enumerateAttributes(in: NSRange(location: 0, length: attributed.length)) { attributes, range, _ in
-            var span: [String: Value] = ["text": .string((markdown.string as NSString).substring(with: range))]
-            if let weight = attributes[bold] as? String { span["weight"] = .string(weight) }
-            if let target = attributes[link] as? String {
-                span["link"] = .string(target)
-                span["color"] = .string("accent")
-            }
-            spans.append(.record(span))
+            runs.append(.record([
+                "text": .string((markdown.string as NSString).substring(with: range)),
+                "bold": .bool(attributes[bold] != nil),
+                "link": (attributes[link] as? String).map(Value.string) ?? .null,
+            ]))
         }
-        return .list(spans)
+        return .list(runs)
     }
 
     static func make(context: DesktopCapturerSession) -> LoomLibraries {

@@ -6,6 +6,7 @@ import RangeSet
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import InstantPageRendering
 
 final class InstantPageAudioPlayback: NSObject, APDelegate {
     private let context: any AccountContextProtocol

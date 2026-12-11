@@ -1,7 +1,6 @@
 import Cocoa
 import AlertsUI
 import AppAnalytics
-import BoostUI
 import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette
@@ -15,9 +14,8 @@ import Localization
 import MessageUtils
 import ObjcUtils
 import Postbox
-import PremiumStatusUI
-import PremiumUI
-import StarsUI
+import FeatureNavigation
+import InputDataUI
 import Strings
 import SwiftSignalKit
 import TGUIKit
@@ -28,6 +26,7 @@ import TelegramCore
 import TelegramMediaUtils
 import TelegramTheme
 import TelegramUtils
+import Quartz.ImageKit
 
 struct ChatHistoryRowActions {
     var stableId: AnyHashable
@@ -286,7 +285,7 @@ extension ChatHistoryRowActions {
                 let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: origin)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                prem(with: PremiumBoardingController(context: context, source: .saved_tags, openFeatures: true, analyticsContext: origin), for: context.window)
+                AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .savedTags, true, nil, origin))
             }
             
             let builtin = context.reactions.stateValue
@@ -695,7 +694,7 @@ extension ChatHistoryRowActions {
                             } else {
                                 if case .custom = value, !isSelected(value.reaction), !context.isPremium && parsedFile.isPremiumEmoji, !contains {
                                     showModalText(for: context.window, text: L.customReaction.premiumAlert, callback: { _ in
-                                        prem(with: PremiumBoardingController(context: context, source: .premium_stickers), for: context.window)
+                                        AppActions.perform(.featureShowPremiumBoarding, context, (context.window, .premiumStickers, false, nil, nil))
                                     })
                                 } else {
                                     chatAnalyticsReact(value.reaction, message: message, isTags: isTags, via: .rightClick)
@@ -802,7 +801,7 @@ extension ChatHistoryRowActions {
 }
 
 extension ChatHistoryRowActions {
-    static func adminBadgeInteraction(_ view: NSView, context: any AccountContextProtocol, chatInteraction: ChatInteraction, message: Message?, authorId adminBadgeAuthorId: PeerId?,
+    static func adminBadgeInteraction(morphSource: (() -> NSView?)?, context: any AccountContextProtocol, chatInteraction: ChatInteraction, message: Message?, authorId adminBadgeAuthorId: PeerId?,
                                       canEdit adminBadgeCanEdit: Bool, tag: String, rankType adminBadgeRankType: AdminBadgeType) {
         let origin: AnalyticsContext
         if let message, !message.containsSecretMedia {
@@ -818,13 +817,13 @@ extension ChatHistoryRowActions {
             let presentation = targetOrigin.beginPresentation()
             defer { presentation.end() }
             let fetchParticipant = context.peerChannelMemberCategoriesContextsManager.fetchParticipant(peerId: peerId, participantId: authorId)
-            _ = targetOrigin.preservingPresentation(showModalProgress(signal: fetchParticipant, for: context.window)).start(next: { [weak view] rendered in
+            _ = targetOrigin.preservingPresentation(showModalProgress(signal: fetchParticipant, for: context.window)).start(next: { rendered in
                 guard let rendered = rendered else { return }
                 let deliveredOrigin = targetOrigin.restricting(peerId: rendered.peer.id).restricting(peerId: rendered.participant.peerId)
                 let presentation = deliveredOrigin.beginPresentation()
                 defer { presentation.end() }
                 if let controller = ChatHistoryUIHooks.shared.makeChannelParticipantControllerObserved(context, peerId, rendered, analyticsContext: deliveredOrigin) {
-                    showModal(with: controller, for: context.window, morphSource: { [weak view] in view })
+                    showModal(with: controller, for: context.window, morphSource: morphSource)
                 }
             })
         } else {

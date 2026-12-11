@@ -39,8 +39,8 @@ public class InstantVideoPIP: ViewController, APDelegate {
     
     private let video = GIFPlayerView()
     private var page: LoomScreenController?
-    private var ring: Value = InstantVideoPIPLoomLibrary.ring(nil)
-    private var ringUpdate: ((Value) -> Void)?
+    private var playback: APState?
+    private var playbackUpdate: ((APState?) -> Void)?
     private var dragStart: NSPoint?
 
     private var timebase: CMTimebase? = nil {
@@ -77,11 +77,11 @@ public class InstantVideoPIP: ViewController, APDelegate {
         guard let page = InstantVideoPIPLoomLibrary.page(
             context: context,
             video: video,
-            ring: { [weak self] update in
+            playback: { [weak self] update in
                 guard let self else { return {} }
-                self.ringUpdate = update
-                update(self.ring)
-                return { [weak self] in self?.ringUpdate = nil }
+                self.playbackUpdate = update
+                update(self.playback)
+                return { [weak self] in self?.playbackUpdate = nil }
             },
             place: { [weak self] point, animated in
                 self?.page?.view._change(pos: point, animated: animated)
@@ -350,8 +350,8 @@ public class InstantVideoPIP: ViewController, APDelegate {
         guard controller === self.controller, song.stableId == currentMessage?.chatStableId else {
             return
         }
-        ring = InstantVideoPIPLoomLibrary.ring(song.state)
-        ringUpdate?(ring)
+        playback = song.state
+        playbackUpdate?(playback)
     }
     public func songDidStartPlaying(song:APSongItem, for controller:APController, animated: Bool) {
         

@@ -145,6 +145,8 @@ open class Window: NSWindow {
     private var responders:[ResponderObserver] = []
     private var mouseHandlers:[UInt:[MouseObserver]] = [:]
     private var isWindowFrameMouseGesture = false
+    private var isSystemWindowDragGesture = false
+    static var dragsOnControlCommandGesture: () -> Bool = { UserDefaults.standard.bool(forKey: "NSWindowShouldDragOnGesture") }
     private var saver:WindowSaver?
     public  var initFromSaver:Bool = false
     public  var copyhandler:(()->Void)? = nil
@@ -572,10 +574,37 @@ open class Window: NSWindow {
         return hitView !== contentView && !hitView.isDescendant(of: contentView)
     }
 
+    func startsSystemWindowDrag(_ event: NSEvent) -> Bool {
+        event.type == .leftMouseDown && event.modifierFlags.contains([.control, .command]) && isMovable && !isFullScreen && Window.dragsOnControlCommandGesture()
+    }
+
+    private func routesToSystemWindowDrag(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown:
+            isSystemWindowDragGesture = startsSystemWindowDrag(event)
+            return isSystemWindowDragGesture
+        case .leftMouseDragged:
+            return isSystemWindowDragGesture
+        case .leftMouseUp:
+            let routes = isSystemWindowDragGesture
+            isSystemWindowDragGesture = false
+            return routes
+        default:
+            return false
+        }
+    }
+
+    func belongsToInputMethod(_ event: NSEvent) -> Bool {
+        guard event.keyCode != KeyboardKey.Escape.rawValue, event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return false }
+        guard let client = firstResponder as? NSTextInputClient else { return false }
+        return client.hasMarkedText()
+    }
+
     func routeKeyDown(_ event: NSEvent, isKeyWindow: () -> Bool) -> KeyHandlerResult {
         applyResponderIfNeeded(event)
         cleanUndefinedHandlers()
 
+        if belongsToInputMethod(event) { return .invokeNext }
         guard let key = KeyboardKey(rawValue: event.keyCode) else { return .invokeNext }
         if let globalHandlers = keyHandlers[.All]?.sorted(by: >) {
             for handler in globalHandlers {
@@ -598,6 +627,11 @@ open class Window: NSWindow {
     }
 
     open override func sendEvent(_ event: NSEvent) {
+
+        if routesToSystemWindowDrag(event) {
+            super.sendEvent(event)
+            return
+        }
 
         if sheets.isEmpty, let responder = firstResponder as? WindowFocusedEventResponder {
             switch event.type {

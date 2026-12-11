@@ -57,7 +57,7 @@ state video = [
 state drag = null
 state level = 0
 state animating = false
-state captions = "" from peerCallChrome.captions()
+state captions = [] from peerCallChrome.captions()
 state elapsed = 0 from peerCallChrome.elapsed(data.statusKind == "timer" ? data.timerStart : nil)
 
 func chromeOpacity() = data.hideOutside ? 0 : 1
@@ -153,19 +153,48 @@ component CaptionPanel() {
     let left = overlaps && preview.x + preview.width / 2 < data.width / 2
     let leading = left ? previewRight : 18
     let trailing = overlaps && !left ? previewLeft : data.width - 18
-    let caption = peerCallChrome.captionLayout(captions, trailing - leading, bottom - top)
-    if caption != nil {
-        ZStack(alignment: .topLeading) {
-            Rect().frame(width: caption.width, height: caption.height)
-                .color("#121212@0.92").cornerRadius(12, curve: "continuous").border("#ffffff@0.16", 1).clip()
-                .accessibility(role: "none")
-            Text(spans: caption.spans).font(size: 15, weight: .medium).color("#ffffff").smoothFonts()
-                .frame(width: caption.width, height: caption.height)
-                .accessibility(role: "staticTextValue", value: caption.text).id("callCaptionText")
-        }.frame(width: caption.width, height: caption.height)
-            .margin(leading: floor((leading + trailing - caption.width) / 2), top: floor(bottom - caption.height))
-            .animation(chromeSpring()).id("callCaptions")
+    let bandHeight = max(0, min(bottom - top, 156))
+    let visible = slice(captions, max(0, count(captions) - (bandHeight >= 128 ? 2 : 1)), count(captions))
+    let bubbleMaxWidth = trailing - leading - 34
+    let compact = bandHeight < 52
+    if bandHeight >= 34 && bubbleMaxWidth >= 80 {
+        ZStack(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 6) {
+                for line in visible key line.id {
+                    CaptionRow(line: line, maxWidth: bubbleMaxWidth, lines: line.id == last(visible).id && !compact ? 2 : 1, compact: compact)
+                }
+            }.animation(chromeSpring())
+        }.frame(width: trailing - leading, height: bandHeight)
+            .margin(leading: leading, top: bottom - bandHeight).id("callCaptions")
     }
+}
+
+func captionTail(text) {
+    let length = count(text)
+    return length > 90 ? "…" + substring(text, length - 88) : text
+}
+
+component CaptionRow(line, maxWidth, lines, compact) {
+    let tail = captionTail(line.text)
+    HStack(alignment: .bottom, spacing: 8) {
+        ZStack {
+            if !line.own && data.avatar != "" {
+                Image(data.avatar).frame(width: 26, height: 26).clip().cornerRadius(13, curve: "continuous")
+            } else {
+                Rect().frame(width: 26, height: 26).color(line.own ? "#3e88f7" : "#6d7580").cornerRadius(13, curve: "continuous")
+                Text(upper(substring(line.name, 0, 1))).font(size: 12, weight: .semibold).color("#ffffff")
+            }
+        }.frame(width: 26, height: 26).accessibility(role: "none").id("captionAvatar_\(line.id)")
+        VStack(alignment: .leading, spacing: 1) {
+            if !compact {
+                Text(line.name).font(size: 12, weight: .medium).color(line.own ? "#8ec5ff" : "#ffd88a").lineLimit(1)
+            }
+            Text(tail).font(size: 15, weight: .regular).color("#ffffff").lineLimit(lines).smoothFonts()
+                .accessibility(role: "staticTextValue", value: line.text).id("callCaptionText_\(line.id)")
+        }.padding(leading: 12, top: 7, trailing: 12, bottom: 8).frame(maxWidth: maxWidth)
+            .background("#25272eb8").cornerRadius(16, curve: "continuous").border("#ffffff@0.12", 1)
+            .animation(chromeSpring())
+    }.transition("fade|fade/0.2").animation(chromeSpring()).id("callCaption_\(line.id)")
 }
 
 component SignalBars(reception) {
@@ -518,7 +547,7 @@ ZStack(alignment: .topLeading) {
         .opacity(chromeOpacity()).animation(chromeSpring())
         .id("topButtons")
 
-        if captions != "" && !keyRevealed() {
+        if count(captions) > 0 && !keyRevealed() {
             CaptionPanel()
         }
 

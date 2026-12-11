@@ -5,8 +5,7 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import Localization
-import AlertsUI
-import SystemPermissions
+import ModalAlerts
 import BuildConfig
 import LocalAuthentication
 
@@ -186,8 +185,16 @@ final class PasscodeLock: PasscodeLockSession {
         }))
     }
 
+    private static var biometricPolicy: LAPolicy {
+        if #available(macOS 10.15, *) {
+            return .deviceOwnerAuthenticationWithBiometricsOrWatch
+        } else {
+            return .deviceOwnerAuthentication
+        }
+    }
+
     func callTouchId(tryAnotherWay: Bool = false) {
-        laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : .applicationPolicy, localizedReason: L.passcode.unlockTouchIdReason) { [weak self] (success, evaluateError) in
+        laContext.evaluatePolicy(tryAnotherWay ? .deviceOwnerAuthentication : Self.biometricPolicy, localizedReason: L.passcode.unlockTouchIdReason) { [weak self] (success, evaluateError) in
             if (success) {
                 Queue.mainQueue().async {
                     self?.deviceKeyRecovery.cancel()

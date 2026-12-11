@@ -1,9 +1,9 @@
 import Cocoa
+import PeerAvatarHooks
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -12,37 +12,38 @@ import TGUIKit
 enum FolderSharingLoomLibrary {
     static func input(_ content: JoinCloudFolderMode) -> Value {
         let mode: String
-        let hasSharedLinks: Bool
+        let filter: ChatListFilter?
         switch content {
         case .join:
             mode = "join"
-            hasSharedLinks = false
+            filter = nil
         case .joinChats:
             mode = "updates"
-            hasSharedLinks = false
-        case let .remove(filter, _, _):
+            filter = nil
+        case let .remove(value, _, _):
             mode = "remove"
-            hasSharedLinks = filter.data?.hasSharedLinks == true
-        case .sharedLinks:
+            filter = value
+        case let .sharedLinks(value, _):
             mode = "links"
-            hasSharedLinks = false
+            filter = value
         }
 
+        let title = filter != nil && filter?.data == nil ? nil : content.title
         let joined = content.alreadyMemberPeerIds
         return .record([
             "mode": .string(mode),
-            "name": .string(content.title),
-            "nameSpans": titleSpans(content.title, entities: content.titleEntities),
-            "existing": .bool(content.localFilterId != nil),
-            "hasSharedLinks": .bool(hasSharedLinks),
+            "name": title.map(Value.string) ?? .null,
+            "nameSpans": title.map { titleSpans($0, entities: content.titleEntities) } ?? .null,
+            "localFilterId": content.localFilterId.map { .int(Int($0)) } ?? .null,
+            "hasSharedLinks": .bool(filter?.data?.hasSharedLinks == true),
             "defaultSelection": content.initialSelection.map { .list($0.map { .string(String($0.toInt64())) }) } ?? .null,
             "peers": .list(content.peers.map { peer in
                 .record([
                     "id": .string(String(peer.id.toInt64())),
-                    "title": .string(peer.displayTitle),
-                    "avatar": .string(LoomPeerAvatars.name(peer.id)),
+                    "title": .string(FeaturePeerAvatars.peerDisplayTitle(peer)),
                     "joined": .bool(joined.contains(peer.id)),
-                    "kind": .string(peer.isChannel ? "channel" : (peer.isForum ? "forum" : "group")),
+                    "isChannel": .bool(peer.isChannel),
+                    "isForum": .bool(peer.isForum),
                 ])
             }),
         ])
@@ -55,9 +56,9 @@ enum FolderSharingLoomLibrary {
         return [:]
     }
 
-    static func make(context: any AccountContextProtocol, environment: FolderSharingUIEnvironment, content: JoinCloudFolderMode) -> (libraries: LoomLibraries, images: LoomPeerAvatars) {
+    static func make(context: any AccountContextProtocol, environment: FolderSharingUIEnvironment, content: JoinCloudFolderMode) -> (libraries: LoomLibraries, images: any FeaturePeerAvatarSource) {
         let libraries = LoomLibraries([LoomTelegramLibraries.folderSharing])
-        let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let avatars = FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let store = FolderSharingLinkStore(content.inviteLinks ?? [])
         let joinRequest = FolderSharingRequest()
         let createRequest = FolderSharingRequest()
@@ -92,7 +93,7 @@ enum FolderSharingLoomLibrary {
             case let .joinChats(updates, _, filter):
                 signal = Signal { subscriber in
                     context.engine.peers.joinAvailableChatsInFolder(updates: updates, peerIds: ids).start(error: subscriber.putError, completed: {
-                        subscriber.putNext([.string(""), .null, .string(filter.title), .int(ids.count)])
+                        subscriber.putNext([.string(""), .null, filter.data == nil ? .null : .string(filter.title), .int(ids.count)])
                         subscriber.putCompletion()
                     })
                 }
@@ -310,7 +311,7 @@ private final class FolderSharingLinkStore {
                 "id": .string(link.slug),
                 "title": .string(link.title),
                 "url": .string(link.link),
-                "chatCount": .int(link.peerIds.count),
+                "peerIds": .list(link.peerIds.map { .int(Int($0.toInt64())) }),
                 "revoked": .bool(link.isRevoked),
             ])
         })

@@ -74,8 +74,10 @@ public enum InputPasswordLoomLibrary {
             modal?.pop(animated: true)
         }, isCloseButton: false)
         modal.push(screen, animated: true)
-        let title = screen.localize("Navigation.Done")
-        interactions?.acceptTitle = title
-        interactions?.updateDone { $0.set(text: title, for: .Normal) }
+        if let interactions, let button = screen.meta["button"]?.asString {
+            let title = screen.localize(button)
+            interactions.acceptTitle = title
+            interactions.updateDone { $0.set(text: title, for: .Normal) }
+        }
     }
 }

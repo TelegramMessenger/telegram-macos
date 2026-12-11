@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import LoomUI
 import AppAnalytics
 import InputView
@@ -20,11 +21,11 @@ import MessageUtils
 import FoundationUtils
 import ChatHistoryModel
 import AlertsUI
-import FilePanels
 import LocalAnimations
 import MessageTextUtils
-import PremiumUI
-import StarsUI
+import FilePanelHooks
+import FeatureNavigation
+import InputDataUI
 import HiddenChats
 
 @available(macOS 10.15, *)
@@ -74,7 +75,7 @@ enum ChatInputAttachMenu {
     static let collapsedHeight: CGFloat = buttonSize
     static let expandedHeight: CGFloat = 74
 
-    static func canAttachPoll(peer: Peer, mainPeer: Peer?, accountPeerId: PeerId) -> Bool {
+    static func canAttachPoll(peer: Peer, mainPeer: Peer?, accountPeerId: PeerId, cachedData: CachedPeerData? = nil) -> Bool {
         var canAttachPoll = peer.id == accountPeerId
         if (peer.isGroup || peer.isSupergroup) && !peer.isMonoForum {
             canAttachPoll = true
@@ -85,7 +86,7 @@ enum ChatInputAttachMenu {
         if let channel = peer as? TelegramChannel, channel.hasPermission(.sendText) {
             canAttachPoll = true
         }
-        return canAttachPoll && permissionText(from: peer, for: .banSendPolls) == nil
+        return canAttachPoll && permissionText(from: peer, for: .banSendPolls, cachedData: cachedData) == nil
     }
 
     static func make(chatInteraction: ChatInteraction, anchor: @escaping () -> NSView?) -> ContextMenu? {
@@ -116,17 +117,17 @@ enum ChatInputAttachMenu {
                 } else {
                     if let _ = editState.message.anyMedia as? TelegramMediaImage {
                         items.append(ContextMenuItem(L.inputAttach.popoverPhotoOrVideo, handler: {
-                            chatInteraction.updateEditingMessageMedia(mediaExts, true)
+                            chatInteraction.updateEditingMessageMedia(FeatureFilePanelsHooks.mediaExts, true)
                         }, itemImage: MenuAnimation.menu_edit.value))
                     } else if let file = editState.message.anyMedia as? TelegramMediaFile {
                         if file.isVideoFile {
                             items.append(ContextMenuItem(L.inputAttach.popoverPhotoOrVideo, handler: {
-                                chatInteraction.updateEditingMessageMedia(mediaExts, true)
+                                chatInteraction.updateEditingMessageMedia(FeatureFilePanelsHooks.mediaExts, true)
                             }, itemImage: MenuAnimation.menu_shared_media.value))
                         }
                         if file.isMusic {
                             items.append(ContextMenuItem(L.inputAttach.popoverMusic, handler: {
-                                chatInteraction.updateEditingMessageMedia(audioExts, false)
+                                chatInteraction.updateEditingMessageMedia(FeatureFilePanelsHooks.audioExts, false)
                             }, itemImage: MenuAnimation.menu_music.value))
                         } else {
                             items.append(ContextMenuItem(L.inputAttach.popoverFile, handler: {
@@ -155,25 +156,20 @@ enum ChatInputAttachMenu {
                 return ContextMenu()
             }
 
-            if let channel = peer as? TelegramChannel {
-                if channel.hasPermission(.sendPhoto) && channel.hasPermission(.sendVideo) {
-                    items.append(ContextMenuItem(L.inputAttach.popoverPhotoOrVideo, handler: {
-                        chatInteraction.attachPhotoOrVideo(nil)
-                    }, itemImage: MenuAnimation.menu_shared_media.value))
-                } else {
-                    if channel.hasPermission(.sendPhoto) {
-                        items.append(ContextMenuItem(L.inputAttach.popoverPhoto, handler: {
-                            chatInteraction.attachPhotoOrVideo(.photo)
-                        }, itemImage: MenuAnimation.menu_shared_media.value))
-                    } else if channel.hasPermission(.sendVideo) {
-                        items.append(ContextMenuItem(L.inputAttach.popoverVideo, handler: {
-                            chatInteraction.attachPhotoOrVideo(.video)
-                        }, itemImage: MenuAnimation.menu_shared_media.value))
-                    }
-                }
-            } else {
+            let presentation = chatInteraction.presentation
+            let canSendPhotos = presentation.canAttach(.photos)
+            let canSendVideos = presentation.canAttach(.videos)
+            if canSendPhotos && canSendVideos {
                 items.append(ContextMenuItem(L.inputAttach.popoverPhotoOrVideo, handler: {
                     chatInteraction.attachPhotoOrVideo(nil)
+                }, itemImage: MenuAnimation.menu_shared_media.value))
+            } else if canSendPhotos {
+                items.append(ContextMenuItem(L.inputAttach.popoverPhoto, handler: {
+                    chatInteraction.attachPhotoOrVideo(.photo)
+                }, itemImage: MenuAnimation.menu_shared_media.value))
+            } else if canSendVideos {
+                items.append(ContextMenuItem(L.inputAttach.popoverVideo, handler: {
+                    chatInteraction.attachPhotoOrVideo(.video)
                 }, itemImage: MenuAnimation.menu_shared_media.value))
             }
 
@@ -201,7 +197,7 @@ enum ChatInputAttachMenu {
             if !isAssistant, let peer = chatInteraction.presentation.mainPeer {
                 if context.premiumLimits.show_premium_gift_in_attach_menu, !peer.isPremium, peer.isUser {
                     items.append(ContextMenuItem(L.inputAttach.popoverGift, handler: {
-                        if let gifting = GiftingController(context: context, peerId: peerId, isBirthday: false) {
+                        if let gifting = AppActions.perform(.featureMakeGiftingModal, context, (peerId, false)) ?? nil {
                             showModal(with: gifting, for: context.window, morphSource: anchor)
                         }
                     }, itemImage: MenuAnimation.menu_gift.value))
@@ -248,47 +244,29 @@ enum ChatInputAttachMenu {
                     }
                 }
             }
-            if let channel = peer as? TelegramChannel {
-                if permissionText(from: channel, for: .banSendFiles) == nil {
-                    items.append(ContextMenuItem(L.inputAttach.popoverFile, handler: {
-                        chatInteraction.attachFile(false)
-                    }, itemImage: MenuAnimation.menu_file.value))
-                }
-            } else {
+            if presentation.canAttach(.files) {
                 items.append(ContextMenuItem(L.inputAttach.popoverFile, handler: {
                     chatInteraction.attachFile(false)
                 }, itemImage: MenuAnimation.menu_file.value))
             }
 
-
-            if let channel = peer as? TelegramChannel {
-                if channel.hasPermission(.sendPhoto) {
-                    items.append(ContextMenuItem(L.inputAttach.popoverPicture, handler: {
-                        chatInteraction.attachPicture()
-                    }, itemImage: MenuAnimation.menu_camera.value))
-                }
-            } else {
+            if canSendPhotos {
                 items.append(ContextMenuItem(L.inputAttach.popoverPicture, handler: {
                     chatInteraction.attachPicture()
                 }, itemImage: MenuAnimation.menu_camera.value))
             }
 
+            let canAttachPoll = !isAssistant && ChatInputAttachMenu.canAttachPoll(peer: peer, mainPeer: presentation.mainPeer, accountPeerId: context.peerId, cachedData: presentation.cachedData)
+            let canAttachLocation = presentation.canAttach(.location)
+            var canAttachTodo = presentation.canAttach(.polls)
 
-            let canAttachPoll = !isAssistant && ChatInputAttachMenu.canAttachPoll(peer: peer, mainPeer: chatInteraction.presentation.mainPeer, accountPeerId: context.peerId)
-            var canAttachLocation: Bool = true
-            var canAttachTodo: Bool = true
-
-            if let peer = chatInteraction.presentation.peer, peer.isChannel {
+            if let peer = presentation.peer, peer.isChannel {
                 canAttachTodo = false
-            }
-
-            if let channel = peer as? TelegramChannel, !channel.hasPermission(.sendText) {
-                canAttachLocation = false
             }
 
             if canAttachPoll {
                 items.append(ContextMenuItem(L.inputAttach.popoverPoll, handler: {
-                    if let permissionText = permissionText(from: peer, for: .banSendPolls) {
+                    if let permissionText = chatInteraction.presentation.attachRestrictionText(.polls) {
                         showModalText(for: context.window, text: permissionText)
                         return
                     }
@@ -296,22 +274,20 @@ enum ChatInputAttachMenu {
                 }, itemImage: MenuAnimation.menu_poll.value))
             }
 
-            items.append(ContextMenuItem(L.inputAttach.audio, handler: {
-                if let permissionText = permissionText(from: peer, for: .banSendFiles) {
-                    showModalText(for: context.window, text: permissionText)
-                    return
-                }
-                chatInteraction.attachAudio(anchor)
-            }, itemImage: MenuAnimation.menu_music.value))
+            if presentation.canAttach(.music) {
+                items.append(ContextMenuItem(L.inputAttach.audio, handler: {
+                    chatInteraction.attachAudio(anchor)
+                }, itemImage: MenuAnimation.menu_music.value))
+            }
 
             if canAttachTodo, context.isPremium {
                 let item = ContextMenuItem(L.inputAttach.popoverChecklist, handler: {
-                    if let permissionText = permissionText(from: peer, for: .banSendPolls) {
+                    if let permissionText = chatInteraction.presentation.attachRestrictionText(.polls) {
                         showModalText(for: context.window, text: permissionText)
                         return
                     }
                     if !context.isPremium {
-                        prem(with: PremiumBoardingController(context: context, source: .todo, openFeatures: true), for: context.window, morphSource: anchor)
+                        AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .todo, true, nil, anchor))
                     } else {
                         ChatNavigationHooks.shared.showNewTodo(chatInteraction, .create, chatInteraction.interactionContext.window, anchor)
                     }
@@ -321,7 +297,7 @@ enum ChatInputAttachMenu {
 
             if canAttachLocation {
                 items.append(ContextMenuItem(L.inputAttach.popoverLocation, handler: {
-                    if let permissionText = permissionText(from: peer, for: .banSendText) {
+                    if let permissionText = chatInteraction.presentation.attachRestrictionText(.location) {
                         showModalText(for: context.window, text: permissionText)
                         return
                     }
@@ -329,7 +305,7 @@ enum ChatInputAttachMenu {
                 }, itemImage: MenuAnimation.menu_location.value))
             }
 
-            if #available(macOS 12, *), chatInteraction.interactionContext.appConfiguration.isRichTextEditorEnabled {
+            if #available(macOS 12, *), chatInteraction.interactionContext.appConfiguration.isRichTextEditorEnabled, !chatInteraction.assistantLayout, presentation.textRestriction == nil {
                 items.append(ContextMenuItem(L.richTextEditor.attachTitle, handler: {
                     showRichTextEditor(chatInteraction: chatInteraction, morphSource: anchor)
                 }, itemImage: MenuAnimation.menu_article.value))

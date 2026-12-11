@@ -15,7 +15,7 @@ enum ChatMessageResend {
         return group.filter { $0.flags.contains(.Failed) }.map(\.id)
     }
 
-    static func resendFailed(_ messageId: MessageId, interaction chatInteraction: ChatInteraction, delete deleteMessage: @escaping () -> Void) {
+    static func resendFailed(_ messageId: MessageId, interaction chatInteraction: ChatInteraction) {
         if Namespaces.Message.allWelcomeMessages.contains(messageId.namespace) || Namespaces.Message.allEphemeral.contains(messageId.namespace) {
             let _ = chatInteraction.interactionContext.engine.messages.retryEphemeralOutgoingMessage(messageId: messageId).startStandalone()
             return
@@ -54,13 +54,19 @@ enum ChatMessageResend {
                     }
                     switch result {
                     case .basic:
-                        resend([messageId])
+                        let failed = context.account.postbox.transaction { transaction in
+                            return Self.failedAlbumMessageIds(messageId, transaction: transaction)
+                        } |> deliverOnMainQueue
+                        _ = failed.start(next: { ids in
+                            if !ids.isEmpty {
+                                resend(ids)
+                            }
+                        })
                     case .thrid:
-                        if ids.count > 1 {
-                            resend(ids)
-                        } else {
-                            deleteMessage()
-                        }
+                        let _ = context.account.postbox.transaction { transaction in
+                            let ids = Self.failedAlbumMessageIds(messageId, transaction: transaction)
+                            transaction.deleteMessages(ids, forEachMedia: { _ in })
+                        }.start()
                     }
                 })
                 

@@ -1,11 +1,11 @@
 import AppKit
 import AVFoundation
-import LocalAnimations
 import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramCallsCore
-import TelegramMedia
+import LottiePlayer
+import TelegramMediaResources
 import TelegramUtils
 import TgVoipWebrtc
 import TGUIKit
@@ -129,6 +129,8 @@ private final class DesktopCapturerPassiveView: NSView {
 }
 
 final class DesktopCapturerMicrophoneControl: LoomNativeControl {
+    private static let cachedStickerData = Atomic<[String: Data]>(value: [:])
+
     let view: NSView = DesktopCapturerPassiveView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
     private let player = LottiePlayerView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
     private var current: String?
@@ -138,15 +140,28 @@ final class DesktopCapturerMicrophoneControl: LoomNativeControl {
         view.addSubview(player)
     }
 
+    private static func stickerData(named name: String) -> Data? {
+        if let data = cachedStickerData.with({ $0[name] }) {
+            return data
+        }
+        guard let data = LocalBundleResources.bytes(name: name, ext: "tgs") else { return nil }
+        _ = cachedStickerData.modify { current in
+            var current = current
+            current[name] = data
+            return current
+        }
+        return data
+    }
+
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         let name = element.style.image
         guard current != name else { return }
         current = name
-        let sticker: LocalAnimatedSticker = name.contains(":unmute:") ? .voice_chat_unmute : .voice_chat_mute
+        let stickerName = name.contains(":unmute:") ? "voice_chat_unmute" : "voice_chat_mute"
         let shouldAnimate = name.hasSuffix(":play") && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let playPolicy: LottiePlayPolicy = shouldAnimate ? .toEnd(from: 0) : .toEnd(from: .max)
-        if let data = sticker.data {
-            player.set(.init(compressed: data, key: .init(key: .bundle(sticker.rawValue), size: player.bounds.size), cachePurpose: .none, playPolicy: playPolicy, runOnQueue: .mainQueue()))
+        if let data = Self.stickerData(named: stickerName) {
+            player.set(.init(compressed: data, key: .init(key: .bundle(stickerName), size: player.bounds.size), cachePurpose: .none, playPolicy: playPolicy, runOnQueue: .mainQueue()))
         }
     }
 }

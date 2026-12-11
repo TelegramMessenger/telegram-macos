@@ -10,8 +10,6 @@ import TelegramCore
 import WalletContext
 import Localization
 import AppAnalytics
-import HiddenChats
-
 private let walletExpandedPeersLimit = 30
 
 func walletRecipientIsEligiblePeer(_ peer: EnginePeer, accountPeerId: PeerId) -> Bool {

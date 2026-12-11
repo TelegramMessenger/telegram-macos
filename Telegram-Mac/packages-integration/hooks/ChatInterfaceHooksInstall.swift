@@ -1,4 +1,5 @@
 import Cocoa
+import InstantPageRendering
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -19,7 +20,7 @@ extension ChatInteraction {
     }
 }
 
-extension SyntaxterTheme: ChatInterfaceSyntaxTheme {
+extension SyntaxterTheme: @retroactive ChatInterfaceSyntaxTheme {
 
 }
 
@@ -75,11 +76,11 @@ func installChatInterfaceUIHooks() {
         }
     }
     AppActions.register(.chatInterfaceSetTempState) { context, input in
-        let (state, peerId) = input
+        let (state, peerId, threadId) = input
         guard let context = context as? AccountContext else {
             return
         }
-        context.setChatInterfaceTempState(state, for: peerId)
+        context.setChatInterfaceTempState(state, for: peerId, threadId: threadId)
     }
     AppActions.register(.chatInterfaceInputSource) { context, _ in
         guard let context = context as? AccountContext else {

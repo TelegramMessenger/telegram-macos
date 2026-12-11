@@ -14,7 +14,7 @@ final class PremiumGiftingFlowTests: XCTestCase {
     private func screen(_ calls: Calls) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/premium.gifting.loom"), encoding: .utf8)
+        let source = root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/premium.gifting.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("premiumGifting.catalog") { _, _, update in
             calls.publish = update
@@ -33,7 +33,9 @@ final class PremiumGiftingFlowTests: XCTestCase {
         libraries.implementAction("ui.toast") { args, _ in calls.events.append("toast \(args[0].text)") }
         libraries.implementAction("ui.done") { _, _ in calls.events.append("done") }
 
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: source, prelude: prelude, libraries: libraries).binary)
+        let document = try Document(data: binary, limits: .bundled)
         XCTAssertEqual(document.meta["width"], .int(380))
         XCTAssertEqual(document.meta["headerContentInset"], .int(56))
         XCTAssertEqual(document.meta["analytics"], .string("premium.gift"))
@@ -46,7 +48,7 @@ final class PremiumGiftingFlowTests: XCTestCase {
             "Premium.Gift.Sent.Multiple.MoreThanThree": "Notified **%@** and %@ more",
             "Premium.Gift.ReceiveBoost": "You will receive %@ boosts",
         ])
-        let runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: environment, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, environment: environment, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -59,11 +61,11 @@ final class PremiumGiftingFlowTests: XCTestCase {
     private func catalog(_ names: [String], products: [Value]) -> Value {
         .record([
             "ready": .bool(true),
-            "recipients": .list(names.map { .record(["id": .string($0), "name": .string($0), "title": .string($0), "avatar": .string("peer:\($0)")]) }),
+            "recipients": .list(names.map { .record(["id": .string($0), "user": ["firstName": .string($0)]]) }),
             "products": .list(products),
-            "monthlyAmount": .int(500),
+            "storeMonthlyAmount": .int(500),
             "boostsPerGift": .int(4),
-            "perks": .list([.record(["id": .string("business"), "title": .string("Business"), "detail": .string("Tools"), "icon": .string("premium-perk:business")])]),
+            "perks": .list([]),
         ])
     }
 

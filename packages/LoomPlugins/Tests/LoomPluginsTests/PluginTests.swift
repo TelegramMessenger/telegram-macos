@@ -414,7 +414,7 @@ final class PluginTests: XCTestCase {
         let scopes: [LoomPluginContext] = [
             .messageMenu(message), .message, .chatMenu(peer), .chatHeader(peer), .chatInputAccessory(peer: peer, prefix: "/"),
             .sidePanel(peer), .floatingPanel(peer),
-            .settings, .tab, .chatListBadge(peer), .link(route: "open", payload: "a"), .command(name: "run", arguments: "b", peer: peer),
+            .settings, .tab, .chatListMenu, .emptyChat, .chatListBadge(peer), .link(route: "open", payload: "a"), .command(name: "run", arguments: "b", peer: peer),
             .widget(peer), .page(peer, payload: .string("p")), .modal(peer), .overlay(.chat, peer: peer), .newMessage(message),
             .event(.messageEdit, TelegramEvent(kind: .edit, timestamp: 1, peerId: peerId, messageId: msgId, payload: TelegramEventRecords.edit(timestamp: 1, peerId: peer.id, messageId: message.id, message: msgVal, editedAt: 2))),
             .event(.messageDelete, TelegramEvent(kind: .delete, timestamp: 1, peerId: peerId, payload: TelegramEventRecords.delete(timestamp: 1, peerId: peer.id, messageIds: [message.id]))),
@@ -551,7 +551,7 @@ final class PluginTests: XCTestCase {
         }, dock: { _, _ in true })
         defer { interface.dismiss() }
         func consent(_ heading: String) -> LoomView? {
-            app.windows.lazy.compactMap { $0.contentView as? LoomView }.first {
+            descendantLoomViews(app.windows).first {
                 $0.onEmit != nil && $0.runtime.value(of: "heading")?.asString == heading
             }
         }
@@ -569,9 +569,10 @@ final class PluginTests: XCTestCase {
         let sheet = try XCTUnwrap(consent("Install Example?"))
         let unchecked = sheet.runtime.value(of: "grants")
         XCTAssertEqual(grantSelections(sheet), [.bool(false), .bool(false)])
-        sheet.onEmit?("toggle", [.string("notifications")])
+        sheet.onEmit?("grant", [.string("notifications")])
         sheet.onEmit?("accept", [])
-        XCTAssertEqual(sheet.runtime.value(of: "grants"), unchecked)
+        XCTAssertNotEqual(sheet.runtime.value(of: "grants"), unchecked)
+        XCTAssertEqual(grantSelections(sheet), [.bool(true), .bool(false)])
         XCTAssertNil(registry.record(id))
         sheet.onEmit?("cancel", [])
         XCTAssertTrue(waitFor { consent("Install Example?") == nil })
@@ -582,6 +583,7 @@ final class PluginTests: XCTestCase {
         let grantSheet = try XCTUnwrap(consent("Allow Example to use this permission?"))
         XCTAssertEqual(grantSelections(grantSheet), [.bool(false)])
         grantSheet.onEmit?("toggle", [.string("notifications")])
+        XCTAssertEqual(grantSelections(grantSheet), [.bool(true)])
         grantSheet.onEmit?("accept", [])
         XCTAssertNil(grantResult)
         XCTAssertEqual(registry.record(id)?.grants, ["store"])
@@ -710,7 +712,44 @@ final class PluginTests: XCTestCase {
         XCTAssertTrue(registry.record(package.manifest.id)?.notice?.contains("fewer items") == true)
         XCTAssertTrue(sibling.active)
         XCTAssertThrowsError(try LoomPluginPackage(files: files(source: "Media(\"privateControl\")")))
-        XCTAssertThrowsError(try LoomPluginPackage(files: files(source: Array(repeating: "Text(\"item\")", count: LoomPluginLimits.nodes + 1).joined(separator: "\n"))))
+        XCTAssertThrowsError(try LoomPluginPackage(files: files(source: Array(repeating: "Text(\"item\")", count: LoomPluginBudget.initial.nodes + 1).joined(separator: "\n"))))
+    }
+
+    func testPanelHeaderUsesTheInterfaceLocalizer() throws {
+        _ = NSApplication.shared
+        let root = try scratch()
+        let package = try LoomPluginPackage(files: files(entries: [entry(.floatingPanel)]))
+        let store = LoomStore(backend: LoomStoreMemoryBackend())
+        let registry = try LoomPluginRegistry(root: root, store: { store })
+        try install(package, into: registry)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        let input = LoomPluginContext.floatingPanel(peer)
+        let item = try XCTUnwrap(runtime.contributions(input).first)
+        let window = NSWindow(contentRect: NSRect(x: 30, y: 30, width: 820, height: 580), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let slot = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 500))
+        let panels = LoomPluginPanels(parent: window, persistence: root.appendingPathComponent("panels.json"), theme: { .light },
+                                      localize: { "Localized " + $0 }, dock: { content, _ in
+            if let content { slot.addSubview(content) }
+            return true
+        })
+        let id = try panels.open(item, session: runtime.open(item, context: input), docked: true)
+        defer { panels.close(id) }
+        func label(_ element: Element) -> String? {
+            if !element.style.text.isEmpty { return element.style.text }
+            return element.children.lazy.compactMap(label).first
+        }
+        func headerTitle(_ elementID: String) throws -> String? {
+            let body = try XCTUnwrap(panels.dockedView)
+            let header = try XCTUnwrap(body.subviews.compactMap { $0 as? LoomView }.first { $0.element(id: elementID) != nil })
+            header.updateNow()
+            return try label(XCTUnwrap(header.element(id: elementID)))
+        }
+        XCTAssertEqual(try headerTitle("dock"), "Localized Plugins.Panel.Undock")
+        XCTAssertEqual(try headerTitle("close"), "Localized Plugins.Close")
+        panels.updateTheme()
+        XCTAssertEqual(try headerTitle("dock"), "Localized Plugins.Panel.Undock")
     }
 
     func testPanelsCanDockUndockAndRestorePlacement() throws {
@@ -798,7 +837,7 @@ final class PluginTests: XCTestCase {
 
         try registry.allow("messages.write", plugin: package.manifest.id, digest: package.digest)
         func confirmSheet() -> LoomView? {
-            app.windows.lazy.compactMap { $0.contentView as? LoomView }.first {
+            descendantLoomViews(app.windows).first {
                 $0.onEmit != nil && $0.runtime.value(of: "heading")?.asString == "Send Message"
             }
         }
@@ -1155,6 +1194,12 @@ final class PluginTests: XCTestCase {
         XCTAssertEqual(view.element(id: "title")?.style.text, "Список чтения")
         XCTAssertEqual(view.element(id: "plural")?.style.text, "5 записей")
         session.cancel()
+
+        runtime.appLocale = { Locale(identifier: "ru") }
+        let panel = try runtime.open(item, context: .floatingPanel(peer))
+        let followed = try XCTUnwrap(panel.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 280, height: 140)))
+        XCTAssertEqual(followed.element(id: "title")?.style.text, "Список чтения", "a panel without an explicit locale follows Telegram's language, not the system's")
+        panel.cancel()
     }
 
     func testNavigationAndClipboardBrokersAndSecurity() throws {
@@ -1249,11 +1294,15 @@ final class PluginTests: XCTestCase {
         view.runtime.perform(action: action, on: button, directInput: true)
         XCTAssertEqual(copied, ["hello"])
 
-        for raw in ["file:///tmp/a", "custom://example.com/foo", "https://name@example.com", "tg://resolve?domain=help&start=1"] {
-            XCTAssertNil(LoomPluginRuntime.validatedExternalURL(raw))
+        for raw in ["file:///tmp/a", "custom://example.com/foo", "https://name@example.com", "tg://plugin?id=org.example.demo&route=open",
+                    "tg:resolve?domain=help", "tg://resolve:80?domain=help", "tg://resolve?domain=help#start", "tg://user:pw@resolve?domain=help",
+                    "tg://" + String(repeating: "a", count: 33), "tg://re%20solve?domain=help", "tg://resolve\\x?domain=help"] {
+            XCTAssertNil(LoomPluginRuntime.validatedExternalURL(raw), raw)
         }
-        XCTAssertNotNil(LoomPluginRuntime.validatedExternalURL("http://example.com"))
-        XCTAssertNotNil(LoomPluginRuntime.validatedExternalURL("tg://resolve?domain=help"))
+        for raw in ["http://example.com", "tg://resolve?domain=help", "tg://resolve?domain=help&start=1", "tg://join?invite=AbC_1",
+                    "tg://settings/privacy", "tg://msg_url?url=https%3A%2F%2Fexample.com", "tg://addstickers?set=Animals", "https://t.me/durov/1"] {
+            XCTAssertNotNil(LoomPluginRuntime.validatedExternalURL(raw), raw)
+        }
         XCTAssertTrue(view.handle("selectedURL", [.string("https://other.example.com/denied")]))
         XCTAssertTrue(view.handle("openSelected"))
         pump(0.05)
@@ -1267,6 +1316,55 @@ final class PluginTests: XCTestCase {
 
         let clipboardRead = "import plugin\nText(plugin.readClipboard())"
         XCTAssertThrowsError(try LoomPluginPackage(files: files(source: clipboardRead)))
+    }
+
+    func testTelegramLinksPassTheAppPolicyBeforeTheSheet() throws {
+        _ = NSApplication.shared
+        let program = """
+        import plugin
+        state context = [:]
+        state last = true
+        on open(url) { last = await plugin.openURL(url) }
+        Text("Links")
+        """
+        let package = try LoomPluginPackage(files: files(source: program, grants: ["links:telegram"], entries: [entry(.floatingPanel)]))
+        let store = LoomStore(backend: LoomStoreMemoryBackend())
+        let registry = try LoomPluginRegistry(root: scratch(), store: { store })
+        try install(package, into: registry)
+        let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+        var prompted: [String] = []
+        var opened: [String] = []
+        var approve: ((Bool) -> Void)?
+        runtime.openURLAction = { _, url, done in prompted.append(url.absoluteString); approve = done }
+        runtime.openApprovedURL = { url, call in opened.append(url.absoluteString); call.reply(.bool(true)) }
+        let item = try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first)
+        let session = try runtime.open(item, context: .floatingPanel(peer))
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: NSRect(x: 0, y: 0, width: 240, height: 120)))
+
+        XCTAssertTrue(view.handle("open", [.string("tg://join?invite=abc")]))
+        pump(0.05)
+        view.updateNow()
+        XCTAssertTrue(prompted.isEmpty)
+        XCTAssertEqual(view.runtime.value(of: "last"), .bool(false))
+
+        runtime.telegramLinkAllowed = { !$0.absoluteString.contains("proxy") }
+        XCTAssertTrue(view.handle("open", [.string("tg://proxy?server=a.example&port=443&secret=00")]))
+        XCTAssertTrue(view.handle("open", [.string("https://example.com/page")]))
+        pump(0.05)
+        XCTAssertTrue(prompted.isEmpty)
+
+        for link in ["https://t.me/durov", "tg://join?invite=abc", "tg://settings/privacy"] {
+            XCTAssertTrue(view.handle("open", [.string(link)]))
+            XCTAssertTrue(waitFor { approve != nil })
+            approve?(true)
+            approve = nil
+            pump(0.05)
+        }
+        view.updateNow()
+        XCTAssertEqual(prompted, ["https://t.me/durov", "tg://join?invite=abc", "tg://settings/privacy"])
+        XCTAssertEqual(opened, prompted)
+        XCTAssertEqual(view.runtime.value(of: "last"), .bool(true))
+        session.cancel()
     }
 
     func testOpenPanelPayloadWidgetSizeAndReinvoke() throws {
@@ -1767,4 +1865,11 @@ private final class DeferredContactRead: TelegramReadBackend {
         reply = emit
         return { [weak self] in self?.reply = nil }
     }
+}
+
+private func descendantLoomViews(_ windows: [NSWindow]) -> [LoomView] {
+    func collect(_ view: NSView) -> [LoomView] {
+        ((view as? LoomView).map { [$0] } ?? []) + view.subviews.flatMap(collect)
+    }
+    return windows.flatMap { $0.contentView.map(collect) ?? [] }
 }

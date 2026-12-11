@@ -1,7 +1,6 @@
 import Foundation
 import TelegramCore
 import AVFoundation
-import TelegramMediaUtils
 import SystemPermissions
 
 extension CallSessionTerminationReason {

@@ -15,20 +15,14 @@ import LoomUI
 import LocalAnimations
 import ColorPalette
 import ShortPeerRow
-import InlineStickerLayer
 
 enum ChatListChromeLoomLibrary {
     struct Folders: Equatable {
         let tabs: Value
-        let selected: Int
-        let movable: (lo: Int, hi: Int)
-
-        static func == (lhs: Folders, rhs: Folders) -> Bool {
-            lhs.tabs == rhs.tabs && lhs.selected == rhs.selected && lhs.movable == rhs.movable
-        }
+        let isPremium: Bool
 
         var arguments: [Value] {
-            [tabs, .int(selected), .int(movable.lo), .int(movable.hi)]
+            [tabs, .bool(isPremium)]
         }
     }
 
@@ -37,15 +31,14 @@ enum ChatListChromeLoomLibrary {
         var records: [Value] = []
         var titles: Set<String> = []
         var badges: Set<String> = []
-        var selectedIndex = 0
-        for (index, tab) in tabs.enumerated() {
+        for tab in tabs {
             let id = "\(ChatListUIHooks.shared.chatListFilterId(tab))"
+            let titleText = tab.title
             let unread = counters.count(for: tab)
             let count = unread?.count ?? 0
             let isSelected = tab == selected
-            if isSelected { selectedIndex = index }
             let colors = presentation.colors
-            let title = text.title(tab.title, entities: tab.entities, isPremium: isPremium, animatesEmoji: tab.enableAnimations,
+            let title = text.title(titleText, entities: tab.entities, isPremium: isPremium, animatesEmoji: tab.enableAnimations,
                                    color: isSelected ? colors.text : colors.grayText, id: id)
             titles.insert(id)
             var fields: [String: Value] = [
@@ -53,7 +46,10 @@ enum ChatListChromeLoomLibrary {
                 "spans": title.spans,
                 "titleWidth": .double(title.size.width),
                 "titleHeight": .double(title.size.height),
-                "label": .string(ChatListRevealItem.accessibilityTabTitle(tab.title, unreadCount: unread?.count)),
+                "title": .string(titleText),
+                "unreadCount": .int(count),
+                "matchesSelection": .bool(isSelected),
+                "isAgents": .bool(ChatListAgentsFolder.isAgents(tab)),
             ]
             if count > 0 {
                 let fill = isSelected || unread?.hasUnmutedUnread == true ? colors.accent : colors.badgeMuted
@@ -62,41 +58,11 @@ enum ChatListChromeLoomLibrary {
                 fields["badgeSpans"] = badge.spans
                 fields["badgeWidth"] = .double(badge.size.width)
                 fields["badgeHeight"] = .double(badge.size.height)
-                let top = title.size.width == 0 ? round((40 - badge.size.height) / 2) : round((40 - title.size.height) / 2) - 2
-                fields["badgeTop"] = .double(top)
             }
             records.append(.record(fields))
         }
         text.retain(titles: titles, badges: badges)
-        let movable = ChatListAgentsFolder.movableTabs(tabs)
-        let range = isPremium ? (lo: 0, hi: movable) : (lo: 1, hi: max(1, movable))
-        return Folders(tabs: .list(records), selected: selectedIndex, movable: range)
-    }
-
-    static func spans(_ text: String, _ entities: [MessageTextEntity], animateEmoji: Bool) -> Value {
-        let string = text as NSString
-        var cuts: Set<Int> = [0, string.length]
-        var emoji: [(range: Range<Int>, fileId: Int64)] = []
-        for entity in entities {
-            guard case let .CustomEmoji(_, fileId) = entity.type else { continue }
-            let lower = max(0, entity.range.lowerBound)
-            let upper = min(string.length, entity.range.upperBound)
-            guard lower < upper else { continue }
-            let range = lower..<upper
-            emoji.append((range, fileId))
-            cuts.insert(range.lowerBound)
-            cuts.insert(range.upperBound)
-        }
-        let points = cuts.sorted()
-        var out: [Value] = []
-        for (from, to) in zip(points, points.dropFirst()) where to > from {
-            var span: [String: Value] = ["text": .string(string.substring(with: NSRange(location: from, length: to - from)))]
-            if let mark = emoji.first(where: { $0.range.lowerBound <= from && to <= $0.range.upperBound }) {
-                span["emoji"] = .string(animateEmoji ? "\(mark.fileId)" : "\(mark.fileId):still")
-            }
-            out.append(.record(span))
-        }
-        return .list(Array(out.prefix(LoomSpans.maxSpans)))
+        return Folders(tabs: .list(records), isPremium: isPremium)
     }
 
     static func hex(_ color: NSColor) -> String {
@@ -228,45 +194,6 @@ enum ChatListChromeLoomLibrary {
         return (.list(leading), .list(trailing))
     }
 
-    static func card(title: Value, info: Value, infoLines: Int, close: Bool, inset: Double, label: String) -> [String: Value] {
-        return [
-            "kind": .string("banner"),
-            "title": title,
-            "info": info,
-            "infoLines": .int(infoLines),
-            "close": .bool(close),
-            "inset": .double(inset),
-            "icon": .string(""),
-            "avatars": .list([]),
-            "textX": .double(10),
-            "menu": .bool(false),
-            "fill": .string(ChatListLoomRows.hex(theme.colors.background.withAlphaComponent(0.4))),
-            "stroke": .string(ChatListLoomRows.hex(theme.colors.border)),
-            "pressFill": .string(ChatListLoomRows.hex(theme.colors.grayForeground.withAlphaComponent(0.1))),
-            "label": .string(label),
-        ]
-    }
-
-    static func notice(title: Value, info: Value, top: Double, gap: Double, trailing: String, label: String) -> [String: Value] {
-        return [
-            "kind": .string("notice"),
-            "title": title,
-            "info": info,
-            "top": .double(top),
-            "gap": .double(gap),
-            "trailing": .string(trailing),
-            "center": .bool(false),
-            "tapRow": .bool(true),
-            "button": .string(""),
-            "buttonFill": .string(""),
-            "buttonPress": .string(""),
-            "buttonInk": .string(""),
-            "fill": .string(ChatListLoomRows.hex(theme.colors.background)),
-            "pressFill": .string(ChatListLoomRows.hex(theme.colors.grayTransparent)),
-            "label": .string(label),
-        ]
-    }
-
     static func emptyText(filter: ChatListFilter, mode: PeerListMode) -> String {
         if case .filter = filter {
             return L.chatList.filterEmpty
@@ -287,97 +214,112 @@ enum ChatListChromeLoomLibrary {
     static func stateRecord(entry: UIChatListEntry, item: ChatListRow? = nil, key: String? = nil) -> [String: Value]? {
         switch entry {
         case let .empty(filter, mode, layout, peer, hideContent):
-            let text = emptyText(filter: filter, mode: mode)
-            let forumButtons = showsEmptyForumActions(mode: mode, layout: layout, peer: peer?.peer)
+            let isForum: Bool
+            if case .forum = mode {
+                isForum = true
+            } else {
+                isForum = false
+            }
+            let spokenText: String
+            if hideContent || layout == .minimisize {
+                spokenText = ""
+            } else {
+                let text = emptyText(filter: filter, mode: mode)
+                let body = MarkdownAttributeSet(font: .normal(.title), textColor: .black)
+                let bold = MarkdownAttributeSet(font: .medium(.title), textColor: .black)
+                spokenText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: body, bold: bold, link: body, linkAttribute: { _ in nil })).string
+            }
             return [
                 "kind": .string("empty"),
-                "hidden": .bool(hideContent || layout == .minimisize),
-                "sticker": .string(filter == .allChats ? "chiken_born" : "folder_empty"),
-                "text": .string(text),
-                "forum": .bool(forumButtons),
-                "disableForum": .bool(forumButtons),
-                "label": .string(hideContent || layout == .minimisize ? "" : parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(body: MarkdownAttributeSet(font: .normal(.title), textColor: .black), bold: MarkdownAttributeSet(font: .medium(.title), textColor: .black), link: MarkdownAttributeSet(font: .normal(.title), textColor: .black), linkAttribute: { _ in nil })).string),
+                "isFolder": .bool(filter != .allChats),
+                "isForum": .bool(isForum),
+                "isCreator": .bool(peer?.peer.groupAccess.isCreator == true),
+                "compactLayout": .bool(layout == .minimisize),
+                "hideContent": .bool(hideContent),
+                "spokenText": .string(spokenText),
             ]
         case let .grace(canClose):
-            let title = L.chatList.gracePeriodTitle
             let row = item as? ChatListGraceRowItem
-            let info = L.chatList.gracePeriodInfo
-            var record = card(title: .list([.record(["text": .string(title)])]), info: .list([.record(["text": .string(info)])]), infoLines: 2, close: canClose, inset: 10, label: row?.accessibilityLabel ?? title)
-            record["kind"] = "graceBanner"
-            record["value"] = .string(row?.accessibilityValue ?? info)
-            return record
+            return [
+                "kind": .string("graceBanner"),
+                "close": .bool(canClose),
+                "label": row?.accessibilityLabel.map(Value.string) ?? .null,
+                "value": row?.accessibilityValue.map(Value.string) ?? .null,
+                "fill": .string(ChatListLoomRows.hex(theme.colors.background.withAlphaComponent(0.4))),
+                "stroke": .string(ChatListLoomRows.hex(theme.colors.border)),
+            ]
         case let .custom(action):
-            var record = card(title: ChatListLoomRows.spans(action.text, base: theme.colors.text), info: ChatListLoomRows.spans(action.info, base: theme.colors.grayText), infoLines: 0, close: action.canDismiss, inset: 5, label: action.text.string)
-            record["customTextAction"] = .bool(true)
-            record["textTrailing"] = .double(15)
-            if let icon = action.icon, let key {
-                record["icon"] = .string(ChatListLoomLibrary.bannerIcon(key, image: icon))
-                record["textX"] = .double(50)
-            }
-            return record
+            let icon = key.flatMap { key in action.icon.map { ChatListLoomLibrary.bannerIcon(key, image: $0) } }
+            return [
+                "kind": .string("banner"),
+                "title": ChatListLoomRows.spans(action.text, base: theme.colors.text),
+                "info": ChatListLoomRows.spans(action.info, base: theme.colors.grayText),
+                "close": .bool(action.canDismiss),
+                "icon": .string(icon ?? ""),
+                "label": .string(action.text.string),
+                "fill": .string(ChatListLoomRows.hex(theme.colors.background.withAlphaComponent(0.4))),
+                "stroke": .string(ChatListLoomRows.hex(theme.colors.border)),
+                "pressFill": .string(ChatListLoomRows.hex(theme.colors.grayForeground.withAlphaComponent(0.1))),
+            ]
         case let .birthdays(birthdays):
-            guard let item, let row = item as? ChatListBirthdayNotice else { return nil }
+            guard let item, item is ChatListBirthdayNotice else { return nil }
             let avatars: [Value] = birthdays.prefix(2).map {
                 .string(LoomPeerAvatars.contentName($0.peer.id, size: 30, inset: 8, clipped: false))
             }
             return [
                 "kind": .string("birthday"),
                 "avatars": .list(avatars),
-                "textX": .double(row.birthdayCaptions.textX),
-                "menu": .bool(!birthdays.isEmpty),
                 "fill": .string(ChatListLoomRows.hex(theme.colors.background.withAlphaComponent(0.4))),
                 "stroke": .string(ChatListLoomRows.hex(theme.colors.border)),
                 "label": .string(item.accessibilityLabel ?? ""),
                 "value": .string(item.accessibilityValue ?? ""),
             ]
         case let .suspicious(session):
-            let title = L.newSessionReview.itemTitle
             return [
                 "kind": .string("session"),
-                "title": .string(title),
-                "info": .string(L.newSessionReview.itemText(session.device, session.location)),
-                "accept": .string(L.newSession.itsMe),
-                "revoke": .string(L.newSession.isntMe),
+                "device": .string(session.device),
+                "location": .string(session.location),
                 "acceptColor": .string(ChatListLoomRows.hex(theme.colors.accent)),
                 "revokeColor": .string(ChatListLoomRows.hex(theme.colors.redUI)),
                 "fill": .string(ChatListLoomRows.hex(theme.colors.background.withAlphaComponent(0.4))),
                 "stroke": .string(ChatListLoomRows.hex(theme.colors.border)),
-                "label": .string(title),
             ]
         case .systemDeprecated:
             let row = item as? ChatListSystemDeprecatedItem
             return [
                 "kind": .string("deprecated"),
-                "label": .string(row?.accessibilityLabel ?? L.deprecated.title),
-                "value": .string(row?.accessibilityValue ?? L.deprecated.text),
+                "label": row?.accessibilityLabel.map(Value.string) ?? .null,
+                "value": row?.accessibilityValue.map(Value.string) ?? .null,
             ]
         case .sharedFolderUpdated:
             guard let row = item as? ChatListFolderUpdatedRowItem else { return nil }
-            let title = row.title.string
-            let spans: Value = .list([.record(["text": .string(title), "color": .string(ChatListLoomRows.hex(theme.colors.accent))])])
-            var record = notice(title: spans, info: .list([]), top: 10, gap: 0, trailing: "close", label: row.accessibilityLabel ?? title)
-            record["center"] = .bool(true)
-            record["folderUpdate"] = .bool(true)
-            return record
+            return [
+                "kind": .string("notice"),
+                "folderUpdate": .bool(true),
+                "title": .string(row.title.string),
+                "titleColor": .string(ChatListLoomRows.hex(theme.colors.accent)),
+                "label": row.accessibilityLabel.map(Value.string) ?? .null,
+                "fill": .string(ChatListLoomRows.hex(theme.colors.background)),
+                "pressFill": .string(ChatListLoomRows.hex(theme.colors.grayTransparent)),
+            ]
         case .auction:
             guard let row = item as? ChatListAuctionInfoItem else { return nil }
-            var record = notice(title: ChatListLoomRows.chipSpans(row.title, base: theme.colors.text, block: nil, anyFile: true), info: ChatListLoomRows.spans(row.status, base: theme.colors.grayText), top: 6, gap: 2, trailing: "button", label: row.title.string.trimmingCharacters(in: .whitespacesAndNewlines))
-            record["auctionStatusY"] = .double(8 + (row.titleLayout?.size.height ?? 0))
-            record["label"] = .string(row.accessibilityLabel.map(TGUIKitAccessibility.trimmingTrailingChevron) ?? "")
-            record["auctionStatusValue"] = .string(row.accessibilityValue.map(TGUIKitAccessibility.trimmingTrailingChevron) ?? "")
-            record["button"] = .string(L.chatList.auctionInfoView)
-            record["buttonFill"] = .string(ChatListLoomRows.hex(theme.colors.accent))
-            record["buttonPress"] = .string(ChatListLoomRows.hex(theme.colors.accent.lighter()))
-            record["buttonInk"] = .string(ChatListLoomRows.hex(theme.colors.underSelectedColor))
-            record["tapRow"] = .bool(false)
-            return record
+            return [
+                "kind": .string("notice"),
+                "title": ChatListLoomRows.chipSpans(row.title, base: theme.colors.text, block: nil, anyFile: true),
+                "info": ChatListLoomRows.spans(row.status, base: theme.colors.grayText),
+                "titleHeight": .double(Double(row.titleLayout?.size.height ?? 0)),
+                "label": .string(row.accessibilityLabel.map(TGUIKitAccessibility.trimmingTrailingChevron) ?? ""),
+                "auctionStatusValue": .string(row.accessibilityValue.map(TGUIKitAccessibility.trimmingTrailingChevron) ?? ""),
+                "buttonFill": .string(ChatListLoomRows.hex(theme.colors.accent)),
+                "buttonPress": .string(ChatListLoomRows.hex(theme.colors.accent.lighter())),
+                "buttonInk": .string(ChatListLoomRows.hex(theme.colors.underSelectedColor)),
+                "fill": .string(ChatListLoomRows.hex(theme.colors.background)),
+            ]
         case let .loading(filter):
-            let folder = filter != .allChats
             return [
                 "kind": .string("loading"),
-                "folder": .bool(folder),
-                "text": .string(folder ? L.chatList.filterLoading : L.chatList.emptyLoading),
-                "label": .string(folder ? L.chatList.filterLoading : L.voiceOver.commonLoading),
+                "isFolder": .bool(filter != .allChats),
             ]
         default:
             return nil

@@ -110,20 +110,30 @@ enum ChatLoomDrawnWebpage {
 
     static func actionLayout(_ text: String, color: NSColor, maxWidth: CGFloat = .greatestFiniteMagnitude) -> TextViewLayout {
         let key = "\(text)|\(color.argb)|\(System.backingScale)|\(maxWidth)"
-        if let cached = actionLayouts[key] { return cached }
-        if actionLayouts.count >= 64 { actionLayouts.removeAll(keepingCapacity: true) }
+        lock.lock()
+        let cached = actionLayouts[key]
+        lock.unlock()
+        if let cached { return cached }
         let layout = TextViewLayout(.initialize(string: text, color: color, font: .medium(.title)), maximumNumberOfLines: 1, truncationType: .end, alignment: .center)
         layout.measure(width: maxWidth)
+        lock.lock()
+        if actionLayouts.count >= 64 { actionLayouts.removeAll(keepingCapacity: true) }
         actionLayouts[key] = layout
+        lock.unlock()
         return layout
     }
 
     static func ivIcon(_ color: NSColor) -> CGImage? {
         let key = "\(color.argb)|\(System.backingScale)"
-        if let cached = ivIcons[key] { return cached }
+        lock.lock()
+        let cached = ivIcons[key]
+        lock.unlock()
+        if let cached { return cached }
         guard let image = NSImage(named: "Icon_ChatIV")?.precomposed(color) else { return nil }
+        lock.lock()
         if ivIcons.count >= 16 { ivIcons.removeAll(keepingCapacity: true) }
         ivIcons[key] = image
+        lock.unlock()
         return image
     }
 
@@ -405,6 +415,7 @@ protocol ChatLoomWebpageHost: AnyObject {
 
 extension ChatLoomDrawnWebpage {
     static var items: [String: WeakItem] = [:]
+    private static let itemsLock = NSLock()
 
     final class WeakItem {
         weak var item: ChatLoomWebpageHost?
@@ -412,12 +423,16 @@ extension ChatLoomDrawnWebpage {
     }
 
     static func track(_ token: String, item: ChatLoomWebpageHost) {
+        itemsLock.lock()
         if items.count >= registryLimit, items[token] == nil { items = items.filter { $0.value.item != nil } }
         items[token] = WeakItem(item)
+        itemsLock.unlock()
     }
 
     static func trackedItem(_ token: String) -> ChatLoomWebpageHost? {
-        items[token]?.item
+        itemsLock.lock()
+        defer { itemsLock.unlock() }
+        return items[token]?.item
     }
 
     static func eligible(_ layout: WPLayout) -> Bool {

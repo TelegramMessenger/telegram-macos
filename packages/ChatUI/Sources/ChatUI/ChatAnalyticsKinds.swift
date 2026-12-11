@@ -1,7 +1,8 @@
 import Cocoa
 import Postbox
 import TelegramCore
-import FilePanels
+import FilePanelHooks
+import InputDataUI
 import TelegramMediaUtils
 import TelegramUtils
 import AppAnalytics
@@ -72,10 +73,10 @@ func chatAnalyticsMessageKind(_ containers: [MediaSenderContainer]) -> Analytics
         return .file
     }
     let ext = (container.path as NSString).pathExtension.lowercased()
-    if photoExts.contains(ext) {
+    if FeatureFilePanelsHooks.photoExts.contains(ext) {
         return .photo
     }
-    if videoExts.contains(ext) {
+    if FeatureFilePanelsHooks.videoExts.contains(ext) {
         return .video
     }
     return .file

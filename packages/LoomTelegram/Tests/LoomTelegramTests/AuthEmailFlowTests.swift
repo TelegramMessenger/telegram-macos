@@ -18,8 +18,8 @@ final class AuthEmailFlowTests: XCTestCase {
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 
-    private func state(locked: Bool = false, error: String = "", lastError: String = "", errorRevision: Int? = nil) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "errorRevision": .int(errorRevision ?? (error.isEmpty ? 0 : 1)), "lastError": .string(lastError), "pattern": .string("a***@example.com")])
+    private func state(locked: Bool = false, error: String? = nil, latestFailure: String? = nil, errorRevision: Int? = nil) -> Value {
+        .record(["ready": .bool(true), "locked": .bool(locked), "error": error.map(Value.string) ?? .null, "errorRevision": .int(errorRevision ?? (error == nil ? 0 : 1)), "latestFailure": (latestFailure ?? error).map(Value.string) ?? .null, "pattern": .string("a***@example.com")])
     }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
@@ -104,17 +104,17 @@ final class AuthEmailFlowTests: XCTestCase {
     func testEachErrorUpdateShakesKeepsTheCodeAndStaysWhileItFades() throws {
         let runtime = try makeRuntime(state())
         try type(runtime, length: 6)
-        update?(state(error: "invalid", lastError: "invalid"))
+        update?(state(error: "invalidCode"))
         _ = runtime.flush()
         XCTAssertEqual(calls, ["edit", "shake:code"])
         XCTAssertTrue(texts(runtime).contains("TwoStepAuth.EmailCodeInvalid"))
-        update?(state(locked: true, error: "invalid", lastError: "invalid", errorRevision: 2))
+        update?(state(locked: true, error: "invalidCode", errorRevision: 2))
         _ = runtime.flush()
         XCTAssertEqual(calls.filter { $0 == "shake:code" }.count, 2)
-        update?(state(lastError: "invalid", errorRevision: 2))
+        update?(state(latestFailure: "invalidCode", errorRevision: 2))
         _ = runtime.flush()
         XCTAssertTrue(texts(runtime).contains("TwoStepAuth.EmailCodeInvalid"))
-        update?(state(error: "expired", lastError: "expired", errorRevision: 3))
+        update?(state(error: "expired", errorRevision: 3))
         _ = runtime.flush()
         XCTAssertEqual(calls.filter { $0 == "shake:code" }.count, 3)
     }
@@ -130,9 +130,9 @@ final class AuthEmailFlowTests: XCTestCase {
     }
 
     func testEveryErrorKindHasItsText() throws {
-        let expected = ["invalid": "TwoStepAuth.EmailCodeInvalid", "expired": "TwoStepAuth.EmailCodeExpired", "flood": "Login.FloodWait", "generic": "UnknownError"]
+        let expected = ["invalidCode": "TwoStepAuth.EmailCodeInvalid", "expired": "TwoStepAuth.EmailCodeExpired", "limitExceeded": "Login.FloodWait", "generic": "UnknownError"]
         for (kind, text) in expected {
-            let runtime = try makeRuntime(state(error: kind, lastError: kind))
+            let runtime = try makeRuntime(state(error: kind))
             XCTAssertTrue(texts(runtime).contains(text), kind)
         }
     }

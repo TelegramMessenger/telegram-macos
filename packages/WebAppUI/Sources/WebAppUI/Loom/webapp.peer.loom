@@ -1,0 +1,12 @@
+func webAppNonemptyTitle(title) = title == nil || title == "" ? " " : title
+
+func webAppPeerTitle(peer) {
+    let user = peer.user
+    let first = user.firstName
+    let last = user.lastName
+    let name = (first ?? "") + (first != nil && last != nil ? " " : "") + (last ?? "")
+    return user == nil ? (peer.fallbackTitle ?? webAppNonemptyTitle(peer.title))
+        : user.anonymous ? l10n("ChatList.AuthorHidden")
+        : first == nil && last == nil ? l10n("Peer.DeletedUser")
+        : name == "" ? webAppNonemptyTitle(user.phone) : name
+}

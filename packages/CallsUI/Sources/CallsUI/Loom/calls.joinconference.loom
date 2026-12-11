@@ -31,9 +31,9 @@ FillScreen(bottom: 0) {
                         Image("icon.joinGroupCall")
                     }
                 }.padding(top: 15, bottom: 15)
-                Text(l10n("Call.GroupCall")).font(.title).color(.text).textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
-                Text(l10n("GroupCall.InviteLinks.Invited")).font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: 20, bottom: 10).fillWidth()
-                VStack(spacing: 0) { Rect().frame(height: 1).fillWidth().background(.separator) }.padding(h: 20, bottom: 19).fillWidth()
+                Text(l10n("Call.GroupCall")).font(.title).color(.text).textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
+                Text(l10n("GroupCall.InviteLinks.Invited")).font(.body).color(.text).markdown("medium").textAlign(.center).padding(h: pageInset, bottom: 10).fillWidth()
+                VStack(spacing: 0) { Rect().frame(height: 1).fillWidth().background(.separator) }.padding(h: pageInset, bottom: 19).fillWidth()
                 if count(avatars) > 0 {
                     VStack(spacing: 0) {
                         ZStack(alignment: .topLeading) {
@@ -41,7 +41,7 @@ FillScreen(bottom: 0) {
                         }.frame(width: 35 + (count(avatars) - 1) * 15, height: 35).id("avatars")
                     }.padding(bottom: 20)
                 }
-                Text(joinedText(names)).font(.body).color(.text).markdown("medium").padding(h: 20, bottom: 20)
+                Text(joinedText(names)).font(.body).color(.text).markdown("medium").padding(h: pageInset, bottom: 20)
             }.fillWidth().pixelCenter("round")
             ImageButton(image: "icon.joinGroupCallClose", width: 36, height: 36, scale: 1.03, hardImage: true).glass(radius: 999, interactive: true)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").onTap { ui.done() }.id("close").margin(top: 10, leading: 10)

@@ -3,7 +3,7 @@ import ColorPalette
 import QRCodeUtils
 import SwiftSignalKit
 import TelegramCore
-import TelegramMedia
+import LottiePlayer
 import TelegramTheme
 import TGUIKit
 import LoomCore
@@ -15,11 +15,10 @@ public final class Auth_TokenSession: LoomImageSource {
 
     private final class Inputs {
         let state = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
-        var url = ""
-        var loading = true
+        var token: String?
         var loadingCycle = 0
         var loadingStartedAt: TimeInterval?
-        var revealDelay: TimeInterval = 1
+        var loadingElapsed: TimeInterval?
         var passkey = false
         var ready = false
         var cancel: (() -> Void)?
@@ -29,10 +28,9 @@ public final class Auth_TokenSession: LoomImageSource {
             guard ready else { return }
             state.set(.record([
                 "ready": .bool(true),
-                "url": .string(url),
-                "loading": .bool(loading),
+                "token": token.map(Value.string) ?? .null,
                 "loadingCycle": .int(loadingCycle),
-                "revealDelay": .double(revealDelay),
+                "loadingElapsed": loadingElapsed.map(Value.double) ?? .null,
                 "passkeyAvailable": .bool(passkey),
             ]))
         }
@@ -59,21 +57,18 @@ public final class Auth_TokenSession: LoomImageSource {
 
     public func update(_ token: AuthTransferExportedToken?, cancel: @escaping () -> Void, loginWithPasskey: @escaping () -> Void) {
         if let token {
-            let tokenString = token.value.base64EncodedString()
-                .replacingOccurrences(of: "+", with: "-")
-                .replacingOccurrences(of: "/", with: "_")
-            inputs.url = "tg://login?token=\(tokenString)"
-            if inputs.loading, let startedAt = inputs.loadingStartedAt {
-                inputs.revealDelay = max(1, 3 - (ProcessInfo.processInfo.systemUptime - startedAt))
+            let encodedToken = token.value.base64EncodedString()
+            if inputs.token == nil, let startedAt = inputs.loadingStartedAt {
+                inputs.loadingElapsed = ProcessInfo.processInfo.systemUptime - startedAt
             }
+            inputs.token = encodedToken
         } else {
-            inputs.url = ""
-            if !inputs.ready || !inputs.loading {
+            if !inputs.ready || inputs.token != nil {
                 inputs.loadingCycle += 1
                 inputs.loadingStartedAt = ProcessInfo.processInfo.systemUptime
             }
+            inputs.token = nil
         }
-        inputs.loading = token == nil
         inputs.cancel = cancel
         inputs.loginWithPasskey = loginWithPasskey
         inputs.ready = true

@@ -6,9 +6,10 @@ import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import TGUIKit
-import TelegramMedia
-import TelegramMediaUtils
+import GIFPlayer
+import MediaSenderTypes
 import TelegramTheme
+import MediaRecorder
 
 enum VideoRecorderLoomLibrary {
     struct Context {
@@ -109,7 +110,7 @@ enum VideoRecorderLoomLibrary {
         }
         libraries.implementAction("videoRecorder.saveThumbnail") { _, _ in
             guard case let .madeThumbnail(thumbnail) = capture.status else { return }
-            _ = thumbnail.blurred.saveToFile(NSTemporaryDirectory() + "video_last_thumbnail.jpg")
+            _ = MediaRecorderHooks.shared.saveBlurredThumbnail?(thumbnail, NSTemporaryDirectory() + "video_last_thumbnail.jpg")
         }
         libraries.implementAction("videoRecorder.stopCapture") { _, _ in
             capture.stopCapture()

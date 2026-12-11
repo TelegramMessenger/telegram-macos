@@ -1,6 +1,5 @@
 import Foundation
 import TelegramContext
-import Localization
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -10,49 +9,10 @@ import Postbox
 import ObjcUtils
 import AppKit
 
-public enum NetworkConnectingStatus: Equatable {
-    case core(ConnectionStatus)
-    case updated
-    case connected
-
-    public var text: String {
-        switch self {
-        case .connected:
-            return L.connectionStatus.connected
-        case .updated:
-            return L.connectionStatus.updated
-        case let .core(status):
-            switch status {
-            case let .connecting(proxyAddress, _):
-                return proxyAddress != nil ? L.connectionStatus.connectingToProxy : L.connectionStatus.connecting
-            case .waitingForNetwork:
-                return L.connectionStatus.waitingForNetwork
-            case .updating:
-                return L.connectionStatus.updating
-            case .online:
-                return ""
-            }
-        }
-    }
-
-    public var shouldAddProgress: Bool {
-        switch self {
-        case .connected, .updated:
-            return false
-        case let .core(status):
-            switch status {
-            case .connecting, .waitingForNetwork, .updating:
-                return true
-            case .online:
-                return false
-            }
-        }
-    }
-}
-
 public final class NetworkStatusManager {
     private let account: Account
     private let window: Window
+    private let managesWindowTitle: Bool
     private let disposable = MetaDisposable()
 
     private let statusPromise = Promise<NetworkConnectingStatus?>(nil)
@@ -60,9 +20,10 @@ public final class NetworkStatusManager {
         return statusPromise.get()
     }
 
-    public init(account: Account, window: Window) {
+    public init(account: Account, window: Window, managesWindowTitle: Bool = true) {
         self.account = account
         self.window = window
+        self.managesWindowTitle = managesWindowTitle
         initialize()
     }
 
@@ -124,6 +85,7 @@ public final class NetworkStatusManager {
 
     private func apply(status: NetworkConnectingStatus?, peer: EnginePeer?) {
         statusPromise.set(.single(status))
+        guard managesWindowTitle else { return }
 
         let title: String
         if let peer {

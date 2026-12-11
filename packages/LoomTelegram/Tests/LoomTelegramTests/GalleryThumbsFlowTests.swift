@@ -41,13 +41,13 @@ final class GalleryThumbsFlowTests: XCTestCase {
         var subscriptions = 0
         private var revision = 0
 
-        func send(_ ids: [String], selected: String = "", animated: Bool = false, protected: Set<String> = [], blank: Set<String> = []) {
+        func send(_ ids: [String], selected: String? = nil, animated: Bool = false, protected: Set<String> = [], blank: Set<String> = []) {
             revision += 1
             update?(.record([
                 "items": .list(ids.map { id in
-                    .record(["id": .string(id), "image": .string(blank.contains(id) ? "" : "media:" + id), "protected": .bool(protected.contains(id))])
+                    .record(["id": .string(id), "hasImage": .bool(!blank.contains(id)), "protected": .bool(protected.contains(id))])
                 }),
-                "selected": .string(selected),
+                "selectedKey": selected.map(Value.string) ?? .null,
                 "revision": .int(revision),
                 "animated": .bool(animated),
             ]))
@@ -60,12 +60,7 @@ final class GalleryThumbsFlowTests: XCTestCase {
         let file = root.appendingPathComponent("GalleryUI/Sources/GalleryUI/Loom/gallery.controls.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("galleryControls.state") { _, _, update in
-            update(.record([
-                "phase": .string("in"),
-                "entry": .record(["kind": .string("image"), "noSave": .bool(false), "photoVideo": .bool(false)]),
-                "canShare": .bool(true), "hasPeer": .bool(false), "avatar": .string(""), "name": .string(""),
-                "author": .string(""), "date": .string(""), "zoomIn": .bool(true), "zoomOut": .bool(true),
-            ]))
+            update(["phase": "in", "entry": .null, "entryCanShare": true, "galleryCanShare": true, "author": .null, "zoom": .null])
             return {}
         }
         for name in ["openInfo", "openMessage", "share", "more", "zoomIn", "zoomOut", "rotate", "fastSave", "dismiss", "close"] {

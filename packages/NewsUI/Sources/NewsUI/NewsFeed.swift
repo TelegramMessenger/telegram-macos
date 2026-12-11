@@ -31,8 +31,14 @@ struct NewsPost: Equatable {
     }
     var displayMode: NewsDisplayMode = .compact
     var isTextExpanded = false
+    var translateTo: String?
     var animatesPresentation = true
     var presentationScope = 0
+    var locksDisplayMode = false
+
+    var isReaderPresentation: Bool {
+        locksDisplayMode && displayMode == .expanded
+    }
 
     var galleryItems: [(Message, Media)] {
         (albumMessages.isEmpty ? [message] : albumMessages).flatMap { message -> [(Message, Media)] in
@@ -64,7 +70,7 @@ struct NewsPost: Equatable {
     }
 
     static func ==(lhs: NewsPost, rhs: NewsPost) -> Bool {
-        if lhs.displayMode != rhs.displayMode || lhs.isTextExpanded != rhs.isTextExpanded || lhs.albumMessages.count != rhs.albumMessages.count || lhs.recommendations != rhs.recommendations || lhs.surface != rhs.surface { return false }
+        if lhs.displayMode != rhs.displayMode || lhs.locksDisplayMode != rhs.locksDisplayMode || lhs.isTextExpanded != rhs.isTextExpanded || lhs.translateTo != rhs.translateTo || lhs.albumMessages.count != rhs.albumMessages.count || lhs.recommendations != rhs.recommendations || lhs.surface != rhs.surface { return false }
         if !zip(lhs.albumMessages, rhs.albumMessages).allSatisfy({ $0.id == $1.id && $0.stableVersion == $1.stableVersion }) { return false }
         if lhs.identity != rhs.identity || lhs.position != rhs.position || lhs.messageId != rhs.messageId {
             return false

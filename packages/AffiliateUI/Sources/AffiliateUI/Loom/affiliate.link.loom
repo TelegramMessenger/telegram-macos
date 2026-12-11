@@ -119,14 +119,14 @@ FillScreen {
         Card(trailing: 0) {
             VStack(spacing: 0) {
                 Text(affiliateLink.displayLink(link.url)).font(.body).selectable().padding(top: 1, bottom: 1).id("url")
-            }.padding(h: 14, top: 11, bottom: 12).fillWidth().pixelCenter("round").background(.track)
+            }.padding(h: rowInset, top: 11, bottom: 12).fillWidth().pixelCenter("round").background(.track)
         }
         SectionGap()
         TextButton(title: l10n("AffiliateProgram.ActionCopyLink"), size: 13, weight: "medium", color: "accentText",
                    radius: 20, height: 40, scale: 1.03, enabled: !connecting && link.url != "")
             .fillWidth().glass(radius: 20, tint: .accent, tintAlpha: 1)
-            .margin(h: 20, v: 10).id("copy").onTap { emit("copy") }
+            .margin(h: pageInset, v: 10).id("copy").onTap { emit("copy") }
         Text(openedText(link.participants)).font(.caption).color(.listGray).markdown().textAlign(.center)
-            .onLink { navigate.link(url) }.padding(h: 20, top: 3, bottom: 4).fillWidth().id("opened")
+            .onLink { navigate.link(url) }.padding(h: pageInset, top: 3, bottom: 4).fillWidth().id("opened")
     }
 }.background(.card)

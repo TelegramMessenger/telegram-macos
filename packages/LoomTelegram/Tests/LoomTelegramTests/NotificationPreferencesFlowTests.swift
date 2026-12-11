@@ -4,10 +4,10 @@ import LoomCompiler
 import LoomTelegram
 
 final class NotificationPreferencesFlowTests: XCTestCase {
-    private func source() throws -> String {
+    private func sourceURL() -> URL {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.notifications.loom"), encoding: .utf8)
+        return root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.notifications.loom")
     }
 
     private func find(_ runtime: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {
@@ -32,18 +32,14 @@ final class NotificationPreferencesFlowTests: XCTestCase {
     }
 
     private func preferences(denied: Bool = false, accounts: Bool = false, badge: Bool = true, session: Bool = true, privateExceptions: Int = 0, storiesMute: String = "default", reactions: Bool = true, inFocus: Bool = true, allAccounts: Bool = true) -> Value {
-        .record([
-            "loaded": .bool(true), "denied": .bool(denied), "accounts": .bool(accounts), "allAccounts": .bool(allAccounts),
-            "enabled": .bool(true), "previews": .bool(true), "tone": .string("Note"), "attention": .bool(false), "inFocus": .bool(inFocus),
-            "inAppSounds": .bool(true), "badge": .bool(badge), "groups": .bool(false), "channels": .bool(true), "countMessages": .bool(true),
-            "contactsJoined": .bool(true), "session": .bool(session), "secretChats": .bool(true), "calls": .bool(false),
-            "categories": .record([
-                "privateChats": .record(["on": .bool(true), "exceptions": .int(privateExceptions)]),
-                "groupChats": .record(["on": .bool(false), "exceptions": .int(0)]),
-                "channels": .record(["on": .bool(true), "exceptions": .int(0)]),
-                "stories": .record(["mute": .string(storiesMute), "exceptions": .int(0)]),
-                "reactions": .record(["on": .bool(reactions)]),
-            ]),
+        let exception = Value.record(["kind": "user", "mute": "unmuted", "sound": "default", "storyMute": "default", "storyHideSender": "default"])
+        return .record([
+            "loaded": true, "authorization": denied ? "denied" : "authorized", "accountCount": accounts ? 2 : 1, "allAccounts": .bool(allAccounts),
+            "enabled": true, "previews": true, "tone": "modern.0", "attention": false, "showNotificationsOutOfFocus": .bool(!inFocus),
+            "inAppSounds": true, "badge": .bool(badge), "unreadTags": .list(["channel"]), "unreadCountCategory": "messages",
+            "contactsJoined": true, "session": session ? .record(["acceptsSecretChats": true, "acceptsIncomingCalls": false]) : .null,
+            "privateChatsEnabled": true, "groupChatsEnabled": false, "channelsEnabled": true, "storiesMute": .string(storiesMute),
+            "reactionMessages": reactions ? "contacts" : "nobody", "exceptions": .list(Array(repeating: exception, count: privateExceptions)),
         ])
     }
 
@@ -65,9 +61,11 @@ final class NotificationPreferencesFlowTests: XCTestCase {
             calls("confirm:" + args[1].text + "|" + args[2].text)
             call.send(args[0].text, [])
         }
-        let source = try source()
-        XCTAssertThrowsError(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user), "notifications.preferences needs app trust")
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let url = sourceURL()
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let modules = LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent())
+        XCTAssertThrowsError(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user, modules: modules), "notifications.preferences needs app trust")
+        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: modules).encoded())
         XCTAssertEqual(doc.meta["analytics"]?.asString, "settings.notifications")
         XCTAssertEqual(doc.meta["ready"]?.asString, "prefs")
         XCTAssertTrue(doc.meta["readyWithoutTimeout"]?.isTruthy == true)
@@ -83,6 +81,7 @@ final class NotificationPreferencesFlowTests: XCTestCase {
             "NotificationSettings.ShowNotificationsFrom.On": "all on",
             "NotificationSettings.ShowNotificationsFrom.Off": "all off",
             "NotificationSettings.Confirm.Reset": "Reset notifications",
+            "NotificationsSound.Note": "Note",
             "Chat.Confirm.ActionUndonable": "This action can't be undone",
         ])
         let runtime = LoomRuntime(document: doc, environment: environment, libraries: libraries, trust: .app)

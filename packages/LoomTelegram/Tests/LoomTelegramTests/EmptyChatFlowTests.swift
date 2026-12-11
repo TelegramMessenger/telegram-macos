@@ -177,13 +177,13 @@ final class EmptyChatFlowTests: XCTestCase {
         XCTAssertEqual(element("emptyMessage", in: runtime.root)?.style.text, "EmptyPeer.Description")
         XCTAssertNil(element("emptyMessage", in: runtime.root)?.style.background)
 
-        flow.publishAppearance?(.record(["illustrated": .bool(true), "bubbled": .bool(true)]))
+        flow.publishAppearance?(.record(["background": .string("plain"), "bubbled": .bool(true)]))
         _ = runtime.flush()
         XCTAssertNotNil(element("emptyIllustration", in: runtime.root))
         XCTAssertNil(element("emptyWallpaper", in: runtime.root))
         XCTAssertEqual(element("emptyMessage", in: runtime.root)?.style.text, "EmptyPeer.Description")
 
-        flow.publishAppearance?(.record(["illustrated": .bool(false), "bubbled": .bool(true)]))
+        flow.publishAppearance?(.record(["background": .string("background"), "bubbled": .bool(true)]))
         _ = runtime.flush()
         XCTAssertNil(element("emptyIllustration", in: runtime.root))
         XCTAssertNil(element("emptyWallpaper", in: runtime.root))

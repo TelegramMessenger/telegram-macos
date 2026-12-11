@@ -1,3 +1,4 @@
+import IdentifiedEquatable
 import Cocoa
 import LoomNative
 import AVFoundation
@@ -30,7 +31,7 @@ let localRecordingSampleBufferQueue = DispatchQueue(label: "localRecordingSample
 
 private let veryLongTimeInterval = CFTimeInterval(8073216000)
 
-public struct LocalRecordingPreviewData : Equatable {
+public struct LocalRecordingPreviewData : ValueEquatable {
     let asset: AVURLAsset
     let track: AVAssetTrack
     let animatedSticker: Bool
@@ -52,7 +53,8 @@ public struct LocalRecordingPreviewData : Equatable {
         }
         return nil
     }
-    public static func ==(lhs: LocalRecordingPreviewData, rhs: LocalRecordingPreviewData) -> Bool {
+    public func isValueEqual(to rhs: LocalRecordingPreviewData) -> Bool {
+        let lhs = self
         return lhs.asset.url == rhs.asset.url && lhs.animatedSticker == rhs.animatedSticker
     }
     

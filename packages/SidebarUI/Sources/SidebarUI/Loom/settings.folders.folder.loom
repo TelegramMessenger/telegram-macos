@@ -260,7 +260,7 @@ component FilterPeerRow(p, rowId, kind, removeTitle, last) {
             }.frame(width: 30, height: 30)
             Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1).padding(leading: 10)
             Spacer()
-        }.padding(h: 14).frame(height: 44).fillWidth().pixelCenter().pressColor("#00000000")
+        }.padding(h: rowInset).frame(height: 44).fillWidth().pixelCenter().pressColor("#00000000")
             .onTap { emit("openPeer", p.id) }
             .onMenu { emit("peerMenu", kind, p.id) }
             .accessibility(title, role: "button")
@@ -298,7 +298,7 @@ SettingsScreen {
         if data.isNew {
             VStack(spacing: 0, alignment: .center) {
                 Media("lottie:new_folder").frame(width: 112, height: 112)
-            }.pixelCenter("round").padding(h: 20).fillWidth().id("newHeader")
+            }.pixelCenter("round").padding(h: pageInset).fillWidth().id("newHeader")
             SectionGap()
         }
 
@@ -308,7 +308,7 @@ SettingsScreen {
             Button {
                 Text(l10n(data.nameAnimation ? "ChatList.Folder.DisableAnimations" : "ChatList.Folder.EnableAnimations")).font(.body).color(.accent).lineLimit(1)
             }.spacing(0).pressOpacity(0.6).offsetY(2).onTap { folderEditor.toggleNameAnimation() }.id("toggleNameAnimation")
-        }.padding(leading: 34, top: 4, bottom: 7, trailing: 34).fillWidth()
+        }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34).fillWidth()
 
         Card(trailing: 0) {
             ZStack(alignment: .topTrailing) {
@@ -395,7 +395,7 @@ SettingsScreen {
                 }.padding(h: 3, v: 2).background(color.hex, opacity: 0.1).cornerRadius(5).margin(top: -1, bottom: -3).id("colorTagPreview")
             }
             Spacer()
-        }.padding(leading: 34, top: 4, bottom: 7, trailing: 20).fillWidth()
+        }.padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset).fillWidth()
 
         Card(trailing: 0) {
             ZStack(alignment: .bottom) {

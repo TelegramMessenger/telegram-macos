@@ -9,7 +9,7 @@ import Localization
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
-import TelegramMediaUtils
+import TelegramMediaImages
 import DateUtils
 import LoomUI
 

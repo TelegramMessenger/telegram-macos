@@ -6,7 +6,7 @@ import SwiftSignalKit
 import MtProtoKit
 import Localization
 import TelegramContext
-import AlertsUI
+import ModalAlerts
 import ProxyUtils
 import LoomCore
 

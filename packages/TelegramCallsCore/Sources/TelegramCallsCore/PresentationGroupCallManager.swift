@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import TelegramVoip
 import Postbox
 import TelegramCore
@@ -9,7 +10,6 @@ import ColorPalette
 import TelegramContext
 import TelegramUtils
 import AVFoundation
-import TelegramMediaUtils
 import SystemPermissions
 
 
@@ -174,23 +174,23 @@ public enum PresentationGroupCallMuteAction: Equatable {
 
 }
 
-public struct VideoSources : Equatable {
-    public static func == (lhs: VideoSources, rhs: VideoSources) -> Bool {
-        if let lhsVideo = lhs.video, let rhsVideo = rhs.video {
+public struct VideoSources : ValueEquatable {
+    public func isValueEqual(to rhs: VideoSources) -> Bool {
+        if let lhsVideo = self.video, let rhsVideo = rhs.video {
             if !lhsVideo.isEqual(rhsVideo) {
                 return false
             }
-        } else if (lhs.video != nil) != (rhs.video != nil) {
+        } else if (self.video != nil) != (rhs.video != nil) {
             return false
         }
-        if let lhsScreencast = lhs.screencast, let rhsScreencast = rhs.screencast {
+        if let lhsScreencast = self.screencast, let rhsScreencast = rhs.screencast {
             if !lhsScreencast.isEqual(rhsScreencast) {
                 return false
             }
-        } else if (lhs.screencast != nil) != (rhs.screencast != nil) {
+        } else if (self.screencast != nil) != (rhs.screencast != nil) {
             return false
         }
-        if lhs.failed != rhs.failed {
+        if self.failed != rhs.failed {
             return false
         }
         return true

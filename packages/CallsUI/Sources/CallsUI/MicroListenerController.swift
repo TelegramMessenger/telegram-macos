@@ -2,8 +2,8 @@ import Foundation
 import AudioToolbox
 import CoreAudio
 import SwiftSignalKit
-import TelegramMedia
-import TelegramMediaUtils
+import AudioRecording
+import TelegramCallsCore
 import SystemPermissions
 
 

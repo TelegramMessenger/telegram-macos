@@ -17,17 +17,11 @@ framework_build_dir() {
 
 framework_source_roots() {
     case "$2" in
-        OpenSSL)
-            echo "$1/submodules/telegram-ios/submodules/openssl"
-            ;;
         libopus)
             echo "$1/submodules/telegram-ios/third-party/opus/opus-1.6.1.tar.gz"
             ;;
         mozjpeg)
             echo "$1/submodules/telegram-ios/third-party/mozjpeg/mozjpeg"
-            ;;
-        dav1d)
-            echo "$1/submodules/telegram-ios/third-party/dav1d/dav1d"
             ;;
         ffmpeg)
             echo "$1/submodules/telegram-ios/submodules/ffmpeg/Sources/FFMpeg"

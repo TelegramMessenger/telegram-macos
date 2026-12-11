@@ -11,6 +11,7 @@ import TelegramMedia
 import TelegramMediaUtils
 import TelegramMediaResources
 import InAppSettings
+import AppTooltips
 import Localization
 import ColorPalette
 import MessageUtils
@@ -18,7 +19,7 @@ import FoundationUtils
 import ChatHistoryModel
 import AlertsUI
 import InputDataUI
-import MediaRecorderUI
+import MediaRecorder
 import LoomUI
 
 
@@ -1010,7 +1011,7 @@ public class ChatInputRecordingView: View {
             self.stopAndSend()
             return .invoked
         }
-        if self.isPaused, let modal = findModal(VideoRecorderModalController.self), modal.view._mouseInside() {
+        if self.isPaused, VideoRecorderPresentationHooks.shared.isMouseInsideModal() {
             self.draggingPreview = true
             return .invokeNext
         }

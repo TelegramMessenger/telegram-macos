@@ -33,7 +33,6 @@
             "pluginID": "dev.unread",
             "linked": false,
             "installed": true,
-            "running": true,
             "access": "full"
           },
           {
@@ -42,7 +41,6 @@
             "pluginID": "dev.clock-widget",
             "linked": true,
             "installed": false,
-            "running": false,
             "access": "full"
           },
           {
@@ -51,7 +49,6 @@
             "pluginID": "dev.mentions-overlay",
             "linked": false,
             "installed": true,
-            "running": false,
             "access": "user"
           }
         ],
@@ -59,138 +56,86 @@
           "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
           "name": "Unread",
           "pluginID": "dev.unread",
-          "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-          "linked": false,
-          "files": [
-            {
-              "path": "plugin.json",
-              "current": false
-            },
-            {
-              "path": "documents/main.loom",
-              "current": true
-            },
-            {
-              "path": "documents/row.loom",
-              "current": false
-            },
-            {
-              "path": "assets/icon.png",
-              "current": false
-            },
-            {
-              "path": "tests/main.mock.json",
-              "current": false
-            },
-            {
-              "path": "tests/main.test.loom",
-              "current": false
-            }
-          ],
           "tree": [
             {
               "kind": "file",
               "id": "file:plugin.json",
               "path": "plugin.json",
               "name": "plugin.json",
-              "depth": 1,
-              "icon": "gearshape.fill",
-              "current": false
+              "depth": 1
             },
             {
               "kind": "group",
               "id": "group:documents",
               "path": "documents",
               "name": "documents",
-              "depth": 1,
-              "icon": "folder.fill",
-              "current": false
+              "depth": 1
             },
             {
               "kind": "file",
               "id": "file:documents/main.loom",
               "path": "documents/main.loom",
               "name": "main.loom",
-              "depth": 2,
-              "icon": "chevron.left.forwardslash.chevron.right",
-              "current": true
+              "depth": 2
             },
             {
               "kind": "file",
               "id": "file:documents/row.loom",
               "path": "documents/row.loom",
               "name": "row.loom",
-              "depth": 2,
-              "icon": "chevron.left.forwardslash.chevron.right",
-              "current": false
+              "depth": 2
             },
             {
               "kind": "group",
               "id": "group:assets",
               "path": "assets",
               "name": "assets",
-              "depth": 1,
-              "icon": "folder.fill",
-              "current": false
+              "depth": 1
             },
             {
               "kind": "file",
               "id": "file:assets/icon.png",
               "path": "assets/icon.png",
               "name": "icon.png",
-              "depth": 2,
-              "icon": "photo",
-              "current": false
+              "depth": 2
             },
             {
               "kind": "group",
               "id": "group:tests",
               "path": "tests",
               "name": "tests",
-              "depth": 1,
-              "icon": "folder.fill",
-              "current": false
+              "depth": 1
             },
             {
               "kind": "file",
               "id": "file:tests/main.mock.json",
               "path": "tests/main.mock.json",
               "name": "main.mock.json",
-              "depth": 2,
-              "icon": "testtube.2",
-              "current": false
+              "depth": 2
             },
             {
               "kind": "file",
               "id": "file:tests/main.test.loom",
               "path": "tests/main.test.loom",
               "name": "main.test.loom",
-              "depth": 2,
-              "icon": "checkmark.diamond",
-              "current": false
+              "depth": 2
             }
           ],
           "file": "documents/main.loom",
           "dirty": true,
           "installed": true,
-          "enabled": true,
-          "phase": "running",
           "access": "full",
           "appAvailable": true,
           "grants": [
             {
               "id": "chats.read",
               "required": true,
-              "reason": "Show which chats have unread messages.",
-              "allowed": true,
-              "granted": true
+              "reason": "Show which chats have unread messages."
             },
             {
               "id": "notifications",
               "required": false,
-              "reason": "Remind you about unread chats.",
-              "allowed": false,
-              "granted": false
+              "reason": "Remind you about unread chats."
             }
           ],
           "manifestName": "Unread",
@@ -220,14 +165,16 @@
               "summary": "Read messages"
             }
           ],
-          "recordNotice": ""
+          "recordNotice": "",
+          "denied": [
+            "notifications"
+          ]
         },
         "diagnostics": [],
-        "issues": [],
         "log": [
           {
-            "time": "12:01:07",
-            "text": "Reloaded after a change · Unread 1.0.0",
+            "time": "12:00:41",
+            "text": "Installed · Unread 1.0.0",
             "error": false
           },
           {
@@ -236,8 +183,8 @@
             "error": false
           },
           {
-            "time": "12:00:41",
-            "text": "Installed · Unread 1.0.0",
+            "time": "12:01:07",
+            "text": "Reloaded after a change · Unread 1.0.0",
             "error": false
           }
         ],
@@ -250,7 +197,11 @@
           }
         ],
         "notice": "",
-        "runError": ""
+        "addonRunner": {
+          "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+          "phase": "running"
+        },
+        "runnerPhase": "running"
       }
     }
   },
@@ -288,7 +239,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -297,7 +247,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -306,17 +255,15 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
             "project": {},
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -325,8 +272,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -339,7 +286,11 @@
               }
             ],
             "notice": "",
-            "runError": ""
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "stopped"
           }
         }
       }
@@ -377,7 +328,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -386,7 +336,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -395,7 +344,6 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
@@ -403,138 +351,86 @@
               "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
               "name": "Unread",
               "pluginID": "dev.unread",
-              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-              "linked": false,
-              "files": [
-                {
-                  "path": "plugin.json",
-                  "current": false
-                },
-                {
-                  "path": "documents/main.loom",
-                  "current": true
-                },
-                {
-                  "path": "documents/row.loom",
-                  "current": false
-                },
-                {
-                  "path": "assets/icon.png",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.mock.json",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.test.loom",
-                  "current": false
-                }
-              ],
               "tree": [
                 {
                   "kind": "file",
                   "id": "file:plugin.json",
                   "path": "plugin.json",
                   "name": "plugin.json",
-                  "depth": 1,
-                  "icon": "gearshape.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "group",
                   "id": "group:documents",
                   "path": "documents",
                   "name": "documents",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/main.loom",
                   "path": "documents/main.loom",
                   "name": "main.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": true
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/row.loom",
                   "path": "documents/row.loom",
                   "name": "row.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:assets",
                   "path": "assets",
                   "name": "assets",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:assets/icon.png",
                   "path": "assets/icon.png",
                   "name": "icon.png",
-                  "depth": 2,
-                  "icon": "photo",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:tests",
                   "path": "tests",
                   "name": "tests",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.mock.json",
                   "path": "tests/main.mock.json",
                   "name": "main.mock.json",
-                  "depth": 2,
-                  "icon": "testtube.2",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.test.loom",
                   "path": "tests/main.test.loom",
                   "name": "main.test.loom",
-                  "depth": 2,
-                  "icon": "checkmark.diamond",
-                  "current": false
+                  "depth": 2
                 }
               ],
               "file": "documents/main.loom",
               "dirty": true,
               "installed": true,
-              "enabled": true,
-              "phase": "failed",
               "access": "full",
               "appAvailable": true,
               "grants": [
                 {
                   "id": "chats.read",
                   "required": true,
-                  "reason": "Show which chats have unread messages.",
-                  "allowed": true,
-                  "granted": true
+                  "reason": "Show which chats have unread messages."
                 },
                 {
                   "id": "notifications",
                   "required": false,
-                  "reason": "Remind you about unread chats.",
-                  "allowed": false,
-                  "granted": false
+                  "reason": "Remind you about unread chats."
                 }
               ],
               "manifestName": "Unread",
@@ -564,7 +460,10 @@
                   "summary": "Read messages"
                 }
               ],
-              "recordNotice": ""
+              "recordNotice": "",
+              "denied": [
+                "notifications"
+              ]
             },
             "diagnostics": [
               {
@@ -572,52 +471,20 @@
                 "file": "documents/main.loom",
                 "line": 14,
                 "column": 9,
-                "message": "Unknown view 'Cardd'",
-                "location": "documents/main.loom:14:9"
+                "message": "Unknown view 'Cardd'"
               },
               {
                 "index": 1,
                 "file": "documents/row.loom",
                 "line": 3,
                 "column": 1,
-                "message": "unknown function rowTitle",
-                "location": "documents/row.loom:3:1"
-              }
-            ],
-            "issues": [
-              {
-                "file": "documents/main.loom",
-                "name": "main.loom",
-                "icon": "chevron.left.forwardslash.chevron.right",
-                "count": 1,
-                "items": [
-                  {
-                    "index": 0,
-                    "line": 14,
-                    "column": 9,
-                    "message": "Unknown view 'Cardd'"
-                  }
-                ]
-              },
-              {
-                "file": "documents/row.loom",
-                "name": "row.loom",
-                "icon": "chevron.left.forwardslash.chevron.right",
-                "count": 1,
-                "items": [
-                  {
-                    "index": 1,
-                    "line": 3,
-                    "column": 1,
-                    "message": "unknown function rowTitle"
-                  }
-                ]
+                "message": "unknown function rowTitle"
               }
             ],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -626,9 +493,14 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
+              },
+              {
+                "time": "12:01:08",
+                "text": "documents/main.loom:14:9: Unknown view 'Cardd'",
+                "error": true
               }
             ],
             "journal": [
@@ -640,7 +512,11 @@
               }
             ],
             "notice": "",
-            "runError": "documents/main.loom:14:9: Unknown view 'Cardd'"
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "failed"
+            },
+            "runnerPhase": "failed"
           }
         }
       }
@@ -678,7 +554,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -687,7 +562,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -696,7 +570,6 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
@@ -704,138 +577,86 @@
               "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
               "name": "Unread",
               "pluginID": "dev.unread",
-              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-              "linked": false,
-              "files": [
-                {
-                  "path": "plugin.json",
-                  "current": false
-                },
-                {
-                  "path": "documents/main.loom",
-                  "current": true
-                },
-                {
-                  "path": "documents/row.loom",
-                  "current": false
-                },
-                {
-                  "path": "assets/icon.png",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.mock.json",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.test.loom",
-                  "current": false
-                }
-              ],
               "tree": [
                 {
                   "kind": "file",
                   "id": "file:plugin.json",
                   "path": "plugin.json",
                   "name": "plugin.json",
-                  "depth": 1,
-                  "icon": "gearshape.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "group",
                   "id": "group:documents",
                   "path": "documents",
                   "name": "documents",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/main.loom",
                   "path": "documents/main.loom",
                   "name": "main.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": true
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/row.loom",
                   "path": "documents/row.loom",
                   "name": "row.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:assets",
                   "path": "assets",
                   "name": "assets",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:assets/icon.png",
                   "path": "assets/icon.png",
                   "name": "icon.png",
-                  "depth": 2,
-                  "icon": "photo",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:tests",
                   "path": "tests",
                   "name": "tests",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.mock.json",
                   "path": "tests/main.mock.json",
                   "name": "main.mock.json",
-                  "depth": 2,
-                  "icon": "testtube.2",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.test.loom",
                   "path": "tests/main.test.loom",
                   "name": "main.test.loom",
-                  "depth": 2,
-                  "icon": "checkmark.diamond",
-                  "current": false
+                  "depth": 2
                 }
               ],
               "file": "documents/main.loom",
               "dirty": true,
               "installed": true,
-              "enabled": true,
-              "phase": "running",
               "access": "app",
               "appAvailable": true,
               "grants": [
                 {
                   "id": "chats.read",
                   "required": true,
-                  "reason": "Show which chats have unread messages.",
-                  "allowed": true,
-                  "granted": true
+                  "reason": "Show which chats have unread messages."
                 },
                 {
                   "id": "notifications",
                   "required": false,
-                  "reason": "Remind you about unread chats.",
-                  "allowed": false,
-                  "granted": false
+                  "reason": "Remind you about unread chats."
                 }
               ],
               "manifestName": "Unread",
@@ -865,14 +686,16 @@
                   "summary": "Read messages"
                 }
               ],
-              "recordNotice": ""
+              "recordNotice": "",
+              "denied": [
+                "notifications"
+              ]
             },
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -881,8 +704,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -895,7 +718,11 @@
               }
             ],
             "notice": "",
-            "runError": ""
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "running"
           }
         }
       }
@@ -933,7 +760,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -942,7 +768,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -951,7 +776,6 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
@@ -959,138 +783,86 @@
               "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
               "name": "Unread",
               "pluginID": "dev.unread",
-              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-              "linked": false,
-              "files": [
-                {
-                  "path": "plugin.json",
-                  "current": false
-                },
-                {
-                  "path": "documents/main.loom",
-                  "current": true
-                },
-                {
-                  "path": "documents/row.loom",
-                  "current": false
-                },
-                {
-                  "path": "assets/icon.png",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.mock.json",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.test.loom",
-                  "current": false
-                }
-              ],
               "tree": [
                 {
                   "kind": "file",
                   "id": "file:plugin.json",
                   "path": "plugin.json",
                   "name": "plugin.json",
-                  "depth": 1,
-                  "icon": "gearshape.fill",
-                  "current": true
+                  "depth": 1
                 },
                 {
                   "kind": "group",
                   "id": "group:documents",
                   "path": "documents",
                   "name": "documents",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/main.loom",
                   "path": "documents/main.loom",
                   "name": "main.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/row.loom",
                   "path": "documents/row.loom",
                   "name": "row.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:assets",
                   "path": "assets",
                   "name": "assets",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:assets/icon.png",
                   "path": "assets/icon.png",
                   "name": "icon.png",
-                  "depth": 2,
-                  "icon": "photo",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:tests",
                   "path": "tests",
                   "name": "tests",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.mock.json",
                   "path": "tests/main.mock.json",
                   "name": "main.mock.json",
-                  "depth": 2,
-                  "icon": "testtube.2",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.test.loom",
                   "path": "tests/main.test.loom",
                   "name": "main.test.loom",
-                  "depth": 2,
-                  "icon": "checkmark.diamond",
-                  "current": false
+                  "depth": 2
                 }
               ],
               "file": "plugin.json",
               "dirty": false,
               "installed": true,
-              "enabled": true,
-              "phase": "stopped",
               "access": "full",
               "appAvailable": true,
               "grants": [
                 {
                   "id": "chats.read",
                   "required": true,
-                  "reason": "Show which chats have unread messages.",
-                  "allowed": true,
-                  "granted": true
+                  "reason": "Show which chats have unread messages."
                 },
                 {
                   "id": "notifications",
                   "required": false,
-                  "reason": "Remind you about unread chats.",
-                  "allowed": false,
-                  "granted": false
+                  "reason": "Remind you about unread chats."
                 }
               ],
               "manifestName": "Unread",
@@ -1120,14 +892,16 @@
                   "summary": "Read messages"
                 }
               ],
-              "recordNotice": ""
+              "recordNotice": "",
+              "denied": [
+                "notifications"
+              ]
             },
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -1136,8 +910,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -1150,7 +924,11 @@
               }
             ],
             "notice": "",
-            "runError": ""
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "stopped"
+            },
+            "runnerPhase": "stopped"
           }
         }
       }
@@ -1188,7 +966,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -1197,7 +974,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -1206,17 +982,15 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
             "project": {},
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -1225,8 +999,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -1239,7 +1013,11 @@
               }
             ],
             "notice": "",
-            "runError": ""
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "stopped"
           }
         }
       }
@@ -1277,7 +1055,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -1286,7 +1063,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -1295,7 +1071,6 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
@@ -1303,138 +1078,86 @@
               "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
               "name": "Unread",
               "pluginID": "dev.unread",
-              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-              "linked": false,
-              "files": [
-                {
-                  "path": "plugin.json",
-                  "current": false
-                },
-                {
-                  "path": "documents/main.loom",
-                  "current": true
-                },
-                {
-                  "path": "documents/row.loom",
-                  "current": false
-                },
-                {
-                  "path": "assets/icon.png",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.mock.json",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.test.loom",
-                  "current": false
-                }
-              ],
               "tree": [
                 {
                   "kind": "file",
                   "id": "file:plugin.json",
                   "path": "plugin.json",
                   "name": "plugin.json",
-                  "depth": 1,
-                  "icon": "gearshape.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "group",
                   "id": "group:documents",
                   "path": "documents",
                   "name": "documents",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/main.loom",
                   "path": "documents/main.loom",
                   "name": "main.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": true
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/row.loom",
                   "path": "documents/row.loom",
                   "name": "row.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:assets",
                   "path": "assets",
                   "name": "assets",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:assets/icon.png",
                   "path": "assets/icon.png",
                   "name": "icon.png",
-                  "depth": 2,
-                  "icon": "photo",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:tests",
                   "path": "tests",
                   "name": "tests",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.mock.json",
                   "path": "tests/main.mock.json",
                   "name": "main.mock.json",
-                  "depth": 2,
-                  "icon": "testtube.2",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.test.loom",
                   "path": "tests/main.test.loom",
                   "name": "main.test.loom",
-                  "depth": 2,
-                  "icon": "checkmark.diamond",
-                  "current": false
+                  "depth": 2
                 }
               ],
               "file": "documents/main.loom",
               "dirty": true,
               "installed": true,
-              "enabled": true,
-              "phase": "failed",
               "access": "full",
               "appAvailable": true,
               "grants": [
                 {
                   "id": "chats.read",
                   "required": true,
-                  "reason": "Show which chats have unread messages.",
-                  "allowed": true,
-                  "granted": true
+                  "reason": "Show which chats have unread messages."
                 },
                 {
                   "id": "notifications",
                   "required": false,
-                  "reason": "Remind you about unread chats.",
-                  "allowed": false,
-                  "granted": false
+                  "reason": "Remind you about unread chats."
                 }
               ],
               "manifestName": "Unread",
@@ -1464,7 +1187,10 @@
                   "summary": "Read messages"
                 }
               ],
-              "recordNotice": ""
+              "recordNotice": "",
+              "denied": [
+                "notifications"
+              ]
             },
             "diagnostics": [
               {
@@ -1472,52 +1198,20 @@
                 "file": "documents/main.loom",
                 "line": 14,
                 "column": 9,
-                "message": "Unknown view 'Cardd'",
-                "location": "documents/main.loom:14:9"
+                "message": "Unknown view 'Cardd'"
               },
               {
                 "index": 1,
                 "file": "documents/row.loom",
                 "line": 3,
                 "column": 1,
-                "message": "unknown function rowTitle",
-                "location": "documents/row.loom:3:1"
-              }
-            ],
-            "issues": [
-              {
-                "file": "documents/main.loom",
-                "name": "main.loom",
-                "icon": "chevron.left.forwardslash.chevron.right",
-                "count": 1,
-                "items": [
-                  {
-                    "index": 0,
-                    "line": 14,
-                    "column": 9,
-                    "message": "Unknown view 'Cardd'"
-                  }
-                ]
-              },
-              {
-                "file": "documents/row.loom",
-                "name": "row.loom",
-                "icon": "chevron.left.forwardslash.chevron.right",
-                "count": 1,
-                "items": [
-                  {
-                    "index": 1,
-                    "line": 3,
-                    "column": 1,
-                    "message": "unknown function rowTitle"
-                  }
-                ]
+                "message": "unknown function rowTitle"
               }
             ],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -1526,9 +1220,14 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
+              },
+              {
+                "time": "12:01:08",
+                "text": "documents/main.loom:14:9: Unknown view 'Cardd'",
+                "error": true
               }
             ],
             "journal": [
@@ -1540,7 +1239,11 @@
               }
             ],
             "notice": "",
-            "runError": "documents/main.loom:14:9: Unknown view 'Cardd'"
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "failed"
+            },
+            "runnerPhase": "failed"
           }
         }
       },
@@ -1583,7 +1286,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -1592,7 +1294,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -1601,7 +1302,6 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
@@ -1609,121 +1309,74 @@
               "key": "demo:json",
               "name": "JSON, dates and types",
               "pluginID": "dev.unread",
-              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-              "linked": false,
-              "files": [
-                {
-                  "path": "plugin.json",
-                  "current": false
-                },
-                {
-                  "path": "documents/main.loom",
-                  "current": true
-                },
-                {
-                  "path": "documents/row.loom",
-                  "current": false
-                },
-                {
-                  "path": "assets/icon.png",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.mock.json",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.test.loom",
-                  "current": false
-                }
-              ],
               "tree": [
                 {
                   "kind": "file",
                   "id": "file:plugin.json",
                   "path": "plugin.json",
                   "name": "plugin.json",
-                  "depth": 1,
-                  "icon": "gearshape.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "group",
                   "id": "group:documents",
                   "path": "documents",
                   "name": "documents",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/main.loom",
                   "path": "documents/main.loom",
                   "name": "main.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": true
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/row.loom",
                   "path": "documents/row.loom",
                   "name": "row.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:assets",
                   "path": "assets",
                   "name": "assets",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:assets/icon.png",
                   "path": "assets/icon.png",
                   "name": "icon.png",
-                  "depth": 2,
-                  "icon": "photo",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:tests",
                   "path": "tests",
                   "name": "tests",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.mock.json",
                   "path": "tests/main.mock.json",
                   "name": "main.mock.json",
-                  "depth": 2,
-                  "icon": "testtube.2",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.test.loom",
                   "path": "tests/main.test.loom",
                   "name": "main.test.loom",
-                  "depth": 2,
-                  "icon": "checkmark.diamond",
-                  "current": false
+                  "depth": 2
                 }
               ],
               "file": "documents/main.loom",
               "dirty": false,
               "installed": true,
-              "enabled": true,
               "phase": "stopped",
               "access": "full",
               "appAvailable": true,
@@ -1731,16 +1384,12 @@
                 {
                   "id": "chats.read",
                   "required": true,
-                  "reason": "Show which chats have unread messages.",
-                  "allowed": true,
-                  "granted": true
+                  "reason": "Show which chats have unread messages."
                 },
                 {
                   "id": "notifications",
                   "required": false,
-                  "reason": "Remind you about unread chats.",
-                  "allowed": false,
-                  "granted": false
+                  "reason": "Remind you about unread chats."
                 }
               ],
               "manifestName": "Unread",
@@ -1772,15 +1421,13 @@
               ],
               "recordNotice": "",
               "kind": "demo",
-              "kindTitle": "Demo · read-only",
-              "readOnly": true
+              "id": "json"
             },
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -1789,8 +1436,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -1803,7 +1450,6 @@
               }
             ],
             "notice": "",
-            "runError": "",
             "preview": {
               "available": true,
               "error": "",
@@ -1816,7 +1462,12 @@
               ],
               "events": [],
               "tree": []
-            }
+            },
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "stopped"
           }
         }
       },
@@ -1858,7 +1509,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -1867,7 +1517,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -1876,7 +1525,6 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
@@ -1884,121 +1532,74 @@
               "key": "demo:json",
               "name": "JSON, dates and types",
               "pluginID": "dev.unread",
-              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-              "linked": false,
-              "files": [
-                {
-                  "path": "plugin.json",
-                  "current": false
-                },
-                {
-                  "path": "documents/main.loom",
-                  "current": true
-                },
-                {
-                  "path": "documents/row.loom",
-                  "current": false
-                },
-                {
-                  "path": "assets/icon.png",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.mock.json",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.test.loom",
-                  "current": false
-                }
-              ],
               "tree": [
                 {
                   "kind": "file",
                   "id": "file:plugin.json",
                   "path": "plugin.json",
                   "name": "plugin.json",
-                  "depth": 1,
-                  "icon": "gearshape.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "group",
                   "id": "group:documents",
                   "path": "documents",
                   "name": "documents",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/main.loom",
                   "path": "documents/main.loom",
                   "name": "main.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": true
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/row.loom",
                   "path": "documents/row.loom",
                   "name": "row.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:assets",
                   "path": "assets",
                   "name": "assets",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:assets/icon.png",
                   "path": "assets/icon.png",
                   "name": "icon.png",
-                  "depth": 2,
-                  "icon": "photo",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:tests",
                   "path": "tests",
                   "name": "tests",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.mock.json",
                   "path": "tests/main.mock.json",
                   "name": "main.mock.json",
-                  "depth": 2,
-                  "icon": "testtube.2",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.test.loom",
                   "path": "tests/main.test.loom",
                   "name": "main.test.loom",
-                  "depth": 2,
-                  "icon": "checkmark.diamond",
-                  "current": false
+                  "depth": 2
                 }
               ],
               "file": "documents/main.loom",
               "dirty": false,
               "installed": true,
-              "enabled": true,
               "phase": "stopped",
               "access": "full",
               "appAvailable": true,
@@ -2006,16 +1607,12 @@
                 {
                   "id": "chats.read",
                   "required": true,
-                  "reason": "Show which chats have unread messages.",
-                  "allowed": true,
-                  "granted": true
+                  "reason": "Show which chats have unread messages."
                 },
                 {
                   "id": "notifications",
                   "required": false,
-                  "reason": "Remind you about unread chats.",
-                  "allowed": false,
-                  "granted": false
+                  "reason": "Remind you about unread chats."
                 }
               ],
               "manifestName": "Unread",
@@ -2047,15 +1644,13 @@
               ],
               "recordNotice": "",
               "kind": "demo",
-              "kindTitle": "Demo · read-only",
-              "readOnly": true
+              "id": "json"
             },
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -2064,8 +1659,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -2078,7 +1673,6 @@
               }
             ],
             "notice": "",
-            "runError": "",
             "preview": {
               "available": true,
               "error": "",
@@ -2091,7 +1685,12 @@
               ],
               "events": [],
               "tree": []
-            }
+            },
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "stopped"
           }
         }
       },
@@ -2133,7 +1732,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -2142,7 +1740,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -2151,7 +1748,6 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
@@ -2159,121 +1755,74 @@
               "key": "demo:json",
               "name": "JSON, dates and types",
               "pluginID": "dev.unread",
-              "folder": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
-              "linked": false,
-              "files": [
-                {
-                  "path": "plugin.json",
-                  "current": false
-                },
-                {
-                  "path": "documents/main.loom",
-                  "current": true
-                },
-                {
-                  "path": "documents/row.loom",
-                  "current": false
-                },
-                {
-                  "path": "assets/icon.png",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.mock.json",
-                  "current": false
-                },
-                {
-                  "path": "tests/main.test.loom",
-                  "current": false
-                }
-              ],
               "tree": [
                 {
                   "kind": "file",
                   "id": "file:plugin.json",
                   "path": "plugin.json",
                   "name": "plugin.json",
-                  "depth": 1,
-                  "icon": "gearshape.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "group",
                   "id": "group:documents",
                   "path": "documents",
                   "name": "documents",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/main.loom",
                   "path": "documents/main.loom",
                   "name": "main.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": true
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:documents/row.loom",
                   "path": "documents/row.loom",
                   "name": "row.loom",
-                  "depth": 2,
-                  "icon": "chevron.left.forwardslash.chevron.right",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:assets",
                   "path": "assets",
                   "name": "assets",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:assets/icon.png",
                   "path": "assets/icon.png",
                   "name": "icon.png",
-                  "depth": 2,
-                  "icon": "photo",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "group",
                   "id": "group:tests",
                   "path": "tests",
                   "name": "tests",
-                  "depth": 1,
-                  "icon": "folder.fill",
-                  "current": false
+                  "depth": 1
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.mock.json",
                   "path": "tests/main.mock.json",
                   "name": "main.mock.json",
-                  "depth": 2,
-                  "icon": "testtube.2",
-                  "current": false
+                  "depth": 2
                 },
                 {
                   "kind": "file",
                   "id": "file:tests/main.test.loom",
                   "path": "tests/main.test.loom",
                   "name": "main.test.loom",
-                  "depth": 2,
-                  "icon": "checkmark.diamond",
-                  "current": false
+                  "depth": 2
                 }
               ],
               "file": "documents/main.loom",
               "dirty": false,
               "installed": true,
-              "enabled": true,
               "phase": "stopped",
               "access": "full",
               "appAvailable": true,
@@ -2281,16 +1830,12 @@
                 {
                   "id": "chats.read",
                   "required": true,
-                  "reason": "Show which chats have unread messages.",
-                  "allowed": true,
-                  "granted": true
+                  "reason": "Show which chats have unread messages."
                 },
                 {
                   "id": "notifications",
                   "required": false,
-                  "reason": "Remind you about unread chats.",
-                  "allowed": false,
-                  "granted": false
+                  "reason": "Remind you about unread chats."
                 }
               ],
               "manifestName": "Unread",
@@ -2322,15 +1867,13 @@
               ],
               "recordNotice": "",
               "kind": "demo",
-              "kindTitle": "Demo · read-only",
-              "readOnly": true
+              "id": "json"
             },
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -2339,8 +1882,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -2353,7 +1896,6 @@
               }
             ],
             "notice": "",
-            "runError": "",
             "preview": {
               "available": true,
               "error": "",
@@ -2366,7 +1908,12 @@
               ],
               "events": [],
               "tree": []
-            }
+            },
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "stopped"
           }
         }
       }
@@ -2404,7 +1951,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -2413,7 +1959,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -2422,17 +1967,15 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
             "project": {},
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -2441,8 +1984,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -2455,7 +1998,6 @@
               }
             ],
             "notice": "",
-            "runError": "",
             "bridge": {
               "available": true,
               "pairing": "",
@@ -2469,7 +2011,12 @@
                   "date": "Dec 3, 2026 at 19:12"
                 }
               ]
-            }
+            },
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "stopped"
           }
         }
       },
@@ -2511,7 +2058,6 @@
                 "pluginID": "dev.unread",
                 "linked": false,
                 "installed": true,
-                "running": true,
                 "access": "full"
               },
               {
@@ -2520,7 +2066,6 @@
                 "pluginID": "dev.clock-widget",
                 "linked": true,
                 "installed": false,
-                "running": false,
                 "access": "full"
               },
               {
@@ -2529,17 +2074,15 @@
                 "pluginID": "dev.mentions-overlay",
                 "linked": false,
                 "installed": true,
-                "running": false,
                 "access": "user"
               }
             ],
             "project": {},
             "diagnostics": [],
-            "issues": [],
             "log": [
               {
-                "time": "12:01:07",
-                "text": "Reloaded after a change · Unread 1.0.0",
+                "time": "12:00:41",
+                "text": "Installed · Unread 1.0.0",
                 "error": false
               },
               {
@@ -2548,8 +2091,8 @@
                 "error": false
               },
               {
-                "time": "12:00:41",
-                "text": "Installed · Unread 1.0.0",
+                "time": "12:01:07",
+                "text": "Reloaded after a change · Unread 1.0.0",
                 "error": false
               }
             ],
@@ -2562,7 +2105,6 @@
               }
             ],
             "notice": "",
-            "runError": "",
             "bridge": {
               "available": true,
               "pairing": "",
@@ -2577,7 +2119,12 @@
                 }
               ],
               "claudeAdded": true
-            }
+            },
+            "addonRunner": {
+              "key": "/Users/me/Library/Application Support/Telegram/Loom Developer/Projects/unread",
+              "phase": "running"
+            },
+            "runnerPhase": "stopped"
           }
         }
       },

@@ -4,8 +4,8 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import RangeSet
-import TelegramMedia
-import TelegramMediaUtils
+import LottiePlayer
+import TelegramMediaImages
 import InAppSettings
 import Localization
 import TelegramTheme

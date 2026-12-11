@@ -38,58 +38,49 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
         "LoomDeveloper.StateRunning": "Running",
         "LoomDeveloper.StateReady": "Ready",
         "LoomDeveloper.StateDemo": "Read-only demo",
+        "LoomDeveloper.KindDemo": "Demo · read-only",
+        "LoomDeveloper.KindScreen": "Telegram screen",
         "LoomDeveloper.StateNotApplied": "Not applied",
         "LoomDeveloper.StateApplied": "Applied",
         "LoomDeveloper.StateBundled": "Bundled",
     ]
 
-    private func project(_ key: String = "/p/unread", access: String = "full", phase: String = "running", file: String = "documents/main.loom", dirty: Bool = false) -> Value {
-        let paths = ["plugin.json", "documents/main.loom"]
-        var tree: [Value] = [.record(["kind": .string("file"), "id": .string("file:plugin.json"), "path": .string("plugin.json"), "name": .string("plugin.json"), "depth": .int(1), "icon": .string("gearshape.fill"), "current": .bool(file == "plugin.json")])]
-        tree.append(.record(["kind": .string("group"), "id": .string("group:documents"), "path": .string("documents"), "name": .string("documents"), "depth": .int(1), "icon": .string("folder.fill"), "current": .bool(false)]))
-        tree.append(.record(["kind": .string("file"), "id": .string("file:documents/main.loom"), "path": .string("documents/main.loom"), "name": .string("main.loom"), "depth": .int(2), "icon": .string("doc"), "current": .bool(file == "documents/main.loom"), "dirty": .bool(dirty && file == "documents/main.loom")]))
-        return .record([
-            "key": .string(key), "name": .string("Unread"), "pluginID": .string("dev.unread"), "folder": .string(key), "linked": .bool(false),
-            "files": .list(paths.map { .record(["path": .string($0), "current": .bool($0 == file)]) }), "tree": .list(tree),
-            "file": .string(file), "dirty": .bool(dirty), "installed": .bool(true), "enabled": .bool(true), "phase": .string(phase),
-            "access": .string(access), "appAvailable": .bool(true),
-            "grants": .list([.record(["id": .string("chats.read"), "required": .bool(true), "reason": .string("Show chats"), "allowed": .bool(true), "granted": .bool(true)])]),
-            "manifestName": .string("Unread"), "manifestID": .string("dev.unread"), "version": .string("1.0.0"), "author": .string("Me"),
-            "entries": .list([]), "points": .list([]), "catalog": .list([]), "recordNotice": .string(""),
-        ])
+    private func project(_ key: String = "/p/unread", access: String = "full", file: String = "documents/main.loom", dirty: Bool = false) -> Value {
+        [
+            "key": .string(key), "kind": "addon", "name": "Unread", "pluginID": "dev.unread",
+            "tree": [
+                ["kind": "file", "id": "file:plugin.json", "path": "plugin.json", "name": "plugin.json", "depth": 1],
+                ["kind": "group", "id": "group:documents", "path": "documents", "name": "documents", "depth": 1],
+                ["kind": "file", "id": "file:documents/main.loom", "path": "documents/main.loom", "name": "main.loom", "depth": 2],
+            ],
+            "file": .string(file), "dirty": .bool(dirty), "installed": true, "access": .string(access), "appAvailable": true,
+            "grants": [["id": "chats.read", "required": true, "reason": "Show chats"]], "denied": [],
+            "manifestName": "Unread", "manifestID": "dev.unread", "version": "1.0.0", "author": "Me",
+            "entries": [], "points": [], "catalog": [], "recordNotice": "",
+        ]
     }
 
     private static let screenItems: [Value] = [
-        .record(["id": .string("chat.list"), "key": .string("screen:chat.list"), "group": .string("ChatListUI"), "note": .string(""), "overridden": .bool(true), "locked": .bool(false)]),
-        .record(["id": .string("settings.root"), "key": .string("screen:settings.root"), "group": .string("SettingsUI"), "note": .string(""), "overridden": .bool(false), "locked": .bool(false)]),
-        .record(["id": .string("auth.phone"), "key": .string("screen:auth.phone"), "group": .string("AuthUI"), "note": .string(""), "overridden": .bool(false), "locked": .bool(true)]),
+        ["id": "chat.list", "key": "screen:chat.list", "group": "ChatListUI", "overridden": true],
+        ["id": "settings.root", "key": "screen:settings.root", "group": "SettingsUI", "overridden": false],
+        ["id": "auth.phone", "key": "screen:auth.phone", "group": "AuthUI", "overridden": false, "refusal": "Locked"],
     ]
 
     private func screenProject(draft: Bool, overridden: Bool, phase: String = "stopped") -> Value {
-        .record([
-            "key": .string("screen:chat.list"), "kind": .string("screen"), "kindTitle": .string("Telegram screen"), "name": .string("chat.list"),
-            "pluginID": .string("ChatListUI"), "folder": .string(""), "linked": .bool(false),
-            "files": .list([.record(["path": .string("chat.list.loom"), "current": .bool(true)])]),
-            "tree": .list([.record(["kind": .string("file"), "id": .string("file:chat.list.loom"), "path": .string("chat.list.loom"), "name": .string("chat.list.loom"), "depth": .int(1), "icon": .string("doc"), "current": .bool(true)])]),
-            "file": .string("chat.list.loom"), "dirty": .bool(false), "installed": .bool(overridden), "enabled": .bool(overridden),
-            "overridden": .bool(overridden), "draft": .bool(draft), "canRevert": .bool(overridden || draft), "readOnly": .bool(false),
-            "phase": .string(phase), "access": .string("full"), "appAvailable": .bool(false), "grants": .list([]),
-            "manifestName": .string(""), "manifestID": .string(""), "version": .string(""), "author": .string(""),
-            "entries": .list([]), "points": .list([]), "catalog": .list([]), "recordNotice": .string(""),
-        ])
+        [
+            "key": "screen:chat.list", "kind": "screen", "name": "chat.list",
+            "tree": [["kind": "file", "id": "file:chat.list.loom", "path": "chat.list.loom", "name": "chat.list.loom", "depth": 1]],
+            "file": "chat.list.loom", "dirty": false, "overridden": .bool(overridden), "draft": .bool(draft),
+            "phase": .string(phase), "access": "full",
+        ]
     }
 
     private func demoProject() -> Value {
-        .record([
-            "key": .string("demo:layout"), "kind": .string("demo"), "kindTitle": .string("Demo · read-only"), "name": .string("Stacks"),
-            "pluginID": .string("Layout"), "folder": .string(""), "linked": .bool(false),
-            "files": .list([.record(["path": .string("layout.loom"), "current": .bool(true)])]),
-            "tree": .list([.record(["kind": .string("file"), "id": .string("file:layout.loom"), "path": .string("layout.loom"), "name": .string("layout.loom"), "depth": .int(1), "icon": .string("doc"), "current": .bool(true)])]),
-            "file": .string("layout.loom"), "dirty": .bool(false), "installed": .bool(false), "enabled": .bool(false), "readOnly": .bool(true),
-            "phase": .string("stopped"), "access": .string("full"), "appAvailable": .bool(false), "grants": .list([]),
-            "manifestName": .string(""), "manifestID": .string(""), "version": .string(""), "author": .string(""),
-            "entries": .list([]), "points": .list([]), "catalog": .list([]), "recordNotice": .string(""),
-        ])
+        [
+            "key": "demo:layout", "kind": "demo", "id": "layout", "name": "Stacks",
+            "tree": [["kind": "file", "id": "file:layout.loom", "path": "layout.loom", "name": "layout.loom", "depth": 1]],
+            "file": "layout.loom", "dirty": false, "phase": "stopped", "access": "full",
+        ]
     }
 
     private static let livePreview: Value = .record([
@@ -100,41 +91,43 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
                        .record(["index": .int(1), "depth": .int(1), "kind": .string("text"), "id": .string("title"), "frame": .string("0, 0  320×20"), "layers": .int(1), "flags": .string("")])]),
     ])
 
-    private func screen(project: Value, errors: Int = 1, toast: Value = .record([:]), flash: Value = .record([:]), demosPhase: String = "ready", preview: Value = .record(["available": .bool(false)]), bridge: Value = .record([:]), calls: Calls) throws -> LoomRuntime {
+    private func screen(project: Value, addonPhase: String = "running", errors: Int = 1, toast: Value = .record([:]), flash: Value = .record([:]), demosReady: Bool = true, preview: Value = .record(["available": .bool(false)]), bridge: Value = .record([:]), calls: Calls) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/developer.workspace.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let diagnostics: [Value] = (0..<errors).map { index in
-            .record(["index": .int(index), "file": .string("documents/main.loom"), "line": .int(3), "column": .int(1), "message": .string("bad"), "location": .string("documents/main.loom:3:1")])
+            ["index": .int(index), "file": "documents/main.loom", "line": 3, "column": 1, "message": "bad"]
         }
-        let issues: [Value] = errors == 0 ? [] : [.record(["file": .string("documents/main.loom"), "name": .string("main.loom"), "icon": .string("doc"), "count": .int(errors),
-                                                          "items": .list((0..<errors).map { .record(["index": .int($0), "line": .int(3), "column": .int(1), "message": .string("bad")]) })])]
+        var runnerPhase: Value = .null
+        var addonRunner: Value = ["key": .null, "phase": "stopped"]
+        if case let .record(fields) = project, let key = fields["key"] {
+            if fields["kind"] == "addon" {
+                runnerPhase = .string(addonPhase)
+                addonRunner = ["key": addonPhase == "stopped" ? .null : key, "phase": .string(addonPhase)]
+            } else {
+                runnerPhase = fields["phase"] ?? .null
+            }
+        }
+        let demos: [Value] = demosReady ? [["id": "layout", "key": "demo:layout", "section": "Layout", "title": "Stacks", "summary": "VStack and HStack"]] : []
         libraries.implementSource("loomdev.state") { _, _, update in
-            update(.record([
-                "templates": .list([.record(["kind": .string("empty"), "title": .string("Empty add-on"), "summary": .string("")]),
-                                    .record(["kind": .string("panel"), "title": .string("Panel"), "summary": .string("")])]),
-                "projects": .list([.record(["key": .string("/p/unread"), "name": .string("Unread"), "pluginID": .string("dev.unread"), "linked": .bool(false), "installed": .bool(true), "running": .bool(false), "access": .string("full")]),
-                                   .record(["key": .string("/p/clock"), "name": .string("Clock"), "pluginID": .string("dev.clock"), "linked": .bool(true), "installed": .bool(false), "running": .bool(false), "access": .string("full")])]),
-                "project": project,
-                "diagnostics": .list(diagnostics), "issues": .list(issues),
-                "log": .list([.record(["time": .string("12:00:00"), "text": .string("Installed"), "error": .bool(false)])]), "journal": .list([]), "notice": .string(""), "runError": .string(""),
-                "toast": toast, "flash": flash,
-                "screensAvailable": .bool(true), "screens": .list(Self.screenItems),
+            update([
+                "templates": [["kind": "empty", "title": "Empty add-on", "summary": ""], ["kind": "panel", "title": "Panel", "summary": ""]],
+                "projects": [
+                    ["key": "/p/unread", "name": "Unread", "pluginID": "dev.unread", "linked": false, "installed": true, "access": "full"],
+                    ["key": "/p/clock", "name": "Clock", "pluginID": "dev.clock", "linked": true, "installed": false, "access": "full"],
+                ],
+                "project": project, "addonRunner": addonRunner, "runnerPhase": runnerPhase,
+                "diagnostics": .list(diagnostics),
+                "log": [["time": "12:00:00", "text": "Installed", "error": false]], "journal": [], "notice": "",
+                "toast": toast, "flash": flash, "screensAvailable": true, "screens": .list(Self.screenItems),
                 "preview": preview, "bridge": bridge,
-                "demos": .record(["phase": .string(demosPhase), "stale": .bool(false), "source": .string("github.com/TelegramMessenger/Loom-demo"), "done": .int(0), "total": .int(0),
-                                  "sections": .list(demosPhase == "ready" ? [.record(["section": .string("Layout"), "items": .list([.record(["id": .string("layout"), "key": .string("demo:layout"), "title": .string("Stacks"), "summary": .string("VStack and HStack")])])])] : [])]),
-                "library": .record(["filter": .string("all"),
-                                    "items": .list([.record(["id": .string("VStack"), "name": .string("VStack"), "kind": .string("view"), "category": .string("Views"), "summary": .string("A vertical stack"), "selected": .bool(true)]),
-                                                    .record(["id": .string(".padding"), "name": .string("padding"), "kind": .string("modifier"), "category": .string("Modifiers"), "summary": .string("Insets"), "selected": .bool(false)])]),
-                                    "selected": .record(["id": .string("VStack"), "name": .string("VStack"), "signature": .string("VStack(spacing:) { … }"), "summary": .string("A vertical stack"), "example": .string("VStack { Text(\"a\") }"), "trust": .string("")])]),
-                "screenGroups": .list(["AuthUI", "ChatListUI", "SettingsUI"].map { group in
-                    let items = Self.screenItems.filter { if case let .record(r) = $0 { return r["group"] == .string(group) }; return false }
-                    var current = false
-                    if case let .record(p) = project, case let .string(key)? = p["key"] { current = items.contains { if case let .record(r) = $0 { return r["key"] == .string(key) }; return false } }
-                    return .record(["group": .string(group), "count": .int(items.count), "current": .bool(current), "items": .list(items)])
-                }),
-            ]))
+                "demos": ["download": "idle", "stale": false, "repository": "TelegramMessenger/Loom-demo", "done": 0, "total": 0, "pages": .list(demos)],
+                "library": ["revision": 1, "items": [
+                    ["id": "VStack", "name": "VStack", "kind": "view", "category": "Views", "summary": "A vertical stack", "signature": "VStack(spacing:) { … }", "example": "VStack { Text(\"a\") }"],
+                    ["id": ".padding", "name": "padding", "kind": "modifier", "category": "Modifiers", "summary": "Insets", "signature": ".padding(all:)"],
+                ]],
+            ])
             return {}
         }
         for qualified in LoomTelegramLibraries.loomdev.functions.map(\.name) {
@@ -267,13 +260,13 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
     }
 
     func testStatus() throws {
-        let running = try screen(project: project(phase: "running"), errors: 0, calls: Calls())
+        let running = try screen(project: project(), addonPhase: "running", errors: 0, calls: Calls())
         XCTAssertEqual(element("statusText", in: running)?.style.text, "Running")
         XCTAssertNil(element("statusErrors", in: running))
-        let failed = try screen(project: project(phase: "failed"), errors: 2, calls: Calls())
+        let failed = try screen(project: project(), addonPhase: "failed", errors: 2, calls: Calls())
         XCTAssertEqual(element("statusText", in: failed)?.style.text, "Failed — 2 errors")
         XCTAssertEqual(element("statusErrors", in: failed)?.style.text, "2")
-        let ready = try screen(project: project(phase: "stopped"), errors: 0, calls: Calls())
+        let ready = try screen(project: project(), addonPhase: "stopped", errors: 0, calls: Calls())
         XCTAssertEqual(element("statusText", in: ready)?.style.text, "Ready")
         try tap("status", in: failed)
         XCTAssertNotNil(element("issueFile:documents/main.loom", in: failed))
@@ -386,7 +379,7 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
 
     func testDemos() throws {
         let calls = Calls()
-        let empty = try screen(project: .record([:]), errors: 0, demosPhase: "empty", calls: calls)
+        let empty = try screen(project: .record([:]), errors: 0, demosReady: false, calls: calls)
         try tap("welcomeDemos", in: empty)
         XCTAssertNil(element("welcome", in: empty))
         try tap("downloadDemos", in: empty)
@@ -422,10 +415,11 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
         XCTAssertNotNil(element("libraryExample", in: runtime))
         try tap("libraryFilter:views", in: runtime)
         try tap("library:.padding", in: runtime)
+        XCTAssertEqual(element("librarySignature", in: runtime)?.style.text, ".padding(all:)")
         XCTAssertTrue(runtime.handle("insertLibrary", [.string(".padding")]))
         try tap("libraryInsert", in: runtime)
         XCTAssertTrue(runtime.handle("shortcut", [.string("library")]))
-        XCTAssertEqual(calls.actions, ["searchLibrary  all", "searchLibrary  views", "selectLibrary .padding", "insertLibrary .padding", "insertLibrary VStack", "searchLibrary  views"])
+        XCTAssertEqual(calls.actions, ["searchLibrary  all", "searchLibrary  views", "insertLibrary .padding", "insertLibrary .padding", "searchLibrary  views"])
     }
 
     func testPreview() throws {
@@ -492,12 +486,12 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
 
     func testSaveIndicator() throws {
         let calls = Calls()
-        let edited = try screen(project: project(phase: "running", dirty: true), errors: 0, calls: calls)
+        let edited = try screen(project: project(dirty: true), errors: 0, calls: calls)
         XCTAssertNotNil(element("dirty", in: edited))
         XCTAssertNotNil(element("dirty:documents/main.loom", in: edited))
         XCTAssertTrue(edited.handle("shortcut", [.string("save")]))
         XCTAssertEqual(calls.actions, ["save"])
-        let saved = try screen(project: project(phase: "running", dirty: false), errors: 0,
+        let saved = try screen(project: project(dirty: false), errors: 0,
                                flash: .record(["text": .string("Saved main.loom"), "kind": .string("saved")]), calls: Calls())
         XCTAssertEqual(element("flash", in: saved)?.style.text, "Saved main.loom")
         XCTAssertNil(element("statusText", in: saved))
@@ -507,7 +501,7 @@ final class DeveloperWorkspaceFlowTests: XCTestCase {
                                 flash: .record(["text": .string("Couldn't save main.loom: disk full"), "kind": .string("error")]), calls: Calls())
         XCTAssertEqual(element("flash", in: failed)?.style.text, "Couldn't save main.loom: disk full")
         XCTAssertNotNil(element("dirty", in: failed))
-        let after = try screen(project: project(phase: "running"), errors: 0, calls: Calls())
+        let after = try screen(project: project(), addonPhase: "running", errors: 0, calls: Calls())
         XCTAssertEqual(element("statusText", in: after)?.style.text, "Running")
     }
 }

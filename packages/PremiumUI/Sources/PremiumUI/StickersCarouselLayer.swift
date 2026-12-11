@@ -8,7 +8,7 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
+import LottiePlayer
 import TelegramUtils
 import TGUIKit
 

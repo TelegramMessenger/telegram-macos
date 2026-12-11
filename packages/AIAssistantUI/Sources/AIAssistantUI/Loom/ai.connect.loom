@@ -8,6 +8,7 @@ meta height = 0
 import ai
 import navigate
 import ui
+import "./ai.error.loom"
 
 state paired = false from ai.pairingStatus()
 state phase = "waiting"
@@ -21,13 +22,13 @@ on primary() {
     }
 }
 
-on pairingResult(result, message) {
+on pairingResult(result, failure) {
     if phase == "connecting" {
         if result == "paired" {
             emit("connected")
         } else {
             phase = "waiting"
-            error = message
+            error = assistantErrorText(failure)
         }
     }
 }
@@ -82,8 +83,8 @@ Screen {
             ConnectionOption(id: "mac", icon: "symbol:macwindow:18:accent", title: l10n("AIAssistant.ConnectController.WorksWithYourMac"), detail: l10n("AIAssistant.ConnectController.MacPermissionsInfo"))
             ConnectionOption(id: "voice", icon: "symbol:waveform:18:accent", title: l10n("AIAssistant.ConnectController.UnderstandsVoice"), detail: l10n("AIAssistant.ConnectController.VoicePluginInfo"))
         }
-    }.padding(h: 20, bottom: 10).fillWidth()
+    }.padding(h: pageInset, bottom: 10).fillWidth()
     if error != "" {
-        Text(error).font(.caption).color(.red).padding(leading: 34, top: 9, bottom: 2, trailing: 20).id("pairingError")
+        Text(error).font(.caption).color(.red).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("pairingError")
     }
 }

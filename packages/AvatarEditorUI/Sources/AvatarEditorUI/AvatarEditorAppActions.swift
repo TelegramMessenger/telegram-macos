@@ -1,4 +1,6 @@
 import Cocoa
+import LoomCore
+import LoomUI
 import TGUIKit
 import Postbox
 import TelegramCore
@@ -7,6 +9,15 @@ import TelegramContext
 
 public protocol AvatarStickerPreviewView: NSView {
     func updateSticker(file: TelegramMediaFile, size: NSSize, context: any AccountContextProtocol)
+}
+
+public protocol AvatarEditorStickerPremiumPreview: AnyObject {
+    func rawRecord(file: TelegramMediaFile, width: CGFloat, dark: Bool) -> Value
+    func hostedLayer(for element: Element) -> LoomHostedLayer?
+}
+
+public extension AppAction where Input == Void, Output == (any AvatarEditorStickerPremiumPreview)? {
+    static var avatarEditorMakeStickerPremiumPreview: Self { .init("avatarEditor.makeStickerPremiumPreview") }
 }
 
 public extension AppAction where Input == NSRect, Output == AvatarStickerPreviewView {

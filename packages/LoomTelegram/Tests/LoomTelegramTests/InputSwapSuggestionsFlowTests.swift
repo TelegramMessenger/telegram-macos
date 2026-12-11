@@ -25,7 +25,7 @@ final class InputSwapSuggestionsFlowTests: XCTestCase {
     private func makeScreen(lazy: Bool = true) throws -> (LoomRuntime, Document, Events) {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let url = root.appendingPathComponent("ChatHistoryModel/Sources/ChatHistoryModel/Loom/input.swap.suggestions.loom")
+        let url = root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/input.swap.suggestions.loom")
         let source = try String(contentsOf: url, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())

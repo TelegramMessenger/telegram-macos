@@ -12,6 +12,7 @@ import shareCloudFolder
 import ui
 
 state folderName = ""
+state includedIds = [:]
 state link = nil
 state data = ["ready": false, "peers": []] from shareCloudFolder.peers()
 state selectionOverrides = []
@@ -19,29 +20,37 @@ state draftTitle = ""
 state modalTitle = ""
 state button = ["enabled": false]
 state pending = false
+state seenEligible = []
 
-func eligibleIds() = map(filter(data.peers, p => p.eligible), "id")
+func eligiblePeers() = filterEq(data.peers, "eligible", true)
+func eligibleIds() = map(eligiblePeers(), "id")
 func initiallySelected(id) = link == nil || contains(link.peers, id)
-func selectedIds() = filter(eligibleIds(), id => initiallySelected(id) != contains(selectionOverrides, id))
-func allSelected() = count(selectedIds()) == count(eligibleIds())
+func candidateIds() = link == nil ? seenEligible : link.peers + filter(seenEligible, id => !contains(link.peers, id))
+func selectedIds() = filter(candidateIds(), id => initiallySelected(id) != contains(selectionOverrides, id))
+func editableIds() = eligibleIds() + map(filter(data.peers, p => !p.eligible && contains(selectedIds(), p.id)), "id")
+func allSelected() = all(editableIds(), id => contains(selectedIds(), id))
 func linkLabel(url) = substring(url, 0, 8) == "https://" ? substring(url, 8) : url
 func status(p) = l10n(p.eligible ? "ShareFolder.Status.Allowed" :
-    !p.included ? "ShareFolder.Status.Disallowed.NoLonger" :
-    p.kind == "bot" ? "ShareFolder.Status.Disallowed.Bot" :
-    p.kind == "user" ? "ShareFolder.Status.Disallowed.PrivateChats" : "ShareFolder.Status.Disallowed.Others")
-func disabledNotice(p) = l10n(!p.included ? "ShareFolder.Status.Disallowed.Alert.NoLonger" :
-    p.kind == "bot" ? "ShareFolder.Status.Disallowed.Alert.Bot" :
-    p.kind == "user" ? "ShareFolder.Status.Disallowed.Alert.PrivateChats" :
-    p.kind == "channel" ? "ShareFolder.Status.Disallowed.Alert.Channel" : "ShareFolder.Status.Disallowed.Alert.Group")
+    !includedIds[p.id] ? "ShareFolder.Status.Disallowed.NoLonger" :
+    p.bot ? "ShareFolder.Status.Disallowed.Bot" :
+    p.user ? "ShareFolder.Status.Disallowed.PrivateChats" : "ShareFolder.Status.Disallowed.Others")
+func disabledNotice(p) = l10n(!includedIds[p.id] ? "ShareFolder.Status.Disallowed.Alert.NoLonger" :
+    p.bot ? "ShareFolder.Status.Disallowed.Alert.Bot" :
+    p.user ? "ShareFolder.Status.Disallowed.Alert.PrivateChats" :
+    p.channel ? "ShareFolder.Status.Disallowed.Alert.Channel" : "ShareFolder.Status.Disallowed.Alert.Group")
 
 on appear() {
+    seenEligible = seenEligible + filter(eligibleIds(), id => !contains(seenEligible, id))
     draftTitle = link.title ?? ""
     modalTitle = draftTitle == "" ? "ShareFolder.Title" : draftTitle
     emit("refreshButton")
 }
 
 on change(slot) {
-    if slot == "data" { emit("refreshButton") }
+    if slot == "data" {
+        seenEligible = seenEligible + filter(eligibleIds(), id => !contains(seenEligible, id))
+        emit("refreshButton")
+    }
 }
 
 on refreshButton() {
@@ -54,7 +63,7 @@ on refreshButton() {
 }
 
 on pick(id) {
-    if !pending && contains(eligibleIds(), id) {
+    if !pending && contains(editableIds(), id) {
         if contains(selectionOverrides, id) {
             selectionOverrides = filter(selectionOverrides, other => other != id)
         } else {
@@ -66,8 +75,9 @@ on pick(id) {
 
 on toggleAll() {
     if !pending {
+        let editable = editableIds()
         let deselect = allSelected()
-        selectionOverrides = filter(eligibleIds(), id => initiallySelected(id) == deselect)
+        selectionOverrides = filter(selectionOverrides, id => !contains(editable, id)) + filter(editable, id => initiallySelected(id) == deselect)
         emit("refreshButton")
     }
 }
@@ -134,7 +144,7 @@ on primary() {
 
 on close() {
     if !pending {
-        if link != nil && (draftTitle != link.title || any(eligibleIds(), id => contains(selectionOverrides, id))) {
+        if link != nil && (draftTitle != link.title || count(selectionOverrides) > 0) {
             ui.confirm("discarded", nil, l10n("ShareFolder.Discard.Text"), l10n("ShareFolder.Discard.Ok"))
         } else {
             ui.done()
@@ -170,6 +180,8 @@ on requestFinished(status) {
         ui.done(status)
     } else if status == "failed" {
         ui.info(l10n("UnknownError"))
+    } else if status == "unresolved" {
+        ui.info(l10n("ShareFolder.UnresolvedPeers"))
     }
 }
 
@@ -182,7 +194,7 @@ component InvitationLink(url) {
                 Spacer()
                 ImageButton(image: "icon.inviteLinkMore", width: 20, height: 20)
                     .accessibility(l10n("VoiceOver.Common.More")).id("more").tapOnPress().onTap { emit("linkMenu") }
-            }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter("round")
+            }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter("round")
                 .background(.surface).cornerRadius(10, curve: "continuous").pressScale(1.03)
                 .accessibility(l10n("VoiceOver.Common.Link"), value: linkLabel(url))
                 .id("link").onTap { emit("copy") }
@@ -192,16 +204,20 @@ component InvitationLink(url) {
                 TextButton(title: l10n("ManageLinks.Context.Share"), weight: "medium", color: "accentText", background: "accent", radius: 10, width: 131, height: 40)
                     .id("share").onTap { emit("share") }
             }.fillWidth()
-        }.padding(h: 14, v: 12)
+        }.padding(h: rowInset, v: 12)
     }.onMenu { emit("linkMenu") }.id("linkMenu")
 }
 
 Screen {
     if data.ready {
+        let eligible = eligiblePeers()
         let selected = selectedIds()
-        let hasEligible = count(eligibleIds()) > 0
+        let editable = editableIds()
+        let eligibleCount = count(eligible)
+        let peerCount = count(data.peers)
+        let hasEligible = eligibleCount > 0
         let caption = l10n("ShareFolder.Header.Title_other", count(selected))
-        let heading = hasEligible ? l10n("ShareFolder.Title.Text_other", folderName, count(selected)) : l10n("ShareFolder.Title.Text.Empty")
+        let heading = hasEligible ? l10n("ShareFolder.Title.Text_other", folderName ?? l10n("ChatList.Filter.AllChats"), count(selected)) : l10n("ShareFolder.Title.Text.Empty")
 
         StickerHeaderContent(source: "lottie:share_folder", size: 80, bottom: 10) {
             Text(heading).font(.body).color(.listGray).textAlign(.center).markdown("medium")
@@ -215,7 +231,7 @@ Screen {
             SectionGap()
         }
 
-        if hasEligible && count(data.peers) > 1 {
+        if count(editable) > 0 && peerCount > 1 {
             HStack(spacing: 20, alignment: .bottom) {
                 Text(caption).font(.caption).color(.listGray).fillWidth()
                 TextButton(title: l10n(allSelected() ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"), size: 12, height: 14, scale: 1.03)
@@ -225,17 +241,19 @@ Screen {
             Header(text: hasEligible ? caption : l10n("ShareFolder.Header.Empty.Title"))
         }
 
-        if count(data.peers) > 0 {
+        if peerCount > 0 {
+            let rows = eligible + filterEq(data.peers, "eligible", false)
+            let lastRow = peerCount - 1
             Card(trailing: 0) {
                 List(spacing: 0) {
-                    for peer, index in data.peers key peer.id {
+                    for peer, index in rows key peer.id {
                         ZStack(alignment: .bottom) {
                             VStack(spacing: 0) {
-                                PeerRow(id: peer.id, title: peer.title, avatar: peer.avatar, status: status(peer),
-                                    enabled: peer.eligible, select: "left", picked: contains(selected, peer.id), passLeft: true)
+                                PeerRow(id: peer.id, title: peer.title, avatar: "peer:" + peer.id, status: status(peer),
+                                    enabled: peer.eligible || contains(selected, peer.id), select: "left", picked: contains(selected, peer.id), passLeft: true)
                                 Spacer().frame(height: 1)
                             }
-                            if index < count(data.peers) - 1 { RowSeparator(inset: 80) }
+                            if index < lastRow { RowSeparator(inset: 80) }
                         }
                     }
                 }

@@ -79,11 +79,12 @@ final class InputDataModalNavigationTests: XCTestCase {
         XCTAssertEqual(events, ["child.willDisappear", "root.willAppear", "child.didDisappear", "root.didAppear"])
     }
 
-    private func makeLoomPage(_ title: String, waitsForReady: Bool = false) throws -> LoomScreenController {
+    private func makeLoomPage(_ title: String, waitsForReady: Bool = false, buttonKey: String? = nil) throws -> LoomScreenController {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let source = """
         title "\(title)"
         \(waitsForReady ? "meta ready = \"loaded\"" : "")
+        \(buttonKey.map { "meta button = \"\($0)\"" } ?? "")
         state loaded = false
         state activations = 0
         on primary() { activations = activations + 1 }
@@ -451,11 +452,12 @@ final class InputDataModalNavigationTests: XCTestCase {
         modal.viewWillAppear(false)
         modal.viewDidAppear(false)
 
-        let password = try makeLoomPage("Password")
+        let buttonKey = "Modal.OK"
+        let password = try makeLoomPage("Password", buttonKey: buttonKey)
         InputPasswordLoomLibrary.push(password, in: modal)
         RunLoop.main.run(until: Date().addingTimeInterval(0.03))
         XCTAssertTrue(modal.currentPage === password)
-        XCTAssertEqual(interactions.acceptTitle, password.localize("Navigation.Done"))
+        XCTAssertEqual(interactions.acceptTitle, password.localize(buttonKey))
 
         modal.handlePrimary()
         XCTAssertEqual(password.loomView?.runtime.value(of: "activations"), .int(1))

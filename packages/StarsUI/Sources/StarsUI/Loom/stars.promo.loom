@@ -9,6 +9,10 @@ import ui
 
 on primary() { ui.done() }
 
+func promoAppSpans(parts) = map(parts, part => part.target == nil
+    ? part.text
+    : ["text": part.text, "weight": "regular", "link": part.target])
+
 component PromoOption(id, icon, title, info, hasLink = false) {
     HStack(spacing: 0, alignment: .top) {
         ZStack(alignment: .topLeading) {
@@ -17,7 +21,7 @@ component PromoOption(id, icon, title, info, hasLink = false) {
         VStack(spacing: 5, alignment: .leading) {
             Text(title).font(.headline).color(.text)
             if hasLink {
-                Text(spans: stars.promoAppSpans(info)).font(.headline).color(.secondary)
+                Text(spans: promoAppSpans(stars.promoAppParts(info))).font(.headline).color(.secondary)
                     .selectable().onLink { stars.openAppExamples() }.id("examples")
             } else {
                 Text(info).font(.body).color(.secondary)
@@ -41,5 +45,5 @@ FillScreen(bottom: 30) {
             PromoOption(id: "paidContent", icon: "icon.starInfoLock", title: l10n("Stars.Promo.Option3.Title"), info: l10n("Stars.Promo.Option3.Info"))
             PromoOption(id: "reactions", icon: "icon.starInfoCash", title: l10n("Stars.Promo.Option4.Title"), info: l10n("Stars.Promo.Option4.Info"))
         }.fillWidth()
-    }.pixelCenter().padding(h: 20).fillWidth()
+    }.pixelCenter().padding(h: pageInset).fillWidth()
 }.background(.card)

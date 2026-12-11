@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import TGUIKit
 import TelegramCore
 import Translate

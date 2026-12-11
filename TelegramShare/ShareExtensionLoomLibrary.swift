@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import FoundationUtils
 import TGUIKit
 import SwiftSignalKit

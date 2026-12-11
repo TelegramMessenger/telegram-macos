@@ -13,7 +13,6 @@ import LocalAnimations
 import Localization
 import MessageUtils
 import SceneEffects
-import StarsUI
 import Strings
 import TelegramContext
 import InlineStickers
@@ -489,7 +488,7 @@ public final class ChatReactionsLayout {
                     let presentation = peerOrigin.beginPresentation()
                     defer { presentation.end() }
                     weakSelf?.openInfo(peer.id)
-                }, peer: peer, context: context, reaction: source, readTimestamp: readTimestamp, message: message, reactionValue: reactionValue, analyticsContext: peerOrigin)
+                }, peer: peer, context: context, reaction: source, readTimestamp: readTimestamp, message: message, selfSaved: false, reactionValue: reactionValue, analyticsContext: peerOrigin)
                 
                 let signal:Signal<(CGImage?, Bool), NoError>
                 signal = peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, TelegramUtilsHooks.shared.peerLetters(peer), nil, nil), displayDimensions: NSMakeSize(18 * System.backingScale, 18 * System.backingScale), font: .avatar(13), genCap: true, synchronousLoad: false) |> deliverOnMainQueue

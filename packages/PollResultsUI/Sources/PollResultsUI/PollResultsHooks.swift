@@ -5,7 +5,8 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaSenderTypes
 import InputView
 import LoomCore
 
@@ -46,6 +47,7 @@ public struct PollResultsHooks {
     public var agentGlow: ((CALayer, NSRect, CGFloat) -> () -> Void)? = nil
     public var makeLocationPickerModal: ((any NewPollChatInteraction, @escaping (TelegramMediaMap) -> Void) -> ModalViewController?)? = nil
     public var makeStatsChartBuilder: (() -> any PollStatsChartBuilder)? = nil
+    public var makeEmojiPicker: ((any AccountContextProtocol, @escaping (TelegramMediaFile) -> Void, @escaping (String) -> Void) -> ViewController?)? = nil
 
     public init(generateMedia: @escaping (MediaSenderContainer, Account, Bool) -> Signal<(Media, String), NoError>) {
         self.generateMedia = generateMedia

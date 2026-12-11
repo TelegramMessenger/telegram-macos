@@ -6,36 +6,78 @@ meta priority = "medium"
 import appearance
 import ui
 
-state data = ["ready": false, "bubbled": false, "backdrop": "", "dark": false, "nameColor": ""] from appearance.state()
+state data = ["ready": false, "bubbled": false, "dark": false, "nameColor": ""] from appearance.state()
 state monochromeFirst = nil
 state focus = ""
-state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": false]
+state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
 state pendingTheme = ""
 state pendingRemove = ""
 
 func isMonochrome(parent) = parent == "monochrome" || parent == "monochromeDark"
 func monochromePending() = !data.triedMonochrome && !isMonochrome(data.parent)
+func rgba(argb) = "#" + padStart(hex((argb % 16777216) * 256 + floor(argb / 16777216)), 8, "0")
 func previewBorder() = data.background.kind == "plain" || (data.background.kind == "color" ? data.background.color == data.background.palette : !data.bubbled)
-func themeSelection() = data.presentationCloud != nil && !data.cloudHasSettings
-    ? (data.extraTheme.id == data.presentationCloud || any(data.cloudThemes, t => t.id == data.presentationCloud && !t.hasSettings) ? data.presentationCloud : "")
-    : first(data.localThemes, t => t.parent == data.parent).id ?? ""
-func themeCreator(id) {
-    let extra = data.extraTheme
-    let cloud = first(data.cloudThemes, t => t.id == id && !t.hasSettings)
-    return extra.id == id && !extra.hasSettings ? extra.creator : cloud.creator ?? first(data.localThemes, t => t.id == id).creator
+func extraTheme() {
+    let current = data.presentationTheme
+    return current == nil ? nil : count(filterEq(data.cloudThemes, "id", current.id)) == 0 ? current : nil
 }
-func localTheme(t) = ["id": t.id, "title": l10n("AppearanceSettings.ColorTheme." + t.id),
-                      "image": t.image, "isNew": isMonochrome(t.parent) && monochromePending()]
-func themeCards() {
-    let locals = monochromeFirst ? filter(data.localThemes, t => isMonochrome(t.parent)) + filter(data.localThemes, t => !isMonochrome(t.parent)) : data.localThemes
-    let clouds = reverse(data.cloudThemes) + (data.extraTheme != nil ? [data.extraTheme] : [])
-    return map(locals, t => localTheme(t)) + filterEq(clouds, "hasSettings", nil)
+func standaloneThemeSelection(id) {
+    let matches = filterEq(data.cloudThemes, "id", id)
+    return count(matches) == 0 || any(matches, t => !t.hasSettings) ? id : ""
+}
+func themeSelection() {
+    let current = data.presentationTheme
+    return current != nil && !current.hasSettings
+        ? standaloneThemeSelection(current.id)
+        : data.localThemes[data.parent].id ?? ""
+}
+func themeCreator(id) {
+    let extra = extraTheme()
+    let cloud = first(data.cloudThemes, t => t.id == id && !t.hasSettings)
+    return extra.id == id && !extra.hasSettings ? extra.creator : cloud.creator ?? data.localThemes[id].creator
+}
+func localThemes() {
+    let monochrome = data.dark ? "monochromeDark" : "monochrome"
+    let standard = ["dayClassic", "day", "nightAccent", "system"]
+    let order = monochromeFirst ? [monochrome] + standard : standard + [monochrome]
+    return filter(map(order, id => data.localThemes[id]), t => t != nil)
+}
+func cloudThemes() {
+    let saved = reverse(data.cloudThemes)
+    let extra = extraTheme()
+    return extra == nil ? saved : saved + [extra]
+}
+func localThemeCard(t) = ["id": t.id, "title": l10n("AppearanceSettings.ColorTheme." + t.id),
+                          "isNew": isMonochrome(t.parent) && monochromePending()]
+func basePalette(base) = ["dayClassic", "day", "nightAccent", "nightAccent"][base]
+func cloudAccent(t) {
+    let settings = first(t.settings, s => basePalette(s.base) == data.paletteName)
+    return settings != nil ? ["color": settings.color, "messages": settings.messages, "cloud": t.id, "title": t.title] : nil
+}
+func accents() {
+    let current = data.presentationSettings
+    let extra = current == nil ? nil : extraTheme() == nil ? nil : current
+    let saved = reverse(data.cloudSettings)
+    let settings = extra == nil ? saved : saved + [extra]
+    return data.presentationTheme != nil && current == nil ? []
+        : count(settings) == 0 ? data.paletteAccents
+        : data.paletteAccents + filter(map(settings, t => cloudAccent(t)), a => a != nil)
 }
 func accentSelected(a) = a.color == data.currentAccent && a.cloud == data.activeCloud
-func accentLabel(hue) = l10n("VoiceOver.Common.Color") + ", " + l10n(hue)
+func hueLabel(hsb) = hsb.saturation < 0.15
+    ? (hsb.brightness < 0.25 ? l10n("VoiceOver.Color.Black") : hsb.brightness > 0.85 ? l10n("VoiceOver.Color.White") : l10n("VoiceOver.Color.Gray"))
+    : hsb.hue < 15 ? l10n("VoiceOver.Color.Red")
+    : hsb.hue < 42 ? l10n("VoiceOver.Color.Orange")
+    : hsb.hue < 70 ? l10n("VoiceOver.Color.Yellow")
+    : hsb.hue < 165 ? l10n("VoiceOver.Color.Green")
+    : hsb.hue < 195 ? l10n("VoiceOver.Color.Cyan")
+    : hsb.hue < 250 ? l10n("VoiceOver.Color.Blue")
+    : hsb.hue < 290 ? l10n("VoiceOver.Color.Violet")
+    : hsb.hue < 345 ? l10n("VoiceOver.Color.Pink") : l10n("VoiceOver.Color.Red")
+func accentLabel(hsb) = l10n("VoiceOver.Common.Color") + ", " + hueLabel(hsb)
 func innerColors(messages) = !data.accentBubbles ? [] : count(messages) == 1 ? messages + messages : messages
-func swatch(a) = ["id": a.id, "color": a.color, "inner": innerColors(a.messages), "selected": accentSelected(a),
-                  "cloud": a.cloud != nil, "label": a.title ?? accentLabel(a.hue)]
+func swatch(a, i) = ["id": "a" + str(i), "color": rgba(a.color), "inner": map(innerColors(a.messages), color => rgba(color)), "selected": accentSelected(a),
+                     "cloud": a.cloud != nil, "label": a.title ?? accentLabel(a.hsb)]
 func monochromeContent() = data.saturation == 0 && data.tint == nil
 func fontTitle(family) = family == "system" ? l10n("Appearance.Settings.Font.System")
     : family == "rounded" ? l10n("Appearance.Settings.Font.Rounded")
@@ -57,12 +99,16 @@ func dockSelected(fileName, locked) = !locked && (fileName == data.dockSelection
 
 func dockIcon(d, i) {
     let locked = !data.premium && contains(d.fileName ?? "", "Premium")
-    return ["id": d.id, "image": d.local ? "appearance.dock:" + d.id : "", "loading": !d.local, "locked": locked,
+    let id = d.fileName ?? str(i)
+    return ["id": id, "image": d.local ? "appearance.dock:" + id : "", "loading": !d.local, "locked": locked,
             "selected": dockSelected(d.fileName, locked), "label": dockLabel(d.fileName), "x": 20 + (i % 4) * 60, "y": 20 + floor(i / 4) * 70]
 }
 
 on change(slot) {
-    if slot == "data" && data.ready && monochromeFirst == nil { monochromeFirst = monochromePending() }
+    if slot == "data" {
+        more["hidden"] = data.activeParent == nil || data.activeParent == "system"
+        if data.ready && monochromeFirst == nil { monochromeFirst = monochromePending() }
+    }
 }
 
 func cloudMenu(canEdit) = (canEdit ? [["title": l10n("Appearance.Theme.Edit"), "id": "edit", "icon": "menu_edit"]] : []) + [["title": l10n("Appearance.Theme.Share"), "id": "share", "icon": "menu_share"], ["separator": true], ["title": l10n("Appearance.Theme.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]]
@@ -140,7 +186,7 @@ SettingsScreen {
     Header(text: l10n("AppearanceSettings.ColorTheme.Header"))
     Card(trailing: 0) {
         ZStack(alignment: .topLeading) {
-            if data.bubbled { Wallpaper(phase: 0) } else { Rect().background(data.backdrop != "" ? data.backdrop : "card") }
+            if data.bubbled { Wallpaper(phase: 0) } else { Rect().background(data.backdrop != nil ? rgba(data.backdrop) : "card") }
             if data.ready {
                 Media("appearance.preview:" + str(data.preview)).fillWidth()
             } else {
@@ -162,30 +208,31 @@ SettingsScreen {
             if previewBorder() || !data.ready { VStack(spacing: 0) { Spacer(); Rect().background(.separator).frame(height: 1) }.fillWidth().fillHeight() }
         }.fillWidth().accessibility(l10n("AppearanceSettings.ChatPreview.Header")).id("theme_preview")
         if data.ready {
+            let availableAccents = accents()
             ZStack(alignment: .bottomLeading) {
                 let selectedTheme = themeSelection()
-                ThemeStrip(themes: themeCards(), selected: selectedTheme) {
+                ThemeStrip(themes: map(localThemes(), t => localThemeCard(t)) + filterEq(cloudThemes(), "hasSettings", nil), selected: selectedTheme) {
                     slot card(t) {
-                        ThemeCard(id: t.id, title: t.title, image: t.image, selected: t.id == selectedTheme, loading: t.cached == false, platform: t.hasFile == false, isNew: t.isNew == true)
+                        ThemeCard(id: t.id, title: t.title, image: "theme:" + t.id, selected: t.id == selectedTheme, loading: t.cached == false, platform: t.hasFile == false, isNew: t.isNew == true)
                     }
                 }
-                if count(data.accents) > 0 { RowSeparator() }
+                if count(availableAccents) > 0 { RowSeparator() }
             }.fillWidth().id("theme_list")
-            if count(data.accents) > 0 {
+            if count(availableAccents) > 0 {
                 ScrollView(.horizontal) {
                     Spacer().frame(width: 20)
                     ZStack(alignment: .topLeading) { CustomDot(color: "#d33213", x: 12, y: 13.714) CustomDot(color: "#f08200", x: 12, y: 0) CustomDot(color: "#edb400", x: 24, y: 6.857) CustomDot(color: "#70bb23", x: 24, y: 20.571) CustomDot(color: "#5396fa", x: 12, y: 27.429) CustomDot(color: "#9472ee", x: 0, y: 20.571) CustomDot(color: "#eb6ca4", x: 0, y: 6.857) }.frame(width: 36, height: 36).margin(trailing: 20).pressOpacity(1).onTap { appearance.accent("custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button")
-                    if !any(data.accents, a => accentSelected(a)) {
+                    if !any(availableAccents, a => accentSelected(a)) {
                         ZStack {
                             Rect().background(.accent).cornerRadius(18).frame(width: 36, height: 36)
-                            SelectedRing(color: data.ring)
-                        }.padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentHue), role: "button", value: l10n("VoiceOver.Common.Selected"))
+                            SelectedRing(color: rgba(data.ring))
+                        }.padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentHSB), role: "button", value: l10n("VoiceOver.Common.Selected"))
                     }
-                    for a in map(data.accents, a => swatch(a)) key a.id {
+                    for a in map(availableAccents, (a, i) => swatch(a, i)) key a.id {
                         ZStack {
                             Rect().background(a.color).cornerRadius(18).frame(width: 36, height: 36)
                             if count(a.inner) > 0 { Rect().gradient(colors: a.inner, angle: 90).cornerRadius(6.857).frame(width: 13.714, height: 13.714) }
-                            if a.selected { SelectedRing(color: data.ring) }
+                            if a.selected { SelectedRing(color: rgba(data.ring)) }
                         }.padding(trailing: 20).pressOpacity(1).onTap { appearance.accent(a.id) }.onMenu { if a.cloud { pendingTheme = a.id; ui.menu("themeMenu", cloudMenu(false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
                     }
                 }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id("theme_accent_list")
@@ -207,7 +254,7 @@ SettingsScreen {
                     ShimmerBlock(radius: 18).frame(width: 36, height: 36)
                 }
                 Spacer()
-            }.padding(h: 20, v: 12).fillWidth().id("theme_accent_list")
+            }.padding(h: pageInset, v: 12).fillWidth().id("theme_accent_list")
         }
     }
     SectionGap()

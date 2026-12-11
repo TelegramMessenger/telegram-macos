@@ -29,5 +29,5 @@ Screen {
         ]
         Image("icon.ageVerification").frame(width: 90, height: 90).accessibility(role: "none")
         Text(spans: title + [["text": body, "size": 13, "weight": "regular"]]).markdown("medium").font(size: 18, weight: .medium).color(.text).textAlign(.center).fillWidth()
-    }.padding(h: 20, top: 10, bottom: 10).fillWidth().id("body")
+    }.padding(h: pageInset, top: 10, bottom: 10).fillWidth().id("body")
 }

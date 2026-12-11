@@ -3,6 +3,7 @@ import MessageUtils
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import Quartz.ImageKit
 
 extension ChatCompactMediaItem {
     var historyRowActions: ChatHistoryRowActions {
@@ -14,12 +15,7 @@ extension ChatHistoryRowActions {
     static func resend(_ interaction: ChatInteraction) -> (MessageId) -> Void {
         { [weak interaction] id in
             guard let interaction else { return }
-            let account = interaction.interactionContext.account
-            ChatMessageResend.resendFailed(id, interaction: interaction, delete: {
-                _ = account.postbox.transaction { transaction in
-                    transaction.deleteMessages([id], forEachMedia: { _ in })
-                }.start()
-            })
+            ChatMessageResend.resendFailed(id, interaction: interaction)
         }
     }
 

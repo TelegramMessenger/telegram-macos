@@ -3,7 +3,8 @@ import BroadcastPlayback
 import QuartzCore
 import SwiftSignalKit
 import TelegramCore
-import TelegramMedia
+import MediaPlayerCore
+import ChunkMediaPlayer
 import func TelegramMediaPlayer.extractFFMpegMediaInfo
 import TelegramVoip
 

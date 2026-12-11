@@ -12,10 +12,19 @@ meta rightButton = "bar"
 meta scrollState = "offset"
 
 import ui
+import time
 import wallet
 import walletHome
 
+import walletStaking
+import "./wallet.staking.format.loom"
+
 state home = ["ready": false, "tab": "transactions", "collectibles": [], "transactions": []] from walletHome.state()
+state staking = nil from walletStaking.state()
+state payout = nil
+state opensStaking = false
+state visible = false
+state stakingNow = 0 from time.now(1000, visible && payout != nil && payout.closesAt > stakingNow)
 state glare = false
 state glareJob = nil
 state glareArmed = false from walletHome.shimmer("shimmerPlay")
@@ -71,7 +80,65 @@ on shimmerPlay(wait, length) {
 
 on link(url) { wallet.openUrl(url) }
 
+func stakingMode() = staking.info.staked > 0 ? "position" : "intro"
+func showsStaking() = home.hasAddress && staking.info != nil && (staking.info.staked > 0 || stakingCanDeposit(staking.info))
+func pendingWithdrawal(tx) = tx.stakingAction == 2 ? staking.withdrawals[tx.tx] : nil
+func isWaiting(withdrawal) = withdrawal != nil && withdrawal.closesAt > stakingNow
+func stakingPayout(snapshot) {
+    let pool = snapshot.info
+    let amounts = snapshot.withdrawalAmounts
+    let pending = pool.pending
+    let waiting = pool != nil && snapshot.historyAt != nil && pool.closesAt > snapshot.historyAt
+        && (pending > 0 || count(amounts) > 0)
+    return waiting ? [
+        "amount": pending > 0 ? pending : contains(amounts, nil) ? nil : sum(amounts),
+        "closesAt": pool.closesAt
+    ] : nil
+}
+func stakingRowSubtitle(tx) = tx.stakingAction == 0 ? l10n("Wallet.Staking.Deposit") : l10n("Wallet.Staking.Withdrawal")
+func stakingRowAmount(tx, withdrawal) = tx.stakingAction == 2 ? withdrawal.amount : abs(tx.rawAmount)
+func transactionAccessibilityValue(tx, date, withdrawal) {
+    let amount = stakingRowAmount(tx, withdrawal)
+    let signed = amount == nil ? "" : (tx.stakingAction == 0 ? "–" : "+") + stakingGramUnit(walletStaking.formatAmount(amount, 3))
+    let subtitle = tx.failed ? tx.subtitle : stakingRowSubtitle(tx)
+    let status = tx.pending || tx.fx.phase == "pending" ? tx.sending : date
+    return join(filter([subtitle, signed, status], part => part != ""), ", ")
+}
+func stakingAddressGroups(address) {
+    let length = count(address)
+    return length < 12 ? [] : [substring(address, 0, 4), substring(address, 4, 6) + substring(address, length - 6, length - 4), substring(address, length - 4)]
+}
+
+on openStakingWhenReady() {
+    if opensStaking && staking.available == false {
+        opensStaking = false
+    } else if opensStaking && visible && home.hasAddress && staking.info != nil {
+        opensStaking = false
+        walletHome.openStaking(stakingMode())
+    }
+}
+
+on willAppear() {
+    visible = true
+    emit("openStakingWhenReady")
+}
+
+on willDisappear() { visible = false }
+on stakingVisibility(isVisible) {
+    visible = isVisible
+    if visible { emit("openStakingWhenReady") }
+}
+
+on openStakingWithdrawal(tx, source) {
+    let withdrawal = staking.withdrawals[tx]
+    let waiting = isWaiting(withdrawal)
+    walletHome.openStaking("withdrawal", waiting ? withdrawal.amount : nil, waiting ? withdrawal.closesAt : nil, source)
+}
+
 on change(name) {
+    if name == "staking" { payout = stakingPayout(staking) }
+    if name == "home" || name == "staking" { emit("openStakingWhenReady") }
+    if name == "stakingNow" && visible && payout != nil && stakingNow >= payout.closesAt { walletStaking.refresh() }
     if name == "home" || name == "headerCollapsed" {
         let showBalance = headerCollapsed && home.phase == "wallet" && home.balanceText != nil
         headerTitle = showBalance ? home.balanceText + " GRAM" : ""
@@ -108,7 +175,7 @@ component BannerRow(banner, last) {
             Text(suffix).font(size: 14, weight: "medium").color(.text).lineLimit(1).offset(y: 1)
             Spacer()
             Chevron()
-        }.padding(h: 14).frame(height: 46).fillWidth()
+        }.padding(h: rowInset).frame(height: 46).fillWidth()
         if !last { RowSeparator() }
     }.fillWidth().pressColor(.highlight).id("banner_" + banner.id).onTap { walletHome.openBanner(banner.id) }
 }
@@ -267,9 +334,24 @@ component MovingAmountLine(tx, fx) {
     }.frame(height: 17)
 }
 
-component TxAmountColumn(tx) {
+component TxAmountColumn(tx, withdrawal) {
     VStack(spacing: 2, alignment: .trailing) {
-        if tx.hasGiftCount && tx.leadsWithGrams {
+        if tx.stakingAction != nil {
+            let amount = stakingRowAmount(tx, withdrawal)
+            if amount != nil {
+                let separator = staking.separator ?? "."
+                let pieces = split(walletStaking.formatAmount(amount, 3), separator)
+                let display = [...tx, "integral": (tx.stakingAction == 0 ? "–" : "+") + pieces[0],
+                    "fraction": count(pieces) > 1 ? separator + pieces[1] : "",
+                    "amountColor": tx.failed ? "red" : tx.pending ? "secondary" : tx.stakingAction == 0 ? "text" : "green",
+                    "amountIcon": tx.pending ? "walletHome:asset:pendingGram" : "walletHome:asset:Wallet_TransactionGram" + (tx.failed ? ":red" : "")]
+                if tx.fx == nil {
+                    AmountLine(integral: display.integral, fraction: display.fraction, color: display.amountColor, icon: display.amountIcon, spacing: tx.iconSpacing)
+                } else {
+                    MovingAmountLine(tx: display, fx: tx.fx)
+                }
+            }
+        } else if tx.hasGiftCount && tx.leadsWithGrams {
             AmountLine(integral: tx.integral, fraction: tx.fraction, color: tx.amountColor, icon: tx.amountIcon, spacing: tx.iconSpacing)
             AmountLine(integral: tx.giftCount, fraction: "", color: tx.giftCountColor, icon: tx.giftCountIcon, spacing: tx.iconSpacing)
         } else if tx.hasGiftCount {
@@ -283,14 +365,21 @@ component TxAmountColumn(tx) {
     }
 }
 
-component TxAvatar(tx) {
+component TxAvatar(tx, withdrawal) {
     ZStack(alignment: .topLeading) {
-        if tx.avatar != "" {
+        let avatar = tx.stakingAction == nil ? tx.avatar : (tx.stakingAction == 0 ? "walletHome:avatar:outgoing" : "walletHome:avatar:incoming")
+        if avatar != "" {
             if tx.pending {
-                Image(tx.avatar).frame(width: 40, height: 40).mask(image: "walletHome:pendingMask")
+                Image(avatar).frame(width: 40, height: 40).mask(image: "walletHome:pendingMask")
             } else {
-                Image(tx.avatar).frame(width: 40, height: 40)
+                Image(avatar).frame(width: 40, height: 40)
             }
+        }
+        if withdrawal != nil && !tx.pending {
+            ZStack {
+                Image("walletHome:asset:Icon_SecretTimer:white").frame(width: 11, height: 11)
+            }.frame(width: 14, height: 14).background(.accent).cornerRadius(7).margin(h: 1, v: 1).background(.card).cornerRadius(8)
+                .offset(x: 25, y: 25).id(tx.id + "_waitingBadge").accessibility(role: "none")
         }
         if tx.pending && tx.avatar != "" {
             ZStack { InfiniteProgress(nil, lineWidth: 1.5).color("#ffffff").frame(width: 9, height: 9) }.frame(width: 14, height: 14).background(.secondary).cornerRadius(7).offset(x: 28.14, y: -2.14)
@@ -299,12 +388,14 @@ component TxAvatar(tx) {
 }
 
 component TxTitle(tx) {
-    if count(tx.chip) > 0 {
-        HStack(spacing: 4 * tx.chipScale) {
-            for g, i in tx.chip key i {
+    let groups = tx.stakingAction == nil ? tx.chip : stakingAddressGroups(home.walletAddress ?? "")
+    let scale = tx.chipScale
+    if count(groups) > 0 {
+        HStack(spacing: 4 * scale) {
+            for g, i in groups key i {
                 ZStack {
-                    Text(g).font(size: 16 * tx.chipScale, weight: .semibold).monospaced().color(tx.chipMuted && i == 1 ? "secondary" : "text").lineLimit(1)
-                }.frame(width: 48 * tx.chipScale, height: 22 * tx.chipScale).background(color(.secondary, opacity: 0.08)).cornerRadius(6 * tx.chipScale)
+                    Text(g).font(size: 16 * scale, weight: .semibold).monospaced().color(tx.chipMuted && i == 1 ? "secondary" : "text").lineLimit(1)
+                }.frame(width: 48 * scale, height: 22 * scale).background(color(.secondary, opacity: 0.08)).cornerRadius(6 * scale)
             }
         }
     } else {
@@ -312,10 +403,10 @@ component TxTitle(tx) {
     }
 }
 
-component TxDate(tx) {
+component TxDate(tx, date) {
     ZStack(alignment: .topLeading) {
         if tx.fx == nil {
-            Text(tx.date).font(size: 13).color(.secondary).lineLimit(1)
+            Text(date).font(size: 13).color(.secondary).lineLimit(1)
         } else {
             Text(tx.date).font(size: 13).color(.secondary).lineLimit(1).opacity(tx.fx.phase == "pending" ? 0 : 1)
                 .keyframes(opacity: tx.fx.phase == "finishing" ? (tx.fx.reduced ? dateInR : dateIn) : nil, times: clockTimes, duration: tx.fx.reduced ? 0.15 : 0.35, since: tx.fx.doneAt)
@@ -335,42 +426,44 @@ component TxChip(tx) {
     }.padding(leading: 2, top: 2, bottom: 2, trailing: 10).frame(minHeight: tx.chipHeight, maxWidth: tx.chipWidth).background(color(.secondary, opacity: 0.08)).cornerRadius(10)
 }
 
-component TxFlow(tx) {
+component TxFlow(tx, date, withdrawal) {
     ZStack(alignment: .topTrailing) {
         HStack(spacing: 0, alignment: .top) {
             if tx.hasCollectible {
-                TxAvatar(tx: tx).margin(trailing: 10)
+                TxAvatar(tx: tx, withdrawal: withdrawal).margin(trailing: 10)
             } else {
-                TxAvatar(tx: tx).alignSelf(.center).margin(trailing: 10)
+                TxAvatar(tx: tx, withdrawal: withdrawal).alignSelf(.center).margin(trailing: 10)
             }
             VStack(spacing: 0, alignment: .leading) {
                 TxTitle(tx: tx)
                 if tx.gift {
                     TxChip(tx: tx).margin(top: 7)
-                    TxDate(tx: tx).padding(top: 5)
+                    TxDate(tx: tx, date: date).padding(top: 5)
                 } else {
-                    if tx.subtitle != "" {
-                        Text(tx.subtitle).font(size: 13).color(tx.failed ? "red" : "text").lineLimit(tx.subtitleLines).padding(top: 2)
+                    if tx.subtitle != "" || tx.stakingAction != nil {
+                        Text(tx.failed || tx.stakingAction == nil ? tx.subtitle : stakingRowSubtitle(tx)).font(size: 13).color(tx.failed ? "red" : "text").lineLimit(tx.subtitleLines).padding(top: 2)
                     }
-                    TxDate(tx: tx).padding(top: 3)
+                    TxDate(tx: tx, date: date).padding(top: 3)
                     if tx.hasCollectible { TxChip(tx: tx).margin(top: 8) }
                 }
             }.fillWidth()
         }.padding(leading: 14, top: 7, bottom: tx.gift ? 9 : 7, trailing: 14).frame(minHeight: tx.hasCollectible && !tx.gift ? 132 : 58).fillWidth()
-        TxAmountColumn(tx: tx).padding(top: 7, trailing: 14)
+        TxAmountColumn(tx: tx, withdrawal: withdrawal).padding(top: 7, trailing: 14)
     }.fillWidth()
 }
 
-component TransactionRow(tx, first, last) {
+component TransactionRow(tx, first, last, date, withdrawal = nil) {
     let topRadius = home.hasPendingEffects && first ? 20 : 0
     let bottomRadius = home.hasPendingEffects && last ? 20 : 0
     if tx.fx == nil {
         ZStack(alignment: .bottom) {
-            TxFlow(tx: tx)
+            TxFlow(tx: tx, date: date, withdrawal: withdrawal)
             if !last { RowSeparator(inset: 50) }
         }.fillWidth().pressColor(.highlight)
             .cornerRadius(topLeading: topRadius, topTrailing: topRadius, bottomLeading: bottomRadius, bottomTrailing: bottomRadius)
-            .id(tx.id).accessibility(tx.accessibilityLabel, role: "button", value: tx.accessibilityValue).onTap { walletHome.openTransaction(tx.tx, tx.id) }
+            .id(tx.id).accessibility(tx.stakingAction == nil ? tx.accessibilityLabel : home.walletAddress ?? tx.accessibilityLabel, role: "button", value: tx.stakingAction == nil ? tx.accessibilityValue : transactionAccessibilityValue(tx, date, withdrawal)).onTap {
+                if tx.stakingAction == 2 { emit("openStakingWithdrawal", tx.tx, tx.id) } else { walletHome.openTransaction(tx.tx, tx.id) }
+            }
     } else {
         let fx = tx.fx
         let pending = fx.phase == "pending"
@@ -380,13 +473,15 @@ component TransactionRow(tx, first, last) {
         ZStack(alignment: .topLeading) {
             TransferEffects(fx: fx, last: last)
             Lift(w: fx.w, h: fx.h, lifted: lifted, moving: moving, pending: pending, flight: fx.flight, since: fx.since, doneAt: fx.doneAt) {
-                TxFlow(tx: tx).frame(width: fx.w, height: fx.h)
+                TxFlow(tx: tx, date: date, withdrawal: withdrawal).frame(width: fx.w, height: fx.h)
                 TransferClock(fx: fx)
             }
             Media("wallet.transfer:" + tx.tx).fillWidth().fillHeight()
         }.frame(height: fx.h).fillWidth().zIndex(1).pressColor(.highlight)
             .cornerRadius(topLeading: topRadius, topTrailing: topRadius, bottomLeading: bottomRadius, bottomTrailing: bottomRadius)
-            .id(tx.id).accessibility(tx.accessibilityLabel, role: "button", value: tx.accessibilityValue).onTap { walletHome.openTransaction(tx.tx, tx.id) }
+            .id(tx.id).accessibility(tx.stakingAction == nil ? tx.accessibilityLabel : home.walletAddress ?? tx.accessibilityLabel, role: "button", value: tx.stakingAction == nil ? tx.accessibilityValue : transactionAccessibilityValue(tx, date, withdrawal)).onTap {
+                if tx.stakingAction == 2 { emit("openStakingWithdrawal", tx.tx, tx.id) } else { walletHome.openTransaction(tx.tx, tx.id) }
+            }
     }
 }
 
@@ -427,6 +522,34 @@ component InfoParagraph(icon, title, text) {
     }.padding(leading: 36, top: 10, bottom: 10, trailing: 36).fillWidth()
 }
 
+component PayoutBanner(payout) {
+    if isWaiting(payout) {
+        Card {
+            Row(id: "stakingPayout") {
+                if payout.amount != nil {
+                    Image("walletHome:asset:Wallet_TransactionGram:accent").frame(width: 18, height: 18).margin(trailing: 3)
+                }
+                let clock = stakingCountdown(payout.closesAt, stakingNow)
+                let amount = walletStaking.formatAmount(payout.amount, 2)
+                if payout.amount == nil {
+                    Text(l10n("Wallet.Staking.WithdrawalUnlocksIn", clock)).font(size: 14, weight: .medium).monospaced("digits").lineLimit(1)
+                } else {
+                    let full = l10n("Wallet.Staking.UnlocksInBanner", "#", clock)
+                    let at = findIndex(range(count(full)), i => substring(full, i, i + 1) == "#")
+                    Text {
+                        Span(substring(full, 0, at))
+                        Span(amount).color(.accent)
+                        Span(substring(full, at + 1))
+                    }.font(size: 14, weight: .medium).monospaced("digits").lineLimit(1)
+                }
+                Spacer()
+                RowNext()
+            }.onTap { walletHome.openStaking("withdrawal", payout.amount, payout.closesAt, "stakingPayout") }
+        }
+        SectionGap().frame(height: 10)
+    }
+}
+
 FillScreen(bottom: 24) {
     if home.ready {
         SectionGap().frame(height: 10)
@@ -439,7 +562,8 @@ FillScreen(bottom: 24) {
             }
             SectionGap().frame(height: 10)
         }
-        VStack(spacing: 0) { Media("wallet.card").value(offset).fillWidth().id("card") }.padding(h: 20)
+        PayoutBanner(payout: payout)
+        VStack(spacing: 0) { Media("wallet.card").value(offset).fillWidth().id("card") }.padding(h: pageInset)
         SectionGap().frame(height: 12)
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
@@ -449,7 +573,31 @@ FillScreen(bottom: 24) {
                 }.frame(height: 44).fillWidth()
                 if glare { ActionsGlare().id("glare") }
             }.fillWidth().id("actions")
-        }.padding(h: 20).zIndex(1)
+        }.padding(h: pageInset).zIndex(1)
+        if showsStaking() {
+            SectionGap().frame(height: 12)
+            let info = staking.info
+            let apr = info.apr ?? 0
+            let rate = stakingRate(apr, staking.separator)
+            let stakingTitle = info.staked > 0 ? l10n("Wallet.Staking.StakedAmount", stakingGrams(info.staked)) : l10n("Wallet.Staking.EarnPerYear", rate)
+            let stakingDesc = info.staked > 0 ? l10n("Wallet.Staking.StakedReward", rate, stakingGrams(stakingYearlyReward(info.staked, apr))) : l10n("Wallet.Staking.WithdrawAnyTime")
+            Card {
+                Row(id: "staking", height: 58) {
+                    StakingBadge(image: "walletHome:asset:stakingEarnings:white", size: 40).margin(trailing: 10)
+                    VStack(spacing: 0, alignment: .leading) {
+                        Text(stakingTitle).font(size: 15, weight: .semibold).color(.text).lineLimit(1)
+                        Text(stakingDesc).font(size: 13).color(info.staked > 0 ? "green" : "secondary").lineLimit(2).padding(top: 2)
+                    }.padding(v: 9).grow()
+                    RowNext()
+                }.accessibility(stakingTitle, role: "button", value: stakingDesc).onTap { walletHome.openStaking(stakingMode(), nil, nil, "staking") }
+            }
+            let remaining = max(0, (staking.balance ?? 0) - staking.depositReserve)
+            let reward = stakingYearlyReward(info.staked + remaining, apr)
+            if info.staked > 0 && remaining >= 1000000000 && reward > 0 && stakingCanDeposit(info) {
+                Text(l10n("Wallet.Staking.StakeRemaining", stakingGrams(reward))).font(size: 12).color(.secondary).markdown("links")
+                    .onLink { walletHome.openStaking("stake", nil, nil, "staking") }.padding(leading: headerInset, top: 7, trailing: 34).fillWidth()
+            }
+        }
         if home.hasTwoStepAuth == false && count(home.transactions) > 0 {
             SectionGap().frame(height: 12)
             Card {
@@ -470,7 +618,7 @@ FillScreen(bottom: 24) {
             VStack(spacing: 0) {
                 Segments(titles: [l10n("Wallet.Controller.Transactions"), l10n("Wallet.Controller.Collectibles")], selected: home.tab == "collectibles" ? 1 : 0)
                     .fillWidth().id("tabs").onChange { walletHome.selectTab(newValue == 1 ? "collectibles" : "transactions") }
-            }.padding(h: 20)
+            }.padding(h: pageInset)
         }
         if selectedTab() == "collectibles" {
             SectionGap().frame(height: 12)
@@ -482,7 +630,7 @@ FillScreen(bottom: 24) {
                             Media("wallet.collectible:" + address).frame(width: tile, height: tile).id("collectible_" + address)
                         }
                     }.frame(width: tile * 3 + 20).id("collectibles")
-                }.padding(h: 20).fillWidth()
+                }.padding(h: pageInset).fillWidth()
             } else {
                 Card(trailing: 0) {
                     LoadMoreRow(loading: loadingCollectibles(), id: "loadMoreCollectibles").onTap { walletHome.loadMore() }
@@ -497,16 +645,24 @@ FillScreen(bottom: 24) {
                 VStack(spacing: 0) {
                     List(spacing: 0) {
                         for tx, i in home.transactions key tx.id {
-                            TransactionRow(tx: tx, first: i == 0, last: i == count(home.transactions) - 1 && !home.canLoadMore)
+                            let last = i == count(home.transactions) - 1 && !home.canLoadMore
+                            let withdrawal = pendingWithdrawal(tx)
+                            if withdrawal == nil {
+                                TransactionRow(tx: tx, first: i == 0, last: last, date: tx.date)
+                            } else {
+                                let waiting = isWaiting(withdrawal)
+                                let date = waiting ? l10n("Wallet.Staking.ReturningIn", stakingCountdown(withdrawal.closesAt, stakingNow)) : tx.date
+                                TransactionRow(tx: tx, first: i == 0, last: last, date: date, withdrawal: waiting ? withdrawal : nil)
+                            }
                         }
                         if home.canLoadMore {
                             LoadMoreRow(loading: loadingTransactions(), id: "loadMore").onTap { walletHome.showMoreTransactions() }
                         }
                     }
-                }.background(.card).cornerRadius(20).clip(!home.hasPendingEffects).fillWidth()
-            }.padding(h: 20)
+                }.background(.card).cornerRadius(cardCornerRadius).clip(!home.hasPendingEffects).fillWidth()
+            }.padding(h: pageInset)
             let minimum = l10n(home.minimumAmount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", home.minimumAmount)
-            Text(l10n("Wallet.Controller.SmallTransactionsHidden", minimum)).font(size: 11.5).color(.listGray).padding(leading: 34, top: 7, trailing: 34).fillWidth()
+            Text(l10n("Wallet.Controller.SmallTransactionsHidden", minimum)).font(size: 11.5).color(.listGray).padding(leading: headerInset, top: 7, trailing: 34).fillWidth()
         } else {
             SectionGap().frame(height: settingUp() ? 8 : 26)
             InfoParagraph(icon: "walletHome:asset:Wallet_InfoFast:accent", title: l10n("Wallet.Controller.InstantTransfers"), text: l10n("Wallet.Controller.InstantTransfersInfo"))

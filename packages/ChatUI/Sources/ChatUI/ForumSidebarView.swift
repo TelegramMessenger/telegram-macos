@@ -1,3 +1,4 @@
+import ChatHistoryModel
 import Cocoa
 import TGUIKit
 import TelegramCore
@@ -6,15 +7,7 @@ import TelegramContext
 import Postbox
 import SwiftSignalKit
 
-public protocol ForumSidebarRowsContent: AnyObject {
-    var view: NSView { get }
-    var searchView: NSView { get }
-    func setBackingScale(_ scale: CGFloat)
-    func updateLocalizationAndTheme(theme: PresentationTheme)
-    func update(items: [EngineChatList.Item], selectedThreadId: Int64?, kind: ChatSidebarKind, parentPeer: EngineRenderedPeer)
-    func search(query: String?, peerId: PeerId, loadingUpdated: @escaping (Bool) -> Void)
-    func selectSearchResult()
-}
+public typealias ForumSidebarRowsContent = ChatHistoryModel.ForumSidebarRowsContent
 
 final class ForumSidebarController: GenericViewController<ForumSidebarView>, TrailingOverlayAdaptable {
     private let context: any AccountContextProtocol

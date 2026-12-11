@@ -1,6 +1,7 @@
 import AppKit
 import InlineStickerLayer
-import HiddenChats
+import HiddenChatHooks
+import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -27,7 +28,7 @@ enum Star_AuctionAcquiredLoomLibrary {
     }
 
     static func make(context: any AccountContextProtocol, gift: StarGift.Gift, items gifts: [Item]) -> (state: [String: Value], libraries: LoomLibraries, images: LoomImageSource) {
-        let hiddenChats = HiddenChatsContext.context(for: context.account).current
+        let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
         let visible = gifts.filter { hiddenChats.allowsActivity(from: $0.peer.id) }
 
         let libraries = LoomLibraries([LoomTelegramLibraries.auctionAcquired])

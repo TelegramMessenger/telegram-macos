@@ -38,9 +38,7 @@ final class PeerInfoVerifyLoomTests: XCTestCase {
         let session = PeerInfoVerifyLoomSession(paletteIdentity: LoomTheme.light.identity)
         session.setSize(NSMakeSize(300, 40))
         guard case let .record(record) = session.record else { return XCTFail(Self.behaviors[1]) }
-        XCTAssertEqual(record["ready"], .bool(false), Self.behaviors[1])
-        XCTAssertEqual(record["spans"], .list([]), Self.behaviors[1])
-        XCTAssertEqual(record["label"], .string(""), Self.behaviors[1])
+        XCTAssertEqual(record["chip"], .null, Self.behaviors[1])
         XCTAssertNil(session.chipFill, Self.behaviors[3])
     }
 
@@ -49,19 +47,16 @@ final class PeerInfoVerifyLoomTests: XCTestCase {
         session.setSize(NSMakeSize(300, 40))
         session.present(.make(title: "Alice", width: 300, registry: session.registry, paletteIdentity: LoomTheme.light.identity))
         guard case let .record(record) = session.record else { return XCTFail(Self.behaviors[1]) }
-        XCTAssertEqual(record["ready"], .bool(true), Self.behaviors[1])
+        guard case let .record(chip) = record["chip"] else { return XCTFail(Self.behaviors[1]) }
         XCTAssertEqual(record["w"], .double(300), Self.behaviors[2])
         XCTAssertEqual(record["h"], .double(40), Self.behaviors[2])
-        XCTAssertEqual(record["label"], .string("Alice"), Self.behaviors[5])
+        XCTAssertEqual(chip["title"], .string("Alice"), Self.behaviors[5])
         XCTAssertEqual(session.chipFill, theme.colors.grayForeground, Self.behaviors[3])
         let layout = try shaped("Alice", width: 300 - 40)
-        XCTAssertEqual(record["nameW"], .double(Double(layout.size.width)), Self.behaviors[2])
-        XCTAssertEqual(record["nameH"], .double(Double(layout.size.height)), Self.behaviors[2])
-        guard case let .list(spans) = record["spans"], spans.count == 1, case let .record(span) = spans[0] else {
-            return XCTFail(Self.behaviors[4])
-        }
-        XCTAssertEqual(span["text"], .string("Alice"), Self.behaviors[4])
-        XCTAssertEqual(span["host"], .string("name"), Self.behaviors[4])
+        XCTAssertEqual(chip["nameW"], .double(Double(layout.size.width)), Self.behaviors[2])
+        XCTAssertEqual(chip["nameH"], .double(Double(layout.size.height)), Self.behaviors[2])
+        let registration = try XCTUnwrap(session.registry.entry("name"), Self.behaviors[4])
+        XCTAssertEqual(chip["nameGeneration"], .int(Int(registration.generation)), Self.behaviors[4])
         XCTAssertNotNil(session.media("peerVerify:emoji"), Self.behaviors[6])
         XCTAssertNil(session.media("peerVerify:other"), Self.behaviors[6])
     }

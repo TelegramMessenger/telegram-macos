@@ -9,7 +9,7 @@ import TelegramTheme
 import TelegramIconsTheme
 import TelegramContext
 import TelegramUtils
-import AlertsUI
+import BasicAlerts
 
  class SelectChatComplicated : SelectChatsBehavior {
     private let peerType: ReplyMarkupButtonRequestPeerType

@@ -1,11 +1,11 @@
-import AlertsUI
+import ModalAlerts
 import AppAnalytics
 import Cocoa
 import Foundation
-import HiddenChats
 import InlineStickerLayer
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
-import LocalAnimations
 import Localization
 import LoomCore
 import LoomTelegram
@@ -73,7 +73,7 @@ final class PeerMediaGiftsChipImages: LoomImageSource {
                 return nil
             }
             let color = NSColor(srgbRed: CGFloat(rgba >> 24) / 255, green: CGFloat((rgba >> 16) & 0xff) / 255, blue: CGFloat((rgba >> 8) & 0xff) / 255, alpha: CGFloat(rgba & 0xff) / 255)
-            let file = LocalAnimatedSticker.menu_add.file
+            let file = starsBundleStickerFile("menu_add")
             var holder: InlineStickerItemLayer?
             holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: color), size: size, playPolicy: .framesCount(1), textColor: color, contentDidUpdate: { image in
                 update(image, false)
@@ -526,7 +526,7 @@ enum PeerMediaGiftsLoomLibrary {
 
         func openGift(giftKey: String, call: LoomCall) {
             guard !hasPresentedGiftModal, let option = currentGiftsByKey[giftKey], let toPeer = state.peer else { return }
-            let hiddenChats = HiddenChatsContext.context(for: context.account).current
+            let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account).current
             let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
             let view = call.origin as? LoomView
             let elementId = "gift." + giftKey
@@ -733,7 +733,7 @@ enum PeerMediaGiftsLoomLibrary {
                 items.append(ContextMenuItem(L.peerMedia.giftsCollectionContextAddCollection, handler: { [weak self] in
                     guard let self else { return }
                     self.createCollection(giftKey: nil, window: bestWindow(self.context, nil))
-                }, itemImage: MenuAnimation.menu_add.value))
+                }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_add")))
                 items.append(ContextSeparatorItem())
             }
 

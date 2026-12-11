@@ -47,8 +47,8 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/InstantPageUI/Package.swift",
             "packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift"
         ])
-        try assertCalls("packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift", ["DocumentClient.fast.importPreparedMarkdown(", "markdownSafetyLimits"])
-        try assertNoCalls("packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift", ["AttributedString(markdown:"])
+        try assertCalls("packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift", ["DocumentClient.fast.importPreparedMarkdown(", "markdownSafetyLimits"])
+        try assertNoCalls("packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift", ["AttributedString(markdown:"])
         try assertCalls("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift", ["DocumentClient.fast.importInlineMarkdown("])
         try assertNoCalls("packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift", ["AIAssistantMarkdown.parse(", "AttributedString(markdown:"])
         try assertCalls("packages/ChatUI/Sources/ChatUI/ChatFileContentView.swift", ["DocumentFilePreview.format(", "markdownWebpage(context: context"])
@@ -91,15 +91,15 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
     func testLocalAvatarAndImageEditorsRemainOutsideDocumentService() throws {
         try assertDeferredRoutes([
             "packages/AvatarEditorUI/Package.swift",
-            "packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageModalController.swift",
-            "packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageLoomLibrary.swift",
             "packages/ImageCanvasUI/Package.swift",
+            "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageModalController.swift",
+            "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageLoomLibrary.swift",
             "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasController.swift",
             "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift",
             "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageControls.swift"
         ])
         try assertCalls("packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasController.swift", ["EditImageCanvasLoomLibrary"])
-        try assertCalls("packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageLoomLibrary.swift", ["EditImageCanvasController"])
+        try assertCalls("packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageLoomLibrary.swift", ["EditImageCanvasController"])
     }
 
     func testLocalPassportImportsRemainOutsideDocumentService() throws {
@@ -122,8 +122,10 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/WebAppUI/Sources/WebAppUI/WebpageModalController.swift"
         ])
         try assertCalls("packages/ChatHistoryModel/Sources/ChatHistoryModel/SenderController.swift", ["remoteImageSourceCreateWithData("])
-        try assertCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
-        try assertCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
+        try assertCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift", ["StoriesHooks.shared.pasteboardAttributedText(pasteboard)"])
+        try assertCalls("Telegram-Mac/packages-integration/hooks/StoriesHooksInstall.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
+        try assertCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift", ["PreviewSenderChatHooks.shared.pasteboardAttributedText(pasteboard)"])
+        try assertCalls("Telegram-Mac/packages-integration/hooks/PreviewSenderUIHooksInstall.swift", ["InputPasteboardParser.attributedText(pasteboard)"])
         try assertNoCalls("packages/StoriesUI/Sources/StoriesUI/StoryInputComposer.swift", ["NSAttributedString(data:"])
         try assertNoCalls("packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomLibrary.swift", ["NSAttributedString(data:"])
     }
@@ -196,7 +198,7 @@ final class DocumentPhaseOneBetaRoutesTests: XCTestCase {
             "packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberFormatContext.swift",
             "packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift"
         ])
-        try assertCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/PhoneNumberUtils.swift", ["NBPhoneNumberUtil"])
+        try assertCalls("packages/PhoneNumberUtils/Sources/PhoneNumberUtils/FormatPhoneNumber.swift", ["NBPhoneNumberUtil"])
     }
 
     func testSVGWallpaperAndFaviconImportsUseDocumentService() throws {

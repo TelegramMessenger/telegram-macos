@@ -6,22 +6,33 @@ meta analytics = "auth.phone"
 import authPhone
 import ui
 
-state data = ["ready": false, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "", "separatorHeight": 0.5, "countryName": nil, "countryMenu": [], "codeWidth": 16, "typed": false] from authPhone.state()
+state data = ["ready": false, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "", "separatorHeight": 0.5, "country": nil, "countryResolved": false, "countries": [], "codeWidth": 16, "typed": false] from authPhone.state()
 state lastError = ""
+
+func errorKind(error) = error == "invalidPhoneNumber" ? "invalid" : error == "limitExceeded" ? "flood" : error == "phoneBanned" ? "banned" : error == "phoneLimitExceeded" ? "generic" : error
+func errorText(kind) = kind == "invalid" ? l10n("PHONE_NUMBER_INVALID") : kind == "flood" ? l10n("Login.FloodWait") : kind == "banned" ? l10n("Login.New.PhoneBannedError") : kind == "timeout" ? l10n("Login.Error.Timeout") : kind == "appOutdated" ? l10n("Login.Error.AppOutdated") : kind == "generic" ? l10n("Login.Error.Undefined") : ""
+func showsQr() = data.qrEnabled && !data.typed
+func countryName(country) = country.flag == "" ? country.name : "\(country.flag) \(country.name)"
+func countryTitle() {
+    let name = data.country == nil ? "" : countryName(data.country)
+    return !data.countryResolved ? "-----" : name == "" ? l10n("Login.InvalidCountryCode") : name
+}
+func countryMenuTitle(country) {
+    let code = country.dialingCodes[0]
+    return code == nil ? country.name : "\(country.flag) \(country.name) +\(code)"
+}
+func countryMenu(countries) = map(sortBy(filter(countries, country => !country.hidden), "sortName"), country => ["id": country.id, "title": countryMenuTitle(country)])
 
 on change(name) {
     if name == "data" && data.error != "" {
-        lastError = data.error
+        lastError = errorKind(data.error)
     }
 }
 
-func errorText(kind) = kind == "invalid" ? l10n("PHONE_NUMBER_INVALID") : kind == "flood" ? l10n("Login.FloodWait") : kind == "banned" ? l10n("Login.New.PhoneBannedError") : kind == "timeout" ? l10n("Login.Error.Timeout") : kind == "appOutdated" ? l10n("Login.Error.AppOutdated") : kind == "generic" ? l10n("Login.Error.Undefined") : ""
-func showsQr() = data.qrEnabled && !data.typed
-func countryTitle() = data.countryName == nil ? "-----" : data.countryName == "" ? l10n("Login.InvalidCountryCode") : data.countryName
-
 on showCountries() {
-    if count(data.countryMenu) > 0 {
-        ui.menu("countryPicked", data.countryMenu)
+    let choices = countryMenu(data.countries ?? [])
+    if count(choices) > 0 {
+        ui.menu("countryPicked", choices)
     }
 }
 

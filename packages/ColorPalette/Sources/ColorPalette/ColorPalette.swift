@@ -900,6 +900,26 @@ public class ColorPalette : ValueEquatable {
     }
 
     public func onFillColor(_ fill: NSColor) -> NSColor {
+        func apcaContrast(text: NSColor, background: NSColor) -> CGFloat {
+            func apcaLuminance(_ color: NSColor) -> CGFloat {
+                let rgb = color.usingColorSpace(.sRGB) ?? color
+                let y = 0.2126729 * pow(rgb.redComponent, 2.4) + 0.7151522 * pow(rgb.greenComponent, 2.4) + 0.0721750 * pow(rgb.blueComponent, 2.4)
+                return y < 0.022 ? y + pow(0.022 - y, 1.414) : y
+            }
+
+            let textY = apcaLuminance(text)
+            let backgroundY = apcaLuminance(background)
+            if abs(backgroundY - textY) < 0.0005 {
+                return 0
+            }
+            if backgroundY > textY {
+                let sapc = (pow(backgroundY, 0.56) - pow(textY, 0.57)) * 1.14
+                return sapc < 0.1 ? 0 : (sapc - 0.027) * 100
+            }
+            let sapc = (pow(backgroundY, 0.65) - pow(textY, 0.62)) * 1.14
+            return sapc > -0.1 ? 0 : (sapc + 0.027) * 100
+        }
+
         let white = NSColor(0xffffff)
         let black = NSColor(0x000000)
         let onWhite = abs(apcaContrast(text: white, background: fill))
@@ -2551,26 +2571,6 @@ public enum MonochromeThemeIntro {
         result.insert(item, at: 0)
         return result
     }
-}
-
-private func apcaLuminance(_ color: NSColor) -> CGFloat {
-    let rgb = color.usingColorSpace(.sRGB) ?? color
-    let y = 0.2126729 * pow(rgb.redComponent, 2.4) + 0.7151522 * pow(rgb.greenComponent, 2.4) + 0.0721750 * pow(rgb.blueComponent, 2.4)
-    return y < 0.022 ? y + pow(0.022 - y, 1.414) : y
-}
-
-func apcaContrast(text: NSColor, background: NSColor) -> CGFloat {
-    let textY = apcaLuminance(text)
-    let backgroundY = apcaLuminance(background)
-    if abs(backgroundY - textY) < 0.0005 {
-        return 0
-    }
-    if backgroundY > textY {
-        let sapc = (pow(backgroundY, 0.56) - pow(textY, 0.57)) * 1.14
-        return sapc < 0.1 ? 0 : (sapc - 0.027) * 100
-    }
-    let sapc = (pow(backgroundY, 0.65) - pow(textY, 0.62)) * 1.14
-    return sapc > -0.1 ? 0 : (sapc + 0.027) * 100
 }
 
 private func monochromeGray(_ lightness: CGFloat) -> NSColor {

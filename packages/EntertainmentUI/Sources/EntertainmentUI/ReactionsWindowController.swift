@@ -4,7 +4,7 @@ import TGUIKit
 import TelegramCore
 import SwiftSignalKit
 import Postbox
-import TelegramMedia
+import LottiePlayer
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

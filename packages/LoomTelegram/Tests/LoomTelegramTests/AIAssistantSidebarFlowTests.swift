@@ -55,7 +55,7 @@ final class AIAssistantSidebarFlowTests: XCTestCase {
                 "conversations": .list(conversations), "projects": ["Work"], "agents": [["id": 3, "name": "Researcher"]],
                 "tasks": [["id": 5, "title": "Running", "status": "running", "seconds": 2], ["id": 6, "title": "Finished", "status": "finished", "seconds": 90]],
                 "automations": [["id": 7, "title": "Scheduled", "kind": "schedule", "paused": true]],
-                "hooks": [["id": 8, "title": "Hook", "event": "before_send", "paused": false, "chatNames": []]],
+                "hooks": [["id": 8, "title": "Hook", "event": "before_send", "paused": false, "chatIds": []]], "hookTitles": [:],
             ]
         }
 

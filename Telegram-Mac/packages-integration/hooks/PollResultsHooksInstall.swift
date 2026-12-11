@@ -72,6 +72,13 @@ func installPollResultsUIHooks() {
     hooks.makeStatsChartBuilder = {
         StatisticsPollChartBuilder()
     }
+    hooks.makeEmojiPicker = { context, onCustomEmoji, onEmoji in
+        ChatHistoryModelHooks.shared.makeEmojiPicker(context, { sticker, _, _, _, _ in
+            onCustomEmoji(sticker.file._parse())
+        }, { string, _ in
+            onEmoji(string)
+        })
+    }
     PollResultsHooks.install(hooks)
     AppActions.register(.monetizationMakeChartBuilder) { _, _ in
         StatisticsMonetizationChartBuilder()

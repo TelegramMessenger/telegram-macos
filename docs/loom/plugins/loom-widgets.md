@@ -60,7 +60,7 @@ Every other event is ignored. Dictator's preview reports other events to the mod
 
 ## In the app
 
-- `AIAssistantRecord.Widget` (`packages/LocalAgent`) keeps `loom`, `loomVersion` and `state` (as `loomState`, re-serialized JSON) next to the record. A widget with `loom` needs no `html`. A payload with a key naming a compiled form (`loomb`, `bytecode`) is stored with version 0, so it shows the failure state and is never compiled.
+- `AIAssistantRecord.Widget` (`tools/agent-harness/Packages/LocalAgent`) keeps `loom`, `loomVersion` and `state` (as `loomState`, re-serialized JSON) next to the record. A widget with `loom` needs no `html`. A payload with a key naming a compiled form (`loomb`, `bytecode`) is stored with version 0, so it shows the failure state and is never compiled.
 - `ChatCustomContentsProtocol.widgetRequest(messageId:data:completion:)` (`packages/ChatModeTypes`) carries widget requests (`ask:` + text, or the data) to the custom chat contents; the legacy `ChatLoomWidgetRowItem` and `ChatCustomContentsProtocol.loomWidget(_:)` hook were removed alongside the legacy `ChatRowItem` hierarchy.
 - `packages/LoomWidgets` does the rest and has no Telegram dependencies:
   - `LoomWidgetPayload.parse` checks the version, the 64 KB source and 16 KB state limits, refuses source that starts with the `LOOM` bytecode magic or contains NUL, and turns `state` into Loom values.

@@ -6,7 +6,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import Reactions
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -15,6 +14,14 @@ import TGUIKit
 
 public extension AppAction where Input == Void, Output == Void {
     static var stickerSettingsOpenInfiniteReactionsPremium: Self { .init("stickerSettings.openInfiniteReactionsPremium") }
+}
+
+public extension AppAction where Input == Void, Output == Signal<AvailableReactions?, NoError> {
+    static var stickerSettingsReactionsState: Self { .init("stickerSettings.reactionsState") }
+}
+
+public extension AppAction where Input == MessageReaction.Reaction, Output == Void {
+    static var stickerSettingsUpdateQuickReaction: Self { .init("stickerSettings.updateQuickReaction") }
 }
 
 enum InstalledStickerPacksLoomLibrary {
@@ -82,7 +89,8 @@ enum InstalledStickerPacksLoomLibrary {
         let settings = context.account.postbox.preferencesView(keys: [PreferencesKeys.reactionSettings]) |> map { view -> ReactionSettings in
             view.values[PreferencesKeys.reactionSettings]?.get(ReactionSettings.self) ?? .default
         }
-        return combineLatest(settings, context.reactions.stateValue) |> map { settings, available -> ContextReaction? in
+        let reactionsState = AppActions.perform(.stickerSettingsReactionsState, context) ?? .single(nil)
+        return combineLatest(settings, reactionsState) |> map { settings, available -> ContextReaction? in
             switch settings.quickReaction {
             case .builtin:
                 if let reaction = available?.enabled.first(where: { $0.value == settings.quickReaction }) {
@@ -207,9 +215,9 @@ enum InstalledStickerPacksLoomLibrary {
             guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: args.first?.text ?? ""), anchor.popover == nil else { return }
             let callback: (TelegramMediaFile) -> Void = { file in
                 if let bundle = file.stickerText {
-                    context.reactions.updateQuick(.builtin(bundle))
+                    AppActions.perform(.stickerSettingsUpdateQuickReaction, context, .builtin(bundle))
                 } else if context.isPremium {
-                    context.reactions.updateQuick(.custom(file.fileId.id))
+                    AppActions.perform(.stickerSettingsUpdateQuickReaction, context, .custom(file.fileId.id))
                 } else {
                     showModalText(for: context.window, text: L.customReaction.premiumAlert, callback: { _ in
                         AppActions.perform(.stickerSettingsOpenInfiniteReactionsPremium, context)

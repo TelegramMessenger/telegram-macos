@@ -7,8 +7,8 @@
         "firstName": "Ada",
         "lastName": "Lovelace",
         "phone": null,
-        "canSharePhone": true,
-        "avatar": ""
+        "avatar": "",
+        "addExceptionWhenAddingContact": true
       }
     }
   },
@@ -19,6 +19,85 @@
     "narrow": {
       "width": 300,
       "theme": "dark"
+    },
+    "missing": {
+      "state": {
+        "peerId": "31"
+      },
+      "libraries": {
+        "contacts.candidate": {
+          "value": null
+        }
+      }
+    },
+    "blank": {
+      "state": {
+        "peerId": "32"
+      },
+      "libraries": {
+        "contacts.candidate": {
+          "value": {
+            "avatar": "peer:32",
+            "displayPhone": "",
+            "firstName": null,
+            "lastName": null,
+            "phone": "",
+            "addExceptionWhenAddingContact": false
+          }
+        }
+      }
+    },
+    "private": {
+      "state": {
+        "peerId": "33"
+      },
+      "libraries": {
+        "contacts.candidate": {
+          "value": {
+            "avatar": "peer:33",
+            "displayPhone": null,
+            "firstName": "Ada",
+            "lastName": null,
+            "phone": null,
+            "addExceptionWhenAddingContact": true
+          }
+        }
+      }
+    },
+    "visible": {
+      "state": {
+        "peerId": "34"
+      },
+      "libraries": {
+        "contacts.candidate": {
+          "value": {
+            "avatar": "peer:34",
+            "displayPhone": "+1 415-555-2671",
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "phone": "14155552671",
+            "addExceptionWhenAddingContact": true
+          }
+        }
+      }
+    },
+    "rtl": {
+      "state": {
+        "peerId": "35"
+      },
+      "libraries": {
+        "contacts.candidate": {
+          "value": {
+            "avatar": "peer:35",
+            "displayPhone": "unknown",
+            "firstName": "ليلى",
+            "lastName": "LongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongNameLongName",
+            "phone": "unknown",
+            "addExceptionWhenAddingContact": false
+          }
+        }
+      },
+      "direction": "rtl"
     }
   }
 }

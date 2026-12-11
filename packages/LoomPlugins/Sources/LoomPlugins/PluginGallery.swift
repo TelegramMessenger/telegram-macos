@@ -147,7 +147,7 @@ public enum LoomPluginGallery {
         let grants = manifest.requestedGrants.sorted()
         let activeBackend = backend ?? TelegramReadMockBackend(mode: .populated)
         let readPerms = Set(grants.map(TelegramReadPermission.init(rawValue:)))
-        let libraries = LoomLibraries([LoomPluginLibraries.plugin, LoomPluginLibraries.network])
+        let libraries = LoomLibraries([LoomPluginLibraries.plugin, LoomPluginLibraries.network, LoomPluginLibraries.bot, LoomPluginLibraries.socket])
             .merged(with: .standard)
             .merged(with: LoomStoreLibrary.make(storeSession))
             .merged(with: TelegramReadLibrary.make(backend: activeBackend, grants: readPerms,
@@ -169,6 +169,11 @@ public enum LoomPluginGallery {
         libraries.implementAsync("plugin.openChat") { _, call in call.reply(.bool(simulatesApproval)) }
         libraries.implementAsync("plugin.openURL") { _, call in call.reply(.bool(simulatesApproval)) }
         libraries.implementAction("plugin.copyText") { _, _ in }
+        libraries.implementAsync("plugin.snapshot") { _, call in call.reply(simulatesApproval ? .string("snapshot-preview") : .null) }
+        libraries.implementAsync("plugin.share") { _, call in call.reply(.bool(simulatesApproval)) }
+        libraries.implementAsync("plugin.pay") { _, call in
+            call.reply(.string((simulatesApproval ? LoomPluginPaymentStatus.paid : .cancelled).rawValue))
+        }
         libraries.implementAction("plugin.notify") { _, _ in }
         libraries.implementAsync("plugin.notify") { _, call in call.reply(.bool(simulatesApproval)) }
         libraries.implementAsync("plugin.scheduleNotification") { _, call in call.reply(.bool(simulatesApproval)) }
@@ -205,6 +210,8 @@ public enum LoomPluginGallery {
         case .floatingPanel: pluginContext = .floatingPanel(peer)
         case .settings: pluginContext = .settings
         case .tab: pluginContext = .tab
+        case .chatListMenu: pluginContext = .chatListMenu
+        case .emptyChat: pluginContext = .emptyChat
         case .chatListBadge: pluginContext = .chatListBadge(peer)
         case .link: pluginContext = .link(route: entry.trigger ?? "", payload: payload)
         case .command: pluginContext = .command(name: entry.trigger ?? "", arguments: arguments, peer: peer)

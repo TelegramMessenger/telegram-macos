@@ -7,7 +7,7 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import ThemeSettings
-import TelegramMediaUtils
+import InputDataUI
 import ColorPalette
 import ImageDecodeXPC
 
@@ -42,7 +42,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         switch wallpaper {
         case .image, .file, .custom:
             self.setMode(QrStudioThemeBackgroundView.fallbackMode(colors: theme.colors), animated: false)
-            self.wallpaperDisposable.set((moveWallpaperToCache(postbox: context.account.postbox, wallpaper: wallpaper)
+            self.wallpaperDisposable.set(((AppActions.perform(.qrStudioMoveWallpaperToCache, context, wallpaper) ?? .single(wallpaper))
             |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
             |> map { wallpaper in generateBackgroundMode(wallpaper, palette: dayClassicPalette, emoticonThemes: emoticonThemes) }
             |> deliverOnMainQueue).start(next: { [weak self] mode in

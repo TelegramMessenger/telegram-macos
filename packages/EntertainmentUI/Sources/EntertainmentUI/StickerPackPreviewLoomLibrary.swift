@@ -7,10 +7,10 @@ import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import TelegramMedia
+import LottiePlayer
 import TelegramMediaUtils
+import FeatureNavigation
 import InputDataUI
-import MessageTextUtils
 import ChatModeTypes
 import InlineStickerLayer
 import AppAnalytics
@@ -19,7 +19,20 @@ import LoomTelegram
 import LoomUI
 
 func showEntertainmentSlowModeTooltip(_ slowMode: SlowMode, for view: NSView) {
-    showSlowModeTimeoutTooltip(slowMode, for: view, updateBody: { body, text, width in
+    guard let errorText = slowMode.errorText else { return }
+    let updateText: (@escaping (String) -> Bool) -> Void = { update in
+        guard let validUntil = slowMode.validUntil else { return }
+        var timer: SwiftSignalKit.Timer?
+        timer = SwiftSignalKit.Timer(timeout: 0.1, repeat: true, completion: {
+            let timeout = validUntil - Int32(Date().timeIntervalSince1970)
+            if timeout <= 0 || !update(slowModeTooltipText(timeout)) {
+                timer?.invalidate()
+                timer = nil
+            }
+        }, queue: .mainQueue())
+        timer?.start()
+    }
+    tooltip(for: view, text: errorText, rect: nil, updateText: updateText, updateBody: { body, text, width in
         LoomPlainTooltip.updateBody(body, text: text, maxWidth: width, filtersColorGlyphs: true)
     })
 }

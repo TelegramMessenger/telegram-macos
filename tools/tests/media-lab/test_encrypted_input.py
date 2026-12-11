@@ -87,9 +87,9 @@ class EncryptedInputTests(unittest.TestCase):
     def test_lab_compiles_the_production_input_wrapper(self):
         path = LAB / 'WebMInput.swift'
         self.assertTrue(path.exists(), 'Lab omits production input wrapper')
-        production = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
-        reader = production[production.index('final class IsolatedMediaFileInput'):production.index('final class IsolatedMediaResourceInput')]
-        wrapper = production[production.index('public func openIsolatedMedia'):production.index('func isolatedMediaPreparedImage')]
+        production = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
+        reader = production[production.index('public final class IsolatedMediaFileInput'):production.index('public final class IsolatedMediaResourceInput')]
+        wrapper = production[production.index('public func openIsolatedMedia'):production.index('public func isolatedMediaPreparedImage')]
         wrapper = wrapper.replace('public func openIsolatedMedia(', 'func mediaLabOpenIsolatedMedia(client: MediaDecodeClient, ').replace('MediaDecodeClient.shared', 'client')
         self.assertIn(reader, path.read_text())
         self.assertIn(wrapper, path.read_text())

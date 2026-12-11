@@ -9,7 +9,7 @@ public enum ChatPluginHooks {
 
     public static var messageMenu: ((any AccountContextProtocol, MessageId) -> [ContextMenuItem])?
     public static var chatMenu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])?
-    public static var header: ((any AccountContextProtocol, PeerId) -> NSView?)?
+    public static var header: ((any AccountContextProtocol, PeerId, Peer?) -> NSView?)?
     public static var hasSidePanel: ((any AccountContextProtocol, PeerId) -> Bool)?
     public static var toggleSidePanel: ((any AccountContextProtocol, PeerId, NSView) -> Void)?
     public static var inputAccessory: ((any AccountContextProtocol, PeerId, String) -> InputAccessory?)?

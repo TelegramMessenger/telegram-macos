@@ -22,6 +22,14 @@ public extension AppAction where Input == (URL, (URL) -> Void, () -> Void, (Moda
     static var composeCropSquareCirclePhoto: Self { .init("compose.cropSquareCirclePhoto") }
 }
 
+public extension AppAction where Input == (Window, String, [PeerId]), Output == Signal<[PeerId], NoError> {
+    static var composeSelectModalPeers: Self { .init("compose.selectModalPeers") }
+}
+
+public extension AppAction where Input == (String, String, Set<PeerId>, ([PeerId]) -> Void), Output == ViewController? {
+    static var composeMakeNewGroupSelectPeersController: Self { .init("compose.makeNewGroupSelectPeersController") }
+}
+
 public enum ComposeLoomScreens {
     public static func register() {
         LoomScreenRegistry.register("compose.channel_intro", bundle: .module) { _, arguments in

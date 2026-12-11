@@ -9,15 +9,14 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AlertsUI
-import TelegramMediaUtils
+import BasicAlerts
+import TelegramMediaImages
 import SecureIdUtils
 import TelegramLinks
 import PhoneNumberUtils
 import KeyboardKey
 import TGPassportMRZ
 import OCR
-import FilePanels
 import ObjcUtils
 
 private(set) var passport: PassportWindowController? = nil

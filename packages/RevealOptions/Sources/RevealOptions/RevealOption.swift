@@ -1,4 +1,5 @@
 import AppKit
+import IdentifiedEquatable
 import TGUIKit
 
 public protocol RevealOptionAnimationView: NSView {
@@ -62,13 +63,13 @@ public struct RevealOptionsSurface {
     }
 }
 
-public enum RevealOptionIcon: Equatable {
+public enum RevealOptionIcon: ValueEquatable {
     case none
     case image(CGImage)
     case animation(RevealOptionAnimation)
 
-    public static func ==(lhs: RevealOptionIcon, rhs: RevealOptionIcon) -> Bool {
-        switch lhs {
+    public func isValueEqual(to rhs: RevealOptionIcon) -> Bool {
+        switch self {
         case .none:
             if case .none = rhs {
                 return true
@@ -97,7 +98,7 @@ public enum RevealOptionIcon: Equatable {
     }
 }
 
-public struct RevealOption: Equatable {
+public struct RevealOption: ValueEquatable {
     public let key: Int32
     public let animationKey: Int32
     public let title: String
@@ -118,8 +119,8 @@ public struct RevealOption: Equatable {
         self.isDestructive = isDestructive
     }
 
-    public static func ==(lhs: RevealOption, rhs: RevealOption) -> Bool {
-        return lhs.key == rhs.key && lhs.animationKey == rhs.animationKey && lhs.title == rhs.title && lhs.icon == rhs.icon && lhs.color.isEqual(rhs.color) && lhs.iconColor.isEqual(rhs.iconColor) && lhs.textColor.isEqual(rhs.textColor) && lhs.isDestructive == rhs.isDestructive
+    public func isValueEqual(to rhs: RevealOption) -> Bool {
+        return self.key == rhs.key && self.animationKey == rhs.animationKey && self.title == rhs.title && self.icon == rhs.icon && self.color.isEqual(rhs.color) && self.iconColor.isEqual(rhs.iconColor) && self.textColor.isEqual(rhs.textColor) && self.isDestructive == rhs.isDestructive
     }
 }
 

@@ -112,7 +112,7 @@ component AuctionHeader(title, intro, badge, backdrop) {
             Text(title).font(size: 15, weight: .medium).color(.text).textAlign(.center).id("title")
             Text(spans: intro).font(.body).color("white@0.8").textAlign(.center).margin(top: 5).id("intro")
                 .onLink { emit("link", url) }
-        }.pixelCenter("round").padding(h: 20, bottom: 20).fillWidth()
+        }.pixelCenter("round").padding(h: pageInset, bottom: 20).fillWidth()
         HStack(spacing: 0) {
             ImageButton(image: "icon.pipCloseWhite", width: 36, height: 36, scale: 1.03, hardImage: true)
                 .glass(radius: 999).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
@@ -152,7 +152,7 @@ component AuctionTable(rows, layout) {
             }.fillWidth().id(row.id)
         }
     }.fillWidth().background(.card).cornerRadius(20, curve: "continuous").border(.separator, layout.hairline).clip()
-        .margin(h: 20).id("details")
+        .margin(h: pageInset).id("details")
 }
 
 FillScreen(bottom: 0) {

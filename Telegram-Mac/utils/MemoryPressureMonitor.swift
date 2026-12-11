@@ -2,9 +2,6 @@ import Cocoa
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-#if SHARE
-import TelegramThemeShare
-#else
 import TGUIKit
 import TelegramTheme
 import UniqueGiftBackground
@@ -14,7 +11,6 @@ import ImageDecodeXPC
 import StoriesUI
 import GalleryUI
 import AIAssistantUI
-#endif
 
 public final class MemoryPressureMonitor {
     private let source: DispatchSourceMemoryPressure
@@ -32,11 +28,9 @@ public final class MemoryPressureMonitor {
         if NSApp.isHidden {
             return false
         }
-        #if !SHARE
         if hasPictureInPicture {
             return true
         }
-        #endif
         return NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain && $0.occlusionState.contains(.visible) })
     }
 
@@ -66,9 +60,7 @@ public final class MemoryPressureMonitor {
             })
         }
         self.updateUnusedRelease()
-        #if !SHARE
         self.scheduleSecondaryRelease(after: secondaryReleaseDelay, interval: secondaryReleaseInterval)
-        #endif
     }
 
     private var isUnused: Bool {
@@ -88,7 +80,6 @@ public final class MemoryPressureMonitor {
     private func handlePressure() {
         let event = self.source.data
         purgeImageCachesForMemoryPressure()
-        #if !SHARE
         purgeAvatarClipImageCache()
         ImageDecodeClient.shared.purgeCache()
         purgeStoryImageCache()
@@ -97,7 +88,6 @@ public final class MemoryPressureMonitor {
         UniqueGiftPatternGlyphs.shared.removeAll()
         ModelPreviewStore.shared.purge()
         MemoryPressureMonitor.clearDatabaseCaches()
-        #endif
         URLCache.shared.removeAllCachedResponses()
         let released = self.trimAllocator()
         Logger.shared.log("Memory", "pressure \(event.contains(.critical) ? "critical" : "warning"): caches purged, allocator released \(released / 1024) KB")
@@ -107,9 +97,7 @@ public final class MemoryPressureMonitor {
         self.trimTimer?.invalidate()
         self.trimTimer = nil
         self.updateUnusedRelease()
-        #if !SHARE
         restoreReleasedBuiltinBackground()
-        #endif
     }
 
     private func becameInactive() {
@@ -118,9 +106,7 @@ public final class MemoryPressureMonitor {
             guard let self, !self.isActive() else {
                 return
             }
-            #if !SHARE
             MemoryPressureMonitor.releaseDatabasePages()
-            #endif
             Queue.mainQueue().after(1.0, { [weak self] in
                 guard let self, !self.isActive() else {
                     return
@@ -160,7 +146,6 @@ public final class MemoryPressureMonitor {
     }
 
     private func releaseUnused() {
-        #if !SHARE
         let images = ScopedImageCache.removeUnusedFromAll()
         releaseUnusedBuiltinBackground()
         UniqueGiftPatternGlyphs.shared.removeAll()
@@ -174,10 +159,8 @@ public final class MemoryPressureMonitor {
             let released = self.trimAllocator()
             Logger.shared.log("Memory", "unused release: \(images / 1024) KB of cached images, allocator released \(released / 1024) KB")
         })
-        #endif
     }
 
-    #if !SHARE
     private func scheduleSecondaryRelease(after delay: Double, interval: Double) {
         let timer = SwiftSignalKit.Timer(timeout: delay, repeat: false, completion: { [weak self] in
             MemoryPressureMonitor.releaseSecondaryDatabasePages()
@@ -205,7 +188,6 @@ public final class MemoryPressureMonitor {
     private static func releaseDatabasePages() {
         appDelegate?.sharedApplicationContextValue?.sharedContext.releaseDatabaseMemory()
     }
-    #endif
 
     @discardableResult
     private func trimAllocator() -> Int {

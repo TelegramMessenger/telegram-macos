@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -35,7 +36,7 @@ final class ModalAlertFlowTests: XCTestCase {
 
     private func record(
         revision: Int = 1,
-        alignment: String = "center",
+        alignment: NSTextAlignment = .center,
         fullHeaderInset: Bool = false,
         dark: Bool = false,
         monochrome: Bool = false,
@@ -63,18 +64,17 @@ final class ModalAlertFlowTests: XCTestCase {
         .record([
             "ready": .bool(true),
             "revision": .int(revision),
-            "alignment": .string(alignment),
+            "alignment": .int(alignment.rawValue),
             "usesFullHeaderInset": .bool(fullHeaderInset),
             "dark": .bool(dark),
             "monochrome": .bool(monochrome),
             "destructive": .bool(destructive),
             "destructiveTint": .string("#952123ff"),
-            "infoSpans": .list(infoSpans),
+            "attributedInfoSpans": attributedInfo ? .list(infoSpans) : .null,
+            "markdownInfoSpans": attributedInfo ? .null : .list(infoSpans),
             "darkGrayText": .string("#333333ff"),
-            "hasAttributedInfo": .bool(attributedInfo),
             "options": .list(options),
-            "descSpans": .list(descSpans),
-            "descOnlyWhenEnabled": .bool(descOnlyWhenEnabled),
+            "description": .record(["spans": .list(descSpans), "onlyWhenEnabled": .bool(descOnlyWhenEnabled)]),
             "disclaimer": .string(disclaimer),
             "headerKey": .string(headerKey),
             "ownershipTransfer": ownershipTransfer,
@@ -313,7 +313,10 @@ final class ModalAlertFlowTests: XCTestCase {
     }
 
     func testOwnershipTransferHeaderUsesLoomImagesAndPreservesConfirmation() throws {
-        let peers: Value = .record(["from": "peer:1", "to": "peer:2", "fromTitle": "Alice", "toTitle": "Bob"])
+        let peers: Value = .record([
+            "from": .record(["image": "peer:1", "user": .record(["firstName": "Alice"])]),
+            "to": .record(["image": "peer:2", "user": .record(["lastName": "Bob"])]),
+        ])
         let env = try makeRuntime(initial: record(options: [option("Appoint another owner")], ownershipTransfer: peers))
         let header = try XCTUnwrap(elementsById(env.runtime)["header"])
         LayoutEngine(measurer: FixedMeasurer()).layout(env.runtime.root, in: CGSize(width: 600, height: 500))
@@ -335,7 +338,7 @@ final class ModalAlertFlowTests: XCTestCase {
             "spans": .list([.record(["text": "Network fee", "size": 12, "color": "secondary"])]),
             "top": .double(7.5),
             "bottom": .double(7.5),
-            "alignment": .string("center"),
+            "alignment": .int(NSTextAlignment.center.rawValue),
         ])
         for key in ["", "modalAlert:footer:0"] {
             let env = try makeRuntime(initial: record(footerKey: key, footerNote: note))

@@ -168,7 +168,7 @@ component WordFieldRow(index, number, showPaste, mismatched, active) {
                     .onTap { walletImport.paste() }
             }
         }.background(.surface).cornerRadius(20, curve: "continuous").border(mismatched ? "red" : "clear", mismatched ? 1 : 0).clip().fillWidth().id("row_" + str(index))
-    }.padding(h: 20).fillWidth().id("word_anchor_" + str(index))
+    }.padding(h: pageInset).fillWidth().id("word_anchor_" + str(index))
 }
 
 ZStack(alignment: .topLeading) {

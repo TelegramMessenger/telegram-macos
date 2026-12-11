@@ -4,17 +4,14 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramContext
-import DiceCache
 import TelegramTheme
 import TelegramUtils
-import Localization
 import InputDataUI
 import LocalAgent
 import LoomCore
 import LoomUI
 import LoomTelegram
 import ShortPeerRow
-import NeuralActivityUI
 
 struct AIAssistantSidebarSnapshot: Equatable {
     var inTab: Bool = false
@@ -32,7 +29,7 @@ struct AIAssistantSidebarSnapshot: Equatable {
     var agents: [LocalAgentCustomAgent] = []
     var agentPeers: [Int: PeerEquatable] = [:]
     var collapsed: Set<String> = AIAssistantSidebar.collapsedProjects
-    var order: [String] = AIAssistantSidebar.sectionOrder
+    var order: [String]?
     var peers: [Int64: PeerEquatable] = [:]
     var groupPeers: [Int32: PeerEquatable] = [:]
     var groupAvatars: [Int32: LocalAgentAvatar] = [:]
@@ -69,7 +66,7 @@ enum AIAssistantSidebarLoomLibrary {
         libraries.implementAction("assistantSidebar.saveLayout") { args, _ in
             guard offline == nil else { return }
             AIAssistantSidebar.collapsedProjects = Set((args[0].asList ?? []).map(\.text))
-            AIAssistantSidebar.sectionOrder = (args[1].asList ?? []).map(\.text)
+            AIAssistantSidebar.savedSectionOrder = (args[1].asList ?? []).map(\.text)
         }
         libraries.implement("assistantSidebar.symbol") { args in
             symbols.record(name: args[0].text, size: CGFloat(args[1].asDouble ?? 0), maxWidth: CGFloat(args[2].asDouble ?? 0), color: args[3].text)
@@ -101,19 +98,24 @@ enum AIAssistantSidebarLoomLibrary {
             session.request(args[0].text, item: args.count > 1 ? args[1] : .null, value: args.count > 2 ? args[2] : .null, call: call)
         }
         let initial = session.initial
+        var state: [String: Value] = [
+            "inTab": .bool(inTab),
+            "query": .string(initial.query),
+            "collapsed": .list(initial.collapsed.sorted().map(Value.string)),
+            "expanded": .list(initial.expanded.sorted().map(Value.string)),
+        ]
+        if let order = initial.order {
+            state["order"] = .list(order.map(Value.string))
+        } else {
+            state["savedOrder"] = .list(AIAssistantSidebar.savedSectionOrder.map(Value.string))
+        }
         return (
-            [
-                "inTab": .bool(inTab),
-                "query": .string(initial.query),
-                "collapsed": .list(initial.collapsed.sorted().map(Value.string)),
-                "expanded": .list(initial.expanded.sorted().map(Value.string)),
-                "order": .list(initial.order.map(Value.string)),
-                "limit": .int(AIAssistantSidebar.visibleLimit),
-            ],
+            state,
             libraries,
             { element, _ in
-                guard element.style.image == "sidebar:busy" else { return nil }
-                return AIAssistantSidebarActivity()
+                guard element.style.image == "sidebar:busy",
+                      let activity = AIAssistantActivityHooks.makeView(NSMakeRect(0, 0, 18, 18)) else { return nil }
+                return AIAssistantSidebarActivity(activity: activity)
             },
             { [weak session] element in session?.avatarLayer(element) },
             images
@@ -280,7 +282,7 @@ private final class AIAssistantSidebarSession {
         let missing = emojis.subtracting(requestedEmojis)
         guard !missing.isEmpty, missing != resolvingEmojis else { return }
         resolvingEmojis = missing
-        stickers.set((AIAgentAvatarPlayback.resolve(missing, diceCache: context.diceCache) |> deliverOnMainQueue).start(next: { [weak self] stickers in
+        stickers.set((AIAgentAvatarPlayback.resolve(missing, context: context) |> deliverOnMainQueue).start(next: { [weak self] stickers in
             guard let self else { return }
             self.resolvingEmojis = []
             self.requestedEmojis.formUnion(missing)
@@ -305,16 +307,17 @@ private final class AIAssistantSidebarSession {
             return .string(key)
         }
 
-        let listed = offline ? [:] : Dictionary(chats.store.conversations.map { ($0.id, $0.chatList == true) }, uniquingKeysWith: { first, _ in first })
+        let listed = offline ? [:] : Dictionary(chats.store.conversations.map { ($0.id, $0.chatList) }, uniquingKeysWith: { first, _ in first })
 
         func conversation(_ chat: AIAssistantConversation) -> Value {
             var fields: [String: Value] = [
                 "id": .int(Int(chat.id)), "title": .string(chat.title), "updated": .int(Int(chat.updated)),
                 "main": .bool(chat.isMain), "disposable": .bool(chat.isDisposable), "temporary": .bool(chat.isTemporary),
-                "pinned": .bool(chat.pinned), "listed": .bool(offline ? chat.chatList == true : listed[chat.id] == true),
+                "pinned": .bool(chat.pinned),
                 "unread": .int(chat.unread), "blank": .bool(state.blank.contains(chat.id)), "busy": .bool(state.busy.contains(chat.id)),
             ]
             fields["project"] = chat.project.map(Value.string)
+            fields["listed"] = (offline ? chat.chatList : listed[chat.id] ?? nil).map(Value.bool)
             fields["agent"] = chat.agent.map(Value.int)
             fields["group"] = chat.group.map(Value.int)
             fields["peerImage"] = peerImage(chat.peer.flatMap { state.peers[$0] })
@@ -332,7 +335,7 @@ private final class AIAssistantSidebarSession {
             let peer = state.agentPeers[agent.id]
             return .record([
                 "id": .int(agent.id), "name": .string(agent.name),
-                "listed": .bool(!offline && chats.store.conversation(agent: agent.id)?.chatList == true),
+                "listed": (offline ? nil : chats.store.conversation(agent: agent.id)?.chatList).map(Value.bool) ?? .null,
                 "image": peerImage(peer) ?? .null, "avatar": avatar("agent:\(agent.id)", peer: peer, value: agent.avatar) ?? .null,
             ])
         }
@@ -349,7 +352,7 @@ private final class AIAssistantSidebarSession {
         let hooks: [Value] = state.hooks.map { hook in
             .record([
                 "id": .int(hook.id), "title": .string(hook.title), "event": .string(hook.event), "paused": .bool(hook.paused),
-                "chatNames": .list((hook.chats ?? []).map { state.hookTitles[$0].map(Value.string) ?? .null }),
+                "chatIds": .list((hook.chats ?? []).map { .string(String($0)) }),
             ])
         }
         avatars = renderedAvatars
@@ -357,6 +360,7 @@ private final class AIAssistantSidebarSession {
             "current": .int(Int(state.current)), "conversations": .list(conversations), "projects": .list(state.projects.map(Value.string)),
             "results": .list(results), "groupsSupported": .bool(state.groupsSupported),
             "agents": .list(agents), "tasks": .list(tasks), "automations": .list(automations), "hooks": .list(hooks),
+            "hookTitles": .record(Dictionary(uniqueKeysWithValues: state.hookTitles.map { (String($0.key), .string($0.value)) })),
         ])
     }
 
@@ -689,10 +693,11 @@ private final class AIAssistantSidebarActivityShell: NSView {
 }
 
 private final class AIAssistantSidebarActivity: LoomNativeControl {
-    private let activity = ChatNeuralActivityView(frame: NSMakeRect(0, 0, 18, 18))
+    private let activity: any AIAssistantActivityView
     let view: NSView = AIAssistantSidebarActivityShell(frame: NSMakeRect(0, 0, 18, 18))
 
-    init() {
+    init(activity: any AIAssistantActivityView) {
+        self.activity = activity
         activity.autoresizingMask = [.width, .height]
         view.addSubview(activity)
     }

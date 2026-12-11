@@ -4,19 +4,18 @@ import XCTest
 import LoomTelegram
 
 final class CallSettingsFlowTests: XCTestCase {
-    private func device(_ id: String, _ title: String, available: Bool = true) -> Value {
-        .record(["id": .string(id), "title": .string(title), "available": .bool(available)])
+    private func device(_ id: String, _ title: String, connected: Bool = true, suspended: Bool = false) -> Value {
+        .record(["id": .string(id), "title": .string(title), "isConnected": .bool(connected), "isSuspended": .bool(suspended)])
     }
 
-    private func devices(camera: String = "", input: String = "", output: String = "", cameras: [Value]? = nil, inputs: [Value]? = nil, defaultInput: String = "mic1") -> Value {
+    private func devices(camera: String? = nil, input: String? = nil, output: String? = nil, cameras: [Value]? = nil, inputs: [Value]? = nil, defaultInput: String? = "mic1") -> Value {
         .record([
-            "ready": .bool(true),
-            "camera": .list(cameras ?? [device("cam1", "FaceTime HD"), device("cam2", "Desk View", available: false)]),
+            "camera": .list(cameras ?? [device("cam1", "FaceTime HD"), device("cam2", "Desk View", suspended: true)]),
             "input": .list(inputs ?? [device("mic1", "MacBook Microphone"), device("mic2", "AirPods")]),
-            "output": .list([device("out1", "MacBook Speakers"), device("out2", "AirPods")]),
+            "output": [["id": "out1", "title": "MacBook Speakers"], ["id": "out2", "title": "AirPods"]],
             "defaultCamera": .string("cam1"),
-            "defaultInput": .string(defaultInput),
-            "selected": .record(["camera": .string(camera), "input": .string(input), "output": .string(output)]),
+            "defaultInput": defaultInput.map(Value.string) ?? .null,
+            "selected": .record(["camera": camera.map(Value.string) ?? .null, "input": input.map(Value.string) ?? .null, "output": output.map(Value.string) ?? .null]),
         ])
     }
 
@@ -95,18 +94,18 @@ final class CallSettingsFlowTests: XCTestCase {
         XCTAssertEqual(meterDevices, ["", "mic1"])
         XCTAssertEqual(texts("output").last, "CallSettings.Device.Default")
         XCTAssertNil(row("captions"))
-        captions?(.bool(false))
+        captions?(["available": true, "enabled": false])
         XCTAssertEqual(texts("captions"), ["GroupCall.TitleView.LiveCaptions"])
         let captionsRow = try XCTUnwrap(row("captions"))
         runtime.perform(action: try XCTUnwrap(captionsRow.style.onMenu), on: captionsRow)
         XCTAssertTrue(menus.isEmpty)
         runtime.perform(action: try XCTUnwrap(captionsRow.style.onTap), on: captionsRow)
         XCTAssertEqual(captionChanges, [.bool(true)])
-        captions?(.bool(true))
+        captions?(["available": true, "enabled": true])
         let enabledCaptions = try XCTUnwrap(row("captions"))
         runtime.perform(action: try XCTUnwrap(enabledCaptions.style.onTap), on: enabledCaptions)
         XCTAssertEqual(captionChanges, [.bool(true), .bool(false)])
-        captions?(.null)
+        captions?(["available": false, "enabled": true])
         XCTAssertNil(row("captions"))
         XCTAssertTrue(runtime.handle("toggle", [.string("captions")]))
         XCTAssertEqual(captionChanges, [.bool(true), .bool(false)])
@@ -133,16 +132,16 @@ final class CallSettingsFlowTests: XCTestCase {
         XCTAssertEqual(texts("camera").last, "CallSettings.Device.Default")
         XCTAssertEqual(media(), [])
 
-        push?(devices(input: "mic1", inputs: [device("mic1", "Built-in Mic", available: false)]))
+        push?(devices(input: "mic1", inputs: [device("mic1", "Built-in Mic", connected: false)]))
         XCTAssertEqual(texts("input").last, "Built-in Mic")
         XCTAssertEqual(all { $0.kind == .image && $0.style.image.hasPrefix("icon.callLevel") }.count, 0)
         XCTAssertEqual(meterDevices.last, "")
         XCTAssertNil(level)
-        push?(devices(input: "gone", inputs: [device("mic1", "Built-in Mic", available: false), device("mic2", "AirPods")]))
+        push?(devices(input: "gone", inputs: [device("mic1", "Built-in Mic", connected: false), device("mic2", "AirPods")]))
         XCTAssertEqual(texts("input").last, "AirPods")
         XCTAssertEqual(meterDevices.last, "mic2")
         XCTAssertNotNil(level)
-        push?(devices(inputs: [], defaultInput: ""))
+        push?(devices(inputs: [], defaultInput: nil))
         XCTAssertEqual(texts("input").last, "CallSettings.Device.Default")
         XCTAssertEqual(meterDevices.last, "")
         XCTAssertNil(level)
@@ -155,6 +154,7 @@ final class CallSettingsFlowTests: XCTestCase {
         guard case let .list(items) = menu.1 else { return XCTFail("menu items") }
         XCTAssertEqual(items.map { record($0)["title"]?.text ?? "" }, ["CallSettings.Device.Default", "FaceTime HD", "Desk View"])
         XCTAssertEqual(items.map { record($0)["id"]?.text ?? "-" }, ["", "cam1", "cam2"])
+        XCTAssertEqual(items.map { record($0)["available"] }, [nil, .bool(true), .bool(false)])
         XCTAssertTrue(runtime.handle("cameraPicked", [.string("cam2")]))
         XCTAssertTrue(runtime.handle("cameraPicked", [.string("")]))
 

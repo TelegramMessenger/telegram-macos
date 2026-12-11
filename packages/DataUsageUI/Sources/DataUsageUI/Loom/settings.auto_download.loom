@@ -35,7 +35,7 @@ SettingsScreen {
             let sizeIndex = max(0, findIndex(data.sizeLimits, size => size == data.fileSize))
             SectionGap().frame(height: 16)
             Text(l10n("DataAndStorage.CateroryFileSizeLimit.Header")).font(.caption).color(.listGray)
-                .padding(leading: 34, top: 4, bottom: 5, trailing: 20)
+                .padding(leading: headerInset, top: 4, bottom: 5, trailing: pageInset)
             Card(trailing: data.isVideo ? 1 : 0) {
                 ZStack(alignment: .top) {
                     StepSliderRow(value: sizeIndex, steps: map(data.sizeLimits, size => sizeStep(size)), id: "size").id("size").accessibility(l10n("DataAndStorage.CateroryFileSizeLimit.Header"))

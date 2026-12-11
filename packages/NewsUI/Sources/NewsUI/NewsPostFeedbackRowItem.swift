@@ -29,7 +29,12 @@ final class NewsPostFeedbackRowItem: NewsRow {
     let choiceTitles: [String]
     let confirmation: String
 
-    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, phase: NewsPostFeedbackPhase, fading: Bool, appearTime: Double?, undo: @escaping () -> Void, choose: @escaping (NewsPostFeedbackChoice) -> Void) {
+    let restoring: NewsPostRowItem?
+    private let undoMorph: () -> Void
+
+    init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, phase: NewsPostFeedbackPhase, fading: Bool, appearTime: Double?, restoring: NewsPostRowItem? = nil, undo: @escaping () -> Void, undoMorph: @escaping () -> Void = {}, choose: @escaping (NewsPostFeedbackChoice) -> Void) {
+        self.restoring = restoring
+        self.undoMorph = undoMorph
         self.context = context
         self.post = post
         self.phase = phase
@@ -59,7 +64,16 @@ final class NewsPostFeedbackRowItem: NewsRow {
         super.init(initialSize, stableId: stableId)
     }
 
+    static let slimCardHeight: CGFloat = 40
+
+    var isSlim: Bool {
+        isReader && isDone
+    }
+
     var cardHeight: CGFloat {
+        if isSlim {
+            return NewsPostFeedbackRowItem.slimCardHeight
+        }
         let count = CGFloat(NewsPostFeedbackRowItem.choices.count)
         return NewsPostFeedbackRowItem.padding * 2 + NewsPostFeedbackRowItem.headerHeight + count * (NewsPostFeedbackRowItem.choiceHeight + NewsPostFeedbackRowItem.spacing)
     }
@@ -80,6 +94,8 @@ final class NewsPostFeedbackRowItem: NewsRow {
         switch action {
         case "undo":
             undo()
+        case "undoMorph":
+            undoMorph()
         case "hideChannel":
             choose(.hideChannel)
         case "fewerLikeThis":
@@ -89,7 +105,23 @@ final class NewsPostFeedbackRowItem: NewsRow {
         }
     }
 
-    func record(key: Int, times: NewsFeedbackTimes, avatar: String, cascade: Value = .null) -> Value {
+    var isReader: Bool {
+        post.isReaderPresentation
+    }
+
+    static func cardMatch(_ identity: String) -> String {
+        "news_card_" + identity
+    }
+
+    override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude) -> Bool {
+        let result = super.makeSize(width)
+        if width.isFinite, width > 0 {
+            _ = restoring?.makeSize(width)
+        }
+        return result
+    }
+
+    func record(key: Int, times: NewsFeedbackTimes, avatar: String, cascade: Value = .null, restored: Value = .null) -> Value {
         let choices: [Value] = NewsPostFeedbackRowItem.choices.enumerated().map { index, choice in
             switch choice {
             case .hideChannel:
@@ -112,6 +144,9 @@ final class NewsPostFeedbackRowItem: NewsRow {
             "fadeAt": .double(times.fade),
             "motion": NewsFeedbackMotion.record,
             "cascade": cascade,
+            "cardMatch": isReader ? .string(NewsPostFeedbackRowItem.cardMatch(post.identity)) : .null,
+            "slim": .bool(isSlim),
+            "post": restored,
         ])
     }
 }

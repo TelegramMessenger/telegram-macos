@@ -71,6 +71,7 @@ struct ChatCompactPollCard {
         let isClosed: Bool
         let title: NSAttributedString
         let description: NSAttributedString?
+        var descriptionRich: ChatCompactCaption.Rich? = nil
         let style: RichStyle?
         let type: NSAttributedString
         let total: NSAttributedString?
@@ -109,6 +110,7 @@ struct ChatCompactPollCard {
     let width: CGFloat
     let title: ChatDrawnSelectableText
     let description: ChatDrawnSelectableText?
+    let foldedDescription: ChatCompactCaption.Layout?
     let type: ChatDrawnSelectableText
     let total: ChatDrawnSelectableText?
     let options: [Option]
@@ -125,12 +127,19 @@ struct ChatCompactPollCard {
     }
 
     var descriptionOffset: CGFloat {
-        description.map { $0.layoutSize.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0
+        (foldedDescription?.size ?? description?.layoutSize).map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0
     }
 
     static func handles(_ message: Message, entry: ChatHistoryEntry, context: any AccountContextProtocol) -> Bool {
         guard let poll = message.media.first as? TelegramMediaPoll, !poll.options.isEmpty, !poll.text.isEmpty, !poll.title.isEmpty else { return false }
-        return poll.options.allSatisfy { !$0.text.isEmpty }
+        return poll.options.allSatisfy { !$0.text.isEmpty || drawsOptionMedia($0.media) }
+    }
+
+    static func drawsOptionMedia(_ media: Media?) -> Bool {
+        if let file = media as? TelegramMediaFile {
+            return file.isSticker || file.isAnimatedSticker || file.isVideoSticker || file.isVideo
+        }
+        return media is TelegramMediaImage || media is TelegramMediaMap
     }
 
     static func source(_ message: Message, entry: ChatHistoryEntry, context: any AccountContextProtocol, interaction: ChatInteraction,
@@ -188,7 +197,7 @@ struct ChatCompactPollCard {
                 isCorrect = nil
             }
             let name = NSMutableAttributedString()
-            name.append(string: option.text, color: textColor, font: .normal(.text))
+            name.append(string: option.text.isEmpty ? " " : option.text, color: textColor, font: .normal(.text))
             InlineStickerItem.apply(to: name, associatedMedia: message.associatedMedia, entities: option.entities, isPremium: context.isPremium)
             options.append(OptionSource(option: option, name: name, percent: percent,
                                         realPercent: realPercent, voteCount: voteCount, isSelected: isSelected, isCorrect: isCorrect,
@@ -229,18 +238,22 @@ struct ChatCompactPollCard {
         if !message.text.isEmpty {
             description = ChatCompactCaption.string(message, entry: entry, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: isBubbled)
         }
+        let descriptionRich = description.flatMap {
+            ChatCompactCaption.Rich.make($0, message: message, entry: entry, interaction: interaction, presentation: presentation,
+                                         incoming: isIncoming, bubbled: isBubbled, interactions: LinkHooks.shared.globalLinkExecutor(), expandableQuotesOnly: true)
+        }
         let style = RichStyle(selectText: chat.selectText(isIncoming, isBubbled), strokeLinks: chat.strokeLinks(isIncoming, isBubbled),
                               mayItems: !message.isCopyProtected(cachedData: interaction.presentation.cachedData),
                               spoilerColor: isBubbled ? chat.grayText(isIncoming, true) : chat.textColor(isIncoming, false),
                               spoilerRevealed: interaction.presentation.interfaceState.revealedSpoilers.contains(message.id))
         return Source(poll: poll, message: message, isIncoming: isIncoming, isBubbled: isBubbled, grayColor: grayColor, identifiers: state.identifiers, isLoading: state.isLoading, isClosed: isClosed,
-                      title: title, description: description, style: style,
+                      title: title, description: description, descriptionRich: descriptionRich, style: style,
                       type: .initialize(string: isBotQuiz ? L.chat.quizTextType : poll.title, color: grayColor, font: .normal(12)),
                       total: total, actionText: actionText, actionEnabled: enabled, options: options,
                       showsSolution: showsSolution, solutionRevealed: revealed, explanation: explanation,
                       showResultsIn: showResultsIn(poll, isClosed: isClosed, hasVoted: hasSelected),
                       deadlineEnd: deadlineEnd(poll, message: message),
-                      canAddOption: canAddOption(poll, isClosed: isClosed, limit: Int(context.appConfiguration.getGeneralValue("poll_answers_max", orElse: 10))),
+                      canAddOption: canAddOption(poll, message: message, isClosed: isClosed, limit: Int(context.appConfiguration.getGeneralValue("poll_answers_max", orElse: 10))),
                       isBotQuiz: isBotQuiz, isTranslateLoading: isTranslateLoading,
                       attached: attachedSource(poll, message: message, entry: entry, context: context, interaction: interaction, presentation: presentation,
                                                isIncoming: isIncoming, isBubbled: isBubbled),
@@ -272,8 +285,12 @@ struct ChatCompactPollCard {
         return AttachedSource(media: media, layout: layout)
     }
 
+    static func canAddOption(_ poll: TelegramMediaPoll, message: Message, isClosed: Bool, limit: Int) -> Bool {
+        !message.isScheduledMessage && message.forwardInfo == nil && canAddOption(poll, isClosed: isClosed, limit: limit)
+    }
+
     static func canAddOption(_ poll: TelegramMediaPoll, isClosed: Bool, limit: Int) -> Bool {
-        poll.openAnswers && !isClosed && poll.options.count < limit
+        poll.openAnswers && !isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && poll.options.count < limit
     }
 
     static func showResultsIn(_ poll: TelegramMediaPoll, isClosed: Bool, hasVoted: Bool) -> Bool {
@@ -388,9 +405,15 @@ struct ChatCompactPollCard {
             title = layout
         }
         var description: ChatDrawnSelectableText?
+        var foldedDescription: ChatCompactCaption.Layout?
         if let string = source.description {
-            guard let layout = text(string, maxWidth: headerWidth, maxLines: nil, interactions: LinkHooks.shared.globalLinkExecutor(), style: source.style) else { return nil }
-            description = layout
+            if let rich = source.descriptionRich {
+                guard let layout = rich.body(string, width: headerWidth) else { return nil }
+                foldedDescription = layout
+            } else {
+                guard let layout = text(string, maxWidth: headerWidth, maxLines: nil, interactions: LinkHooks.shared.globalLinkExecutor(), style: source.style) else { return nil }
+                description = layout
+            }
         }
         var total: ChatDrawnSelectableText?
         if let string = source.total {
@@ -463,8 +486,9 @@ struct ChatCompactPollCard {
         if let attached {
             height += attached.size.height + inner
         }
-        if let description {
-            height += description.layoutSize.height + inner
+        let descriptionSize = foldedDescription?.size ?? description?.layoutSize
+        if let descriptionSize {
+            height += descriptionSize.height + inner
         }
         if let explanation {
             height += explanation.size.height + inner
@@ -482,8 +506,8 @@ struct ChatCompactPollCard {
         if source.actionText != nil {
             height += inner + 15
         }
-        let contentWidth = max(maxOption, title.layoutSize.width, type.layoutSize.width, description?.layoutSize.width ?? 0)
-        return Self(source: source, width: width, title: title, description: description, type: type, total: total, options: options, explanation: explanation, attached: attached,
+        let contentWidth = max(maxOption, title.layoutSize.width, type.layoutSize.width, descriptionSize?.width ?? 0)
+        return Self(source: source, width: width, title: title, description: description, foldedDescription: foldedDescription, type: type, total: total, options: options, explanation: explanation, attached: attached,
                     contentSize: CGSize(width: max(width, contentWidth), height: height))
     }
 
@@ -632,7 +656,7 @@ struct ChatCompactPollCard {
                                       presentation: presentation)
         }
         return ChatLoomDrawnPoll.Card(message: source.message, poll: poll, presentation: presentation, isIncoming: isIncoming, isBubbled: source.isBubbled,
-                                      options: options, optionMedia: options.map { $0.media }, title: title, description: description, type: type, total: total,
+                                      options: options, optionMedia: options.map { $0.media }, title: title, description: description, foldedDescription: foldedDescription, type: type, total: total,
                                       actionText: source.actionText, actionEnabled: source.actionEnabled, canAddOption: source.canAddOption, showResultsIn: source.showResultsIn,
                                       isClosed: source.isClosed, solutionRevealed: explanation != nil, showsSolution: source.showsSolution,
                                       explanation: explanation, attached: attached, account: source.account, timeDifference: source.timeDifference, deadlineEnd: source.deadlineEnd, isBotQuiz: source.isBotQuiz)

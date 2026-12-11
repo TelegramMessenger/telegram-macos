@@ -48,7 +48,7 @@ final class SingleTimeMediaFlowTests: XCTestCase {
         let document = try Document(data: compiled.encoded())
         XCTAssertEqual(document.meta["fullScreen"], .bool(true))
         XCTAssertEqual(document.meta["backdrop"], .string("blur"))
-        let runtime = LoomRuntime(document: document, initialState: ["voice": .bool(voice), "incoming": .bool(incoming)], lazy: false, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, initialState: ["audioVoiceFlags": .list([.bool(voice)]), "incoming": .bool(incoming)], lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return (runtime, calls)

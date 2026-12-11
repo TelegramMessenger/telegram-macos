@@ -7,15 +7,46 @@ import ui
 state installer = nil from dictator.status()
 
 func label(key) = l10n("Dictator.Controller." + key)
-func taskText(task) = task.kind == "downloading" ? l10n("Dictator.Controller.Downloading", str(task.progress) + "%") : task.kind == "" ? "" : label(task.kind)
-func noticeText(notice, managesApp) = notice.kind == "available" ? l10n(managesApp ? "Dictator.Controller.UpdateAvailableInfo" : "Dictator.Controller.UpdateAvailableReleaseInfo", notice.title) : notice.kind == "failed" ? notice.title : notice.kind == "installed" ? l10n("Dictator.Controller.DictatorIsInstalled", notice.title) : notice.kind == "updated" ? l10n("Dictator.Controller.DictatorWasUpdatedTo", notice.title) : notice.kind == "removed" ? label("DictatorWasMovedToTheTrash") : notice.kind == "local" ? label("LocalBuildInfo") : label("DictatorIsUpToDate")
+func isIdle(task) = task.kind == "idle"
+func taskText(task) = task.kind == "checking" ? label("Checking")
+    : task.kind == "downloading" ? l10n("Dictator.Controller.Downloading", str(task.progress) + "%")
+    : task.kind == "installing" ? label("Installing")
+    : task.kind == "quitting" ? label("QuittingDictator")
+    : task.kind == "removing" ? label("MovingToTheTrash") : ""
+
+func displayPath(path, home) = startsWith(path, home + "/") ? "~" + substring(path, count(home)) : path
+
+func appVersion(app) = app.build <= 1 ? l10n("Dictator.Installer.LocalBuild", app.version)
+    : l10n("Dictator.Installer.VersionBuild", app.version, app.build)
+
+func connectionText(connection, enabled) = !enabled ? ""
+    : connection.kind == "notRunning" ? l10n("AIAssistant.Service.Off")
+    : connection.kind == "unreachable" ? l10n("AIAssistant.Service.Offline")
+    : !connection.paired ? l10n("AIAssistant.Service.NotConnected")
+    : !connection.hasKey ? (connection.signInEnded ? l10n("AIAssistant.Service.SignInAgain") : l10n("AIAssistant.Service.ChooseModel"))
+    : connection.phase == "ready" && connection.ready ? l10n("AIAssistant.Service.Online") : l10n("AIAssistant.Service.Connecting")
+
+func appStatusText(app, connection, enabled) {
+    let status = connectionText(connection, enabled)
+    return app.running ? label("Running") + (status != "" ? " · " + status : "") : label("NotRunning")
+}
+
+func releaseTitle(release) = "\(release.version) (\(release.build))"
+
+func noticeText(notice, managesApp) = notice.kind == "available" ? l10n(managesApp ? "Dictator.Controller.UpdateAvailableInfo" : "Dictator.Controller.UpdateAvailableReleaseInfo", releaseTitle(notice))
+    : notice.kind == "failed" ? notice.title
+    : notice.kind == "installed" ? l10n("Dictator.Controller.DictatorIsInstalled", notice.title)
+    : notice.kind == "updated" ? l10n("Dictator.Controller.DictatorWasUpdatedTo", notice.title)
+    : notice.kind == "uninstalled" ? label("DictatorWasMovedToTheTrash")
+    : notice.kind == "local" ? label("LocalBuildInfo") : label("DictatorIsUpToDate")
+
 func checkText(notice) = notice.kind == "available" ? label("UpdateAvailable") : notice.kind == "local" || notice.kind == "upToDate" || notice.kind == "updated" ? label("UpToDate") : ""
 
 on open(id) {
     if id == "open" { dictator.open() }
     if id == "app" { dictator.showInFinder(false) }
     if id == "data" { dictator.showInFinder(true) }
-    if installer.task.kind == "" {
+    if isIdle(installer.task) {
         if id == "install" { dictator.install("releaseOpening") }
         if id == "update" && installer.notice.kind == "available" { dictator.update("releaseOpening", installer.notice.build) }
         if id == "check" { dictator.check() }
@@ -26,7 +57,7 @@ on open(id) {
 }
 
 on uninstallConfirmed() {
-    if installer.task.kind == "" && installer.managesApp { dictator.uninstall() }
+    if isIdle(installer.task) && installer.managesApp { dictator.uninstall() }
 }
 
 on releaseOpening() { ui.done() }
@@ -48,7 +79,7 @@ FillScreen(bottom: 19) {
         let app = installer.app
         let notice = installer.notice
         let task = taskText(installer.task)
-        let busy = installer.task.kind != ""
+        let busy = !isIdle(installer.task)
         let managesApp = installer.managesApp
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0, alignment: .center) {
@@ -58,12 +89,12 @@ FillScreen(bottom: 19) {
                     if app == nil {
                         Text(label("Description")).font(.body).color(.listGray).textAlign(.center).lineHeight(points: 19).margin(top: -1.5)
                     } else {
-                        Text(l10n("Dictator.Controller.Version", app.version)).font(.body).color(.listGray).textAlign(.center)
-                        Text(app.running ? label("Running") + (installer.connection != "" ? " · " + installer.connection : "") : label("NotRunning"))
+                        Text(l10n("Dictator.Controller.Version", appVersion(app))).font(.body).color(.listGray).textAlign(.center)
+                        Text(appStatusText(app, installer.connection, installer.enabled))
                             .font(.body).color(app.running ? "accent" : "listGray").textAlign(.center).padding(top: 3)
                     }
                 }.pixelCenter()
-            }.pixelCenter("round").padding(h: 20, bottom: app == nil ? 7.5 : 9).fillWidth()
+            }.pixelCenter("round").padding(h: pageInset, bottom: app == nil ? 7.5 : 9).fillWidth()
             ImageButton(image: "icon.dictatorClose", width: 36, height: 36, scale: 1.03).glass(radius: 18)
                 .accessibility(label("Close"), role: "button").onTap { ui.done() }.id("close").margin(top: 11, leading: 10)
         }.fillWidth()
@@ -77,14 +108,14 @@ FillScreen(bottom: 19) {
                 ActionRow(title: label("OpenDictator"), id: "open")
                 RowSeparator()
                 if notice.kind == "available" && !busy {
-                    DictatorAction(id: "update", title: l10n("Dictator.Controller.UpdateTo", notice.title), value: notice.size, color: "accent")
+                    DictatorAction(id: "update", title: l10n("Dictator.Controller.UpdateTo", releaseTitle(notice)), value: notice.sizeText ?? "", color: "accent")
                     RowSeparator()
                 }
                 DictatorAction(id: "check", title: label("CheckForUpdates"), value: busy ? task : checkText(notice), enabled: !busy)
             }
         }
         if notice != nil {
-            Text(noticeText(notice, managesApp)).font(.caption).color(notice.kind == "failed" ? "red" : "listGray").padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+            Text(noticeText(notice, managesApp)).font(.caption).color(notice.kind == "failed" ? "red" : "listGray").padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
         } else if app == nil {
             Footer(text: label(managesApp ? "InstallInfo" : "DownloadInfo"), bold: false)
         }
@@ -92,10 +123,10 @@ FillScreen(bottom: 19) {
             SectionGap()
             Header(text: label("OnThisMac"))
             Card {
-                PathRow(title: label("App"), id: "app", value: app.path)
+                PathRow(title: label("App"), id: "app", value: displayPath(app.path, installer.homePath))
                 if managesApp {
                     RowSeparator()
-                    PathRow(title: label("DataAndVM"), id: "data", value: installer.dataPath)
+                    PathRow(title: label("DataAndVM"), id: "data", value: displayPath(installer.dataPath, installer.homePath))
                 }
             }
             if managesApp {

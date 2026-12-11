@@ -14,7 +14,7 @@ def block(source, marker):
     while depth:
         depth+=(source[b]=='{')-(source[b]=='}'); b+=1
     return source[a:b]
-source = (Path('/tmp/AudioRecorder-before-audio-trim-store.swift') if args.baseline else root/'packages/TelegramMedia/Sources/AudioRecorder.swift').read_text()
+source = (Path('/tmp/AudioRecorder-before-audio-trim-store.swift') if args.baseline else root/'packages/AudioRecording/Sources/AudioRecording/AudioRecorder.swift').read_text()
 data = (Path('/tmp/DataItem-before-audio-trim-store.swift') if args.baseline else root/'packages/TelegramMedia/Sources/DataItem.swift').read_text()
 functions = '\n'.join(block(source, marker) for marker in ['public func temporaryMediaPath', 'public func trimOpusFile'])
 methods = '\n'.join(block(source, marker).replace('private ', '') for marker in ['    func applyTrim(', '    private func replaceStore('])

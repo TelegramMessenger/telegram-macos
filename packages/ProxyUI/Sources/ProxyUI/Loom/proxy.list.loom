@@ -64,11 +64,11 @@ SettingsScreen {
     SectionGap()
     Card {
         HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.Enable"), enabled: settings.serverCount > 0 || active()); Spacer(); RowSwitch(on: active(), enabled: settings.serverCount > 0 || active()) }
-            .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!(settings.serverCount > 0 || active())).onTap { if settings.enabled { proxy.disable() } else { proxy.enable() } }.id("enable")
+            .padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).disabled(!(settings.serverCount > 0 || active())).onTap { if settings.enabled { proxy.disable() } else { proxy.enable() } }.id("enable")
         if showUseCalls {
             RowSeparator()
             HStack(spacing: 0) { RowTitle(text: l10n("ProxySettings.UseForCalls"), enabled: callsAllowed()); Spacer(); RowSwitch(on: settings.calls && callsAllowed(), enabled: callsAllowed()) }
-                .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!callsAllowed()).onTap { if callsAllowed() { proxy.useForCalls(!settings.calls) } }.id("calls")
+                .padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).disabled(!callsAllowed()).onTap { if callsAllowed() { proxy.useForCalls(!settings.calls) } }.id("calls")
         }
     }
     SectionGap()

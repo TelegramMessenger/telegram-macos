@@ -1,6 +1,8 @@
 import XCTest
+import FeatureNavigation
 import InputDataUI
 import LoomCore
+import TelegramContext
 @testable import PremiumUI
 
 final class PremiumLoomScreensTests: XCTestCase {
@@ -11,6 +13,10 @@ final class PremiumLoomScreensTests: XCTestCase {
 
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
+        AppActions.unregister(.featureShowPremiumBoardingPrompt)
+        AppActions.unregister(.featureMakePremiumShowReadStatusModal)
+        AppActions.unregister(.featureFileSizeLimitExceed)
+        AppActions.unregister(.featureShowFileLimit)
         super.tearDown()
     }
 
@@ -27,5 +33,9 @@ final class PremiumLoomScreensTests: XCTestCase {
             XCTAssertEqual(bundledId, id)
             XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
         }
+        XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumBoardingPrompt))
+        XCTAssertTrue(AppActions.isRegistered(.featureMakePremiumShowReadStatusModal))
+        XCTAssertTrue(AppActions.isRegistered(.featureFileSizeLimitExceed))
+        XCTAssertTrue(AppActions.isRegistered(.featureShowFileLimit))
     }
 }

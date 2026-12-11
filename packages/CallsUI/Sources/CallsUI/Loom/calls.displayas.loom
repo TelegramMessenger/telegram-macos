@@ -24,25 +24,65 @@ state revealed = false
 state submitted = false
 state openingRTMP = false
 state button = ["title": "DisplayMeAs.Modern.Start"]
-state data = ["ready": false, "isGroup": false, "account": nil, "peers": nil] from calls.displayAs()
+state data = ["ready": false, "isGroup": false, "isSupergroup": false, "account": nil, "peers": nil] from calls.displayAs()
 state now = 0 from time.now(500, canBeScheduled && schedule)
 
 func isAlone() = data.peers != nil && count(data.peers) == 0
 
 func headerText() = isAlone()
     ? l10n("DisplayMeAs.Alone")
-    : (data.isGroup ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
+    : (data.isGroup || data.isSupergroup ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
 
-func peerStatus(p) = p.subscribers != nil
-    ? (p.kind == "channel" ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers) : (p.kind == "group" ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : ""))
-    : l10n("Chat.ChannelBadge")
+func peerStatus(p) = p.subscribers == nil ? l10n("Chat.ChannelBadge")
+    : p.isChannel ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers)
+    : p.isGroup || p.isSupergroup ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : ""
 
-func trustLabel(t) = t == "scam"
+func trustLabel(p) = p.isScam
     ? l10n("VoiceOver.Common.Scam")
-    : (t == "fake" ? l10n("VoiceOver.Common.Fake") : (t == "verified" ? l10n("VoiceOver.Common.Verified") : ""))
+    : (p.isFake ? l10n("VoiceOver.Common.Fake")
+        : (p.isVerified || p.verificationIcon != nil ? l10n("VoiceOver.Common.Verified") : ""))
 
-func titleOf(p) = p != nil ? p.compactTitle : (data.account != nil ? data.account.compactTitle : "")
-func selectedTitle() = titleOf(data.peers != nil ? find(data.peers, p => p.id == selected) : nil)
+func userTitle(user, compact) {
+    let full = (user.firstName ?? "") + (user.firstName != nil && user.lastName != nil ? " " : "") + (user.lastName ?? "")
+    let name = compact ? (user.firstName ? user.firstName : user.lastName) : full
+    let deleted = user.firstName == nil && user.lastName == nil
+    let fallback = user.phone ? user.phone : (deleted ? l10n("Peer.DeletedUser") : " ")
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : (!compact && deleted ? l10n("Peer.DeletedUser") : (name ? name : fallback))
+}
+
+func peerTitle(peer, compact) = peer.user != nil ? userTitle(peer.user, compact)
+    : (peer.title || peer.isStoryRepost ? peer.title : " ")
+
+func selectedTitle() {
+    let peer = data.peers != nil ? find(data.peers, p => p.id == selected) : nil
+    let selectedPeer = peer ?? data.account
+    return selectedPeer != nil ? peerTitle(selectedPeer, true) : ""
+}
+
+func displayPeer(peer) = [
+    "id": peer.id,
+    "avatar": peer.avatar,
+    "title": peerTitle(peer, false),
+    "status": peerStatus(peer),
+    "trust": trustLabel(peer),
+]
+
+func twoDigits(n) = padStart(str(n), 2, "0")
+
+func countdown(seconds) {
+    let duration = abs(seconds)
+    let days = floor(duration / 86400)
+    let hours = floor(duration / 3600)
+    let minutes = floor(duration / 60) % 60
+    let clock = (hours == 0 ? "" : twoDigits(hours) + ":") + twoDigits(minutes) + ":" + twoDigits(duration % 60)
+    let text = days < 1 ? clock
+        : days < 7 ? l10nPlural("Timer.Days_other", days)
+        : days < 30 ? l10nPlural("Timer.Weeks_other", floor(days / 7))
+        : days < 360 ? l10nPlural("Timer.Months_other", floor(days / 30))
+        : l10nPlural("Timer.Years_other", max(1, floor(days / 365)))
+    return (seconds < 0 ? "-" : "") + text
+}
 
 func buttonFor() = canBeScheduled
     ? ["title": schedule ? "DisplayMeAs.Modern.Schedule" : "DisplayMeAs.Modern.Start"]
@@ -127,17 +167,17 @@ Screen {
         if data.account != nil || data.peers == nil || count(data.peers) > 0 {
             Card {
                 if data.account != nil {
-                    PeerRow(id: "self", avatar: data.account.avatar, title: data.account.title, status: l10n("DisplayMeAs.PersonalAccount"), trust: trustLabel(data.account.trust), selectable: true, checked: data.account.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", data.account.id) }
+                    PeerRow(id: "self", avatar: data.account.avatar, title: peerTitle(data.account, false), status: l10n("DisplayMeAs.PersonalAccount"), trust: trustLabel(data.account), selectable: true, checked: data.account.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", data.account.id) }
                 }
                 if data.peers == nil {
                     if data.account != nil { RowSeparator(inset: 46) }
                     LoadingRow().id("loading")
                 } else if count(data.peers) > 0 {
                     let conceal = !revealed && count(data.peers) > 1
-                    let visible = revealed ? data.peers : slice(data.peers, 0, 1)
+                    let visible = map(revealed ? data.peers : slice(data.peers, 0, 1), p => displayPeer(p))
                     for p, i in visible key p.id {
                         if data.account != nil || i > 0 { RowSeparator(inset: 46) }
-                        PeerRow(id: "peer." + p.id, avatar: p.avatar, title: p.title, status: peerStatus(p), trust: trustLabel(p.trust), selectable: true, checked: p.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", p.id) }
+                        PeerRow(id: "peer." + p.id, avatar: p.avatar, title: p.title, status: p.status, trust: p.trust, selectable: true, checked: p.id == selected, height: 50, photo: 36).onTap { emit("selectPeer", p.id) }
                     }
                     if conceal {
                         RowSeparator(inset: 46)
@@ -163,7 +203,7 @@ Screen {
                 }
             }
             if schedule {
-                Footer(text: l10n("DisplayMeAs.Scheduled.Desc", calls.countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+                Footer(text: l10n("DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
             }
         }
     }

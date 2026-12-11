@@ -14,7 +14,7 @@ final class AuthQrMotionTests: XCTestCase {
         var publish: ((Value) -> Void)?
         libraries.implementSource("authQr.state") { _, _, update in
             publish = update
-            update(.record(["ready": true, "loading": true, "url": "", "loadingCycle": 1, "passkeyAvailable": false]))
+            update(.record(["ready": true, "token": .null, "loadingCycle": 1, "passkeyAvailable": false]))
             return { publish = nil }
         }
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
@@ -42,7 +42,7 @@ final class AuthQrMotionTests: XCTestCase {
             XCTAssertNil(layer.animation(forKey: "bounds"))
         }
 
-        try XCTUnwrap(publish)(.record(["ready": true, "loading": false, "url": "tg://login?token=fixture", "loadingCycle": 1, "revealDelay": 3, "passkeyAvailable": false]))
+        try XCTUnwrap(publish)(.record(["ready": true, "token": "fixture", "loadingCycle": 1, "loadingElapsed": 0, "passkeyAvailable": false]))
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "revealed"), false)
         view.runtime.set("revealed", true)

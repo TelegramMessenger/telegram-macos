@@ -1,4 +1,5 @@
 import Cocoa
+import ChatActivityGeometry
 import TGUIKit
 import TelegramCore
 import Postbox

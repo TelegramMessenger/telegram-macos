@@ -62,7 +62,7 @@ public struct ChannelMemberListState {
     }
 }
 
-public enum ChannelMemberListCategory {
+private enum ChannelMemberListCategory {
     case recent
     case recentSearch(String)
     case mentions(MessageId?, String?)
@@ -715,7 +715,7 @@ private final class PeerChannelMemberContextWithSubscribers {
     }
 }
 
-public final class PeerChannelMemberCategoriesContext {
+final class PeerChannelMemberCategoriesContext {
     private let engine: TelegramEngine
     private let account: Account
     private let peerId: PeerId
@@ -723,14 +723,14 @@ public final class PeerChannelMemberCategoriesContext {
     
     private var contexts: [PeerChannelMemberContextKey: PeerChannelMemberContextWithSubscribers] = [:]
     
-    public init(engine: TelegramEngine, account: Account, peerId: PeerId, becameEmpty: @escaping (Bool) -> Void) {
+    init(engine: TelegramEngine, account: Account, peerId: PeerId, becameEmpty: @escaping (Bool) -> Void) {
         self.engine = engine
         self.account = account
         self.peerId = peerId
         self.becameEmpty = becameEmpty
     }
     
-    public func reset(_ key: PeerChannelMemberContextKey) {
+    func reset(_ key: PeerChannelMemberContextKey) {
         for (contextKey, context) in contexts {
             if contextKey == key {
                 context.context.reset(true)
@@ -739,7 +739,7 @@ public final class PeerChannelMemberCategoriesContext {
         }
     }
     
-    public func getContext(key: PeerChannelMemberContextKey, requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl) {
+    func getContext(key: PeerChannelMemberContextKey, requestUpdate: Bool, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl) {
         assert(Queue.mainQueue().isCurrent())
         if let current = self.contexts[key] {
             return (current.subscribe(requestUpdate: requestUpdate, updated: updated), PeerChannelMemberCategoryControl(key: key))
@@ -789,14 +789,14 @@ public final class PeerChannelMemberCategoriesContext {
         return (contextWithSubscribers.subscribe(requestUpdate: requestUpdate, updated: updated), PeerChannelMemberCategoryControl(key: key))
     }
     
-    public func loadMore(_ control: PeerChannelMemberCategoryControl) {
+    func loadMore(_ control: PeerChannelMemberCategoryControl) {
         assert(Queue.mainQueue().isCurrent())
         if let context = self.contexts[control.key] {
             context.context.loadMore()
         }
     }
     
-    public func replayUpdates(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)]) {
+    func replayUpdates(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)]) {
         for (_, context) in self.contexts {
             context.context.replayUpdates(updates)
         }

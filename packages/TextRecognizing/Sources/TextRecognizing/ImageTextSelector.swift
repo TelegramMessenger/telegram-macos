@@ -1,4 +1,5 @@
 import Foundation
+import LoomNativeShimmer
 import Cocoa
 import LoomUI
 import LoomNative
@@ -120,8 +121,12 @@ public extension TextRecognizing {
                     
                     var rects = result.selectableRects(viewSize: bounds.size)
                     let rotations = result.rotations()
+                    let count = min(rects.count, translated.count, rotations.count)
 
-                    while texts.count < rects.count {
+                    while texts.count > count {
+                        performSublayerRemoval(texts.removeLast(), animated: true)
+                    }
+                    while texts.count < count {
                         let current = DrawingTextLayer()
                         texts.append(current)
                         self.layer?.addSublayer(current)

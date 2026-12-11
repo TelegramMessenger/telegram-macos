@@ -8,6 +8,7 @@ final class ReactionsFlowTests: XCTestCase {
         let runtime: LoomRuntime
         let calls: () -> [String]
         let sourceArgs: () -> [Value]
+        let publish: () -> Void
 
         func find(_ id: String) -> Element? {
             var found: Element?
@@ -22,63 +23,71 @@ final class ReactionsFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        var settings: [String: Value] {
-            guard case let .record(fields)? = runtime.value(of: "settings") else { return [:] }
-            return fields.dictionary
+        func switchOn(_ id: String) -> Bool? {
+            guard let row = find(id) else { return nil }
+            var value: Bool?
+            row.forEachDescendant { if $0.kind == .toggle { value = $0.style.value > 0.5 } }
+            return value
         }
 
         var on: [String] {
-            guard case let .list(rows)? = settings["reactions"] else { return [] }
-            return rows.compactMap { row in
-                guard case let .record(f) = row, f["on"]?.isTruthy == true else { return nil }
-                return f["id"]?.asString
+            ["👍", "👎", "❤", "🔥"].filter { id in
+                guard let row = find(id) else { return false }
+                var checked = false
+                row.forEachDescendant { if $0.kind == .image && $0.style.image == "check" && !$0.style.hidden { checked = true } }
+                return checked || switchOn(id) == true
             }
+        }
+
+        var commit: Value? {
+            guard case let .record(draft)? = runtime.value(of: "draft") else { return nil }
+            return draft["commit"]
         }
     }
 
-    private func harness(mode: String, chat: String, on: [String]) throws -> Harness {
+    private func harness(mode: String, chat: String, on: [String], loading: Bool = false) throws -> Harness {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("ChannelSettingsUI/Sources/ChannelSettingsUI/Loom/peerinfo.reactions.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let ids = ["👍", "👎", "❤", "🔥"]
-        var state = (chat: chat, on: on, quick: ids[0])
+        var quick = ids[0]
         var calls: [String] = []
         var sourceArgs: [Value] = []
         var push: (() -> Void)?
         func value() -> Value {
             .record([
-                "chat": .string(state.chat),
-                "allowed": .bool(!state.on.isEmpty),
-                "reactions": .list(ids.map { id in .record(["id": .string(id), "title": .string("t" + id), "on": .bool(mode == "quick" ? id == state.quick : state.on.contains(id))]) }),
+                "quick": .string("builtin:" + quick),
+                "catalog": .list(ids.map { id in
+                    .record(["id": .string(id), "key": .string("builtin:" + id), "title": .string("t" + id),
+                             "isEnabled": true, "isPremium": false])
+                }),
             ])
         }
+        libraries.implement("reactions.selectionKey") { .string("builtin:" + $0[0].text) }
+        libraries.implement("reactions.isPremium") { _ in false }
         libraries.implementSource("reactions.settings") { args, _, update in
             sourceArgs = args
             push = { update(value()) }
-            update(value())
+            if !loading { update(value()) }
             return {}
         }
         libraries.implementAction("reactions.setChat") { args, _ in
             calls.append("chat \(args[0].text)")
-            state.chat = args[0].text
-            if state.chat == "some" { state.on = state.on.filter { ids.prefix(2).contains($0) } }
-            push?()
         }
         libraries.implementAction("reactions.toggle") { args, _ in
             let id = args[0].text
             calls.append("toggle \(id)")
-            state.on = state.on.contains(id) ? state.on.filter { $0 != id } : state.on + [id]
-            push?()
         }
         libraries.implementAction("reactions.toggleAll") { _, _ in
             calls.append("toggleAll")
-            state.on = state.on.isEmpty ? ids : []
-            push?()
+        }
+        libraries.implementAction("reactions.draftChanged") { _, _ in
+            calls.append("draftChanged")
         }
         libraries.implementAction("reactions.setQuick") { args, _ in
             calls.append("quick \(args[0].text)")
-            state.quick = args[0].text
+            quick = args[0].text
             push?()
         }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
@@ -88,7 +97,7 @@ final class ReactionsFlowTests: XCTestCase {
         let runtime = LoomRuntime(document: doc, initialState: ["peer": .int(-1001234), "mode": .string(mode), "allowed": allowed], lazy: false, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
-        return Harness(runtime: runtime, calls: { calls }, sourceArgs: { sourceArgs })
+        return Harness(runtime: runtime, calls: { calls }, sourceArgs: { sourceArgs }, publish: { push?(); _ = runtime.flush() })
     }
 
     func testGroupChoosesAllSomeNoneAndTogglesReactionsThroughTheLibrary() throws {
@@ -98,7 +107,7 @@ final class ReactionsFlowTests: XCTestCase {
         XCTAssertNil(h.find("👍"), "the reaction list shows only for Some")
         XCTAssertNil(h.find("allow"))
         try h.tap("some")
-        XCTAssertEqual(h.settings["chat"], .string("some"))
+        XCTAssertEqual(h.commit, ["chat": "some", "keys": ["builtin:👍", "builtin:👎"]])
         XCTAssertEqual(h.on, ["👍", "👎"])
         XCTAssertNotNil(h.find("🔥"))
         try h.tap("🔥")
@@ -112,15 +121,27 @@ final class ReactionsFlowTests: XCTestCase {
     func testChannelSwitchTogglesAllAndRowsToggleOne() throws {
         let h = try harness(mode: "channel", chat: "some", on: ["❤"])
         XCTAssertNil(h.find("all"))
-        XCTAssertEqual(h.settings["allowed"], .bool(true))
+        XCTAssertEqual(h.switchOn("allow"), true)
         try h.tap("allow")
-        XCTAssertEqual(h.settings["allowed"], .bool(false))
+        XCTAssertEqual(h.switchOn("allow"), false)
         XCTAssertEqual(h.on, [])
         try h.tap("allow")
         XCTAssertEqual(h.on, ["👍", "👎", "❤", "🔥"])
         try h.tap("👎")
         XCTAssertEqual(h.on, ["👍", "❤", "🔥"])
         XCTAssertEqual(h.calls(), ["toggleAll", "toggleAll", "toggle 👎"])
+    }
+
+    func testCatalogArrivalReappliesAllAfterAnEditWhileLoading() throws {
+        let h = try harness(mode: "channel", chat: "all", on: [], loading: true)
+        XCTAssertEqual(h.switchOn("allow"), false)
+        try h.tap("allow")
+        XCTAssertEqual(h.commit, ["chat": "none", "keys": []])
+        h.publish()
+        XCTAssertEqual(h.switchOn("allow"), true)
+        XCTAssertEqual(h.on, ["👍", "👎", "❤", "🔥"])
+        XCTAssertEqual(h.commit, ["chat": "all", "keys": ["builtin:👍", "builtin:👎", "builtin:❤", "builtin:🔥"]])
+        XCTAssertEqual(h.calls(), ["toggleAll", "draftChanged"])
     }
 
     func testQuickModeSetsTheQuickReaction() throws {

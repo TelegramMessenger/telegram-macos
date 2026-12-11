@@ -103,40 +103,45 @@ private final class AIAssistantSettingsStore {
     }
 
     private var value: Value {
-        let status = connection.status
         let kind: String
         switch connection {
         case .notRunning: kind = "notRunning"
         case .unreachable: kind = "unreachable"
         case .connected: kind = "connected"
         }
-        let statusText = connection.statusText
-        let capitalizedStatus: String = statusText.prefix(1).uppercased() + statusText.dropFirst()
-        let deepMemory: Bool = status?.deepMemory.map { value -> Bool in deepMemoryOverride ?? value } ?? false
-        let learnUsage: Bool = learnUsageOverride ?? status?.learnUsage ?? false
-        let provider: String = savedProvider ?? status?.provider ?? ""
+        let status = connection.status.map { status in
+            let appUpdate = status.appUpdate.map { update in
+                Value.record(["version": .string(update.version), "build": .int(update.build), "state": .string(update.state)])
+            }
+            return Value.record([
+                "phase": .string(status.phase.rawValue),
+                "detail": .string(status.detail),
+                "ready": .bool(status.ready),
+                "paired": .bool(status.paired),
+                "pairingRequested": .bool(status.pairingRequested),
+                "hasKey": .bool(status.hasKey),
+                "signInEnded": .bool(status.signInEnded),
+                "provider": .string(status.provider),
+                "providerTitle": .string(status.providerTitle),
+                "model": .string(status.model),
+                "voice": .bool(status.voice),
+                "learnUsage": .bool(status.learnUsage),
+                "deepMemory": status.deepMemory.map(Value.bool) ?? .null,
+                "appUpdate": appUpdate ?? .null,
+            ])
+        }
         let providerRecords: [Value] = providers.map { provider -> Value in
             .record(["id": .string(provider.id), "title": .string(provider.title), "keyPage": .string(provider.keyPage), "local": .bool(provider.isLocal), "signIn": .bool(provider.isSignIn)])
         }
         return .record([
             "connection": .string(kind),
-            "paired": .bool(status?.paired ?? false),
-            "online": .bool(connection.isOnline),
-            "detail": .string(status?.detail ?? ""),
-            "statusText": .string(capitalizedStatus),
-            "providerTitle": .string(status?.providerTitle ?? ""),
-            "model": .string(status?.model ?? ""),
-            "voice": .bool(status?.voice ?? false),
-            "appUpdate": .string(status?.appUpdate?.detail ?? ""),
-            "hasUpdate": .bool(status?.appUpdate?.hasUpdate ?? false),
+            "status": status ?? .null,
             "enabled": .bool(enabled),
-            "hasDeepMemory": .bool(status?.deepMemory != nil),
-            "deepMemory": .bool(deepMemory),
-            "learnUsage": .bool(learnUsage),
+            "deepMemoryOverride": deepMemoryOverride.map(Value.bool) ?? .null,
+            "learnUsageOverride": learnUsageOverride.map(Value.bool) ?? .null,
+            "savedProvider": savedProvider.map(Value.string) ?? .null,
             "finishSound": .bool(AIAssistantFinishSound.isEnabled),
             "lockWithMac": .bool(LocalAgentLockPolicy.locksWithScreen),
-            "provider": .string(provider),
-            "hasKey": .bool(status?.hasKey ?? false),
             "providers": .list(providerRecords),
         ])
     }
@@ -184,22 +189,35 @@ private final class AIAssistantSettingsStore {
             self.deepMemoryOverride = nil
             self.publish()
             if !event.isEmpty {
-                call.send(event, [.string(AIAssistantChatContents.describe(error))])
+                call.send(event, [Self.errorValue(error)])
             }
         }))
     }
 
     func saveCredentials(provider: String, key: String, event: String, call: LoomCall) {
         disposables.add((service.updateCredentials(provider: provider, apiKey: key) |> deliverOnMainQueue).start(error: { error in
-            call.send(event, [.string(AIAssistantChatContents.describe(error))])
+            call.send(event, [Self.errorValue(error)])
         }, completed: { [weak self] in
             self?.savedProvider = provider
             self?.publish()
-            call.send(event, [.string("")])
+            call.send(event, [.null])
         }))
     }
 
     func disconnect() {
         disposables.add(service.disconnect().start())
+    }
+
+    private static func errorValue(_ error: LocalAgentError) -> Value {
+        switch error {
+        case .unavailable:
+            return .record(["kind": .string("unavailable")])
+        case .stopped:
+            return .record(["kind": .string("stopped")])
+        case let .transport(message):
+            return .record(["kind": .string("transport"), "message": .string(message)])
+        case let .agent(message):
+            return .record(["kind": .string("agent"), "message": .string(message)])
+        }
     }
 }

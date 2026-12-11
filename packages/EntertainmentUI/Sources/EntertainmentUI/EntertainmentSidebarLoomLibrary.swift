@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import InputDataUI
 import LoomCore
 import LoomTelegram

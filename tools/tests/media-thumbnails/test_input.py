@@ -9,9 +9,9 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class ThumbnailInputTests(unittest.TestCase):
     def test_snapshot_growth_cancellation_and_bounded_preparation(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
         self.assertIn('final class IsolatedMediaThumbnailInput', source)
-        reader = source.split('final class IsolatedMediaThumbnailInput', 1)[1].split('final class IsolatedMediaResourceInput', 1)[0]
+        reader = source.split('final class IsolatedMediaThumbnailInput', 1)[1].split('public final class IsolatedMediaResourceInput', 1)[0]
         support = Path(__file__).with_name('ThumbnailInputTests.swift').read_text()
         with tempfile.TemporaryDirectory(prefix='thumbnail-input-') as directory:
             directory = Path(directory)

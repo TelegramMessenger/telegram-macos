@@ -1,6 +1,7 @@
 import Cocoa
 import ChatHistoryModel
 import HostedRows
+import InputDataUI
 import Localization
 import Postbox
 import SwiftSignalKit
@@ -18,6 +19,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case suggestPhoto(ChatServicePayloads.SuggestPhotoData)
         case wallpaper(ChatServicePayloads.WallpaperData, telegram: TelegramWallpaper, forBoth: Bool)
         case setTheme(ChatServicePayloads.SetThemeData)
+        case community(ChatServicePayloads.CommunityChangedData, peer: Peer)
     }
 
     static let cardWidthValue: CGFloat = 200
@@ -35,7 +37,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
 
     static func isActionCard(_ action: TelegramMediaActionType) -> Bool {
         switch action {
-        case .suggestedProfilePhoto(.some), .setChatWallpaper:
+        case .suggestedProfilePhoto(.some), .setChatWallpaper, .communityChanged(.some):
             return true
         case let .setChatTheme(chatTheme):
             if case let .gift(gift, _) = chatTheme { return gift.unique != nil }
@@ -64,6 +66,8 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             content = .wallpaper(data, telegram: telegram, forBoth: forBoth)
         } else if let data = service.setThemeData {
             content = .setTheme(data)
+        } else if let data = service.communityChangedData, let peer = message.peers[data.communityId] {
+            content = .community(data, peer: peer)
         } else {
             return nil
         }
@@ -78,6 +82,8 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             return L.chatService.suggestView
         case .setTheme:
             return L.chat.serviceSetThemeButtonView
+        case .community:
+            return L.alert.view
         case let .wallpaper(data, telegram, forBoth):
             if data.isIncoming {
                 return forBoth && data.installed?.isBasicallyEqual(to: telegram) == true ? L.chatService.removeBackground : L.chatService.viewBackground
@@ -150,6 +156,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         switch content {
         case let .suggestPhoto(data): return data.text
         case let .setTheme(data): return data.text
+        case let .community(data, _): return data.text
         case .wallpaper: return nil
         }
     }
@@ -159,6 +166,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case let .suggestPhoto(data): return data.height
         case let .wallpaper(data, _, _): return data.height
         case let .setTheme(data): return data.height
+        case let .community(data, _): return data.height
         }
     }
 
@@ -196,6 +204,8 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             } else {
                 interaction.setupChatThemes()
             }
+        case let .community(data, _):
+            AppActions.perform(.featureShowCommunityView, context, data.communityId)
         }
         return true
     }
@@ -216,6 +226,8 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
                                               }, arguments: arguments))
         case .setTheme:
             return nil
+        case let .community(data, peer):
+            return ChatLoomDrawnRichImages.avatar(peer, token: "community_\(data.communityId.toInt64())", font: .avatar(.huge))
         case let .wallpaper(data, _, _):
             let arguments = TransformImageArguments(corners: corners, imageSize: size, boundingSize: size, intrinsicInsets: NSEdgeInsets())
             let context = self.context
@@ -235,11 +247,15 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
         case .suggestPhoto: kind = .suggestPhoto
         case .wallpaper: kind = .wallpaper
         case .setTheme: kind = .setTheme
+        case .community: kind = .community
         }
         var card = ChatLoomDrawnCard(kind: kind, families: .serviceCards)
         guard let frame = openCard(&card, kind: kind, width: width, radius: 20) else { return nil }
         let side: CGFloat
-        if case .setTheme = content { side = 80 } else { side = Self.pictureSize }
+        switch content {
+        case .setTheme, .community: side = 80
+        case .suggestPhoto, .wallpaper: side = Self.pictureSize
+        }
         let picture = CGRect(x: floor((frame.width - side) / 2), y: 10, width: side, height: side)
         if case let .setTheme(data) = content {
             if let name = ChatLoomDrawnWebpageMedia.giftName(data.gift, style: .item(giftCenterY: side / 2, cornerRadius: 20), context: context) {

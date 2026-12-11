@@ -271,11 +271,11 @@ component LegacyField(label, text, id, placeholder, limit = 255, error = "") {
         HStack(spacing: 0) {
             Text(label).font(.body).color(.text).lineLimit(1).frame(width: 102)
             TextField(placeholder, text: text).limit(limit).id(id).fillWidth().onChange { emit("input", id, text) }
-        }.pixelCenter().padding(h: 20, v: 11).frame(minHeight: 42).fillWidth()
+        }.pixelCenter().padding(h: pageInset, v: 11).frame(minHeight: 42).fillWidth()
         if error != "" {
             Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
         }
-        Divider().padding(h: 20)
+        Divider().padding(h: pageInset)
     }.fillWidth()
 }
 
@@ -284,11 +284,11 @@ component LegacySelector(label, value, id, error = "") {
         HStack(spacing: 0) {
             Text(label).font(.body).color(.text).lineLimit(1).frame(width: 104)
             Text(value != "" ? value : label).font(.body).color(value != "" ? "text" : "secondary").lineLimit(1).fillWidth()
-        }.pixelCenter().padding(h: 20).frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("pick", id) }.id(id)
+        }.pixelCenter().padding(h: pageInset).frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("pick", id) }.id(id)
         if error != "" {
             Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
         }
-        Divider().padding(h: 20)
+        Divider().padding(h: pageInset)
     }.fillWidth()
 }
 
@@ -302,11 +302,11 @@ component DateRow(label, day, month, year, dayId, monthId, yearId, error = "") {
             Text("/").font(size: 13, weight: "medium").color(.text).padding(h: 4)
             TextField(l10n("InputData.Date.Year.Placeholder1"), text: year).limit(4).allow("[0-9]").id(yearId).frame(width: 54).onChange { emit("input", yearId, year) }
             Spacer()
-        }.pixelCenter().padding(h: 20).frame(height: 44).fillWidth()
+        }.pixelCenter().padding(h: pageInset).frame(height: 44).fillWidth()
         if error != "" {
             Text(error).font(.body).color(.red).padding(leading: 20, bottom: 6, trailing: 20).fillWidth()
         }
-        Divider().padding(h: 20)
+        Divider().padding(h: pageInset)
     }.fillWidth()
 }
 
@@ -324,7 +324,7 @@ component DocumentRow(doc, header, slot, confirmDelete = false) {
                 Text(doc.uploading ? l10n("SecureId.FileUpload.Progress", str(doc.uploadPercent) + "%") : doc.status).font(.body).color(doc.isError ? "red" : "secondary").lineLimit(1)
             }.fillWidth()
             ImageButton(image: "icon.stickerPackDelete", scale: 1.03).onTap { if confirmDelete { emit("removeFrontTap", doc.id) } else { passport.removeDocument(slot, doc.id) } }.id("delete_" + doc.id).accessibility(l10n("VoiceOver.Common.Delete")).padding(leading: 10)
-        }.pixelCenter().padding(h: 20).frame(height: 60).fillWidth().id("row_" + doc.id)
+        }.pixelCenter().padding(h: pageInset).frame(height: 60).fillWidth().id("row_" + doc.id)
         Divider().padding(leading: 90, trailing: 20)
     }.fillWidth()
 }
@@ -337,8 +337,8 @@ component UploadSideRow(id, icon, title, desc, slot) {
                 Text(title).font(.row).color(.accent).lineLimit(1)
                 Text(desc).font(.body).color(.secondary).lineLimit(2)
             }.padding(top: 8, bottom: 8).fillWidth()
-        }.pixelCenter().padding(h: 20).frame(minHeight: 56).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments(slot) }.id(id)
-        Divider().padding(h: 20)
+        }.pixelCenter().padding(h: pageInset).frame(minHeight: 56).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments(slot) }.id(id)
+        Divider().padding(h: pageInset)
     }.fillWidth()
 }
 
@@ -413,8 +413,8 @@ ScrollView {
                             HStack(spacing: 0) {
                                 RowTitle(text: count(data.translations) > 0 ? l10n("SecureId.UploadAdditionalScan") : l10n("SecureId.UploadScan"), color: "accent")
                                 Spacer()
-                            }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("translation") }.id("uploadTranslation")
-                            Divider().padding(h: 20)
+                            }.padding(h: pageInset).frame(height: 40).fillWidth().pressColor(.highlight).onTap { passport.uploadDocuments("translation") }.id("uploadTranslation")
+                            Divider().padding(h: pageInset)
                         }.fillWidth()
                     }
                     Text(l10n("SecureId.Translation.Desc")).font(.caption).color(.listGray).padding(leading: 20, top: 9, bottom: 2, trailing: 20).fillWidth()
@@ -426,8 +426,8 @@ ScrollView {
                     HStack(spacing: 0) {
                         RowTitle(text: data.hasSavedDocument ? l10n("SecureId.DeleteIdentity") : l10n("SecureId.Delete.PersonalDetails"), color: "red")
                         Spacer()
-                    }.padding(h: 20).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
-                    Divider().padding(h: 20)
+                    }.padding(h: pageInset).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("deleteTap") }.id("delete")
+                    Divider().padding(h: pageInset)
                 }.fillWidth()
                 SectionGap()
             }

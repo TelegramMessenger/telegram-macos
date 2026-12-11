@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/ChatUI/Sources/ChatUI/ChatController.swift').read_text()
+source = (root / 'packages/ChatUI/Sources/ChatUI/ChatController+AttachmentsActions.swift').read_text()
 action = (root / 'packages/ChatUI/Sources/ChatUI/ChatDeferredSendAction.swift').read_text().split('\nfunc chatHasSameDeferredSendState')[0]
 fixture = Path(__file__).with_name('AttachmentTests.swift').read_text().replace('__ACTION__', action)
 for route, following, call, indent, placeholder in [
@@ -15,7 +15,7 @@ for route, following, call, indent, placeholder in [
     end = source.index('        chatInteraction.' + following + ' =', start)
     route_source = source[start:end]
     declarations = '\n'.join(line for line in route_source.splitlines() if 'let journey =' in line or 'let selectionAction =' in line)
-    start = route_source.index(call)
+    start = route_source.index('FeatureFilePanelsHooks.' + call)
     closing = '\n' + (' ' * indent) + '})'
     end = route_source.index(closing, start) + len(closing)
     fixture = fixture.replace(placeholder, declarations + '\n' + route_source[start:end])

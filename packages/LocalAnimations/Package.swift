@@ -10,7 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
-        .package(name: "TelegramMedia", path: "../TelegramMedia"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
@@ -20,7 +20,7 @@ let package = Package(
             name: "LocalAnimations",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramMedia", package: "TelegramMedia", condition: nil),
+                .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),

@@ -15,8 +15,7 @@ import LocalAgent
 import LoomUI
 import LoomWidgets
 import TelegramUtils
-import LocalAnimations
-import AlertsUI
+import BasicAlerts
 import InputDataUI
 
 public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCustomComposer {
@@ -110,7 +109,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private let postbox: Postbox
     private let mainWindow: () -> Window?
-    weak var floatingWindow: Window?
+    private weak var _floatingWindow: Window?
+    var floatingWindow: Window? {
+        get { _floatingWindow }
+        set { _floatingWindow = newValue }
+    }
     public var embeddedNewChat: (() -> Void)?
 
     func window() -> Window? {
@@ -133,6 +136,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var checkingDelivery = false
     private var deliveryRetryScheduled = false
     private let history: AIAssistantHistory
+    private var designCards: [Int32: AIAssistantDesignCard] = [:]
+    private let designKeyToken = NSObject()
+    private weak var designKeyWindow: Window?
     private var oldestShown: Int32?
     private let service: AIAssistantService
     private let pipe = ValuePipe<(MessageHistoryView, ViewUpdateType)>()
@@ -168,6 +174,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         var declined: [(LocalAgentPendingConfirmation.Outcome) -> Void] = []
         for id in ids {
             widgetMedia.removeValue(forKey: id)
+            designCards.removeValue(forKey: id)
             preparedWidgets.remove(id)
             removeMarkdownPage(id)
             parsedMarkdown.removeValue(forKey: id)
@@ -882,31 +889,45 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             case .pending, .expired:
                 send = ChatCustomSideAction.Button(symbol: "clock", state: .unavailable, label: L.aiAssistant.chatContentsExpired, invoke: {})
             }
+            let always = record.always?.offer?.label
             return ChatCustomSideAction(buttons: [send, forward], menu: { [weak self] in
                 guard pending, !sending else {
                     return []
                 }
                 if direct {
-                    return [
+                    var items: [ContextMenuItem] = [
                         ContextMenuItem(L.aiAssistant.chatContentsSendNowTo(draft.chat), handler: {
                             self?.sendDraft(id, messageId: messageId)
-                        }, itemImage: MenuAnimation.menu_forward.value),
+                        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_forward")),
                         ContextMenuItem(L.aiAssistant.chatContentsOpenInChat, handler: {
                             self?.openDraft(id)
-                        }, itemImage: MenuAnimation.menu_edit.value),
+                        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_edit")),
                         ContextMenuItem(L.aiAssistant.chatContentsDoNotSend, handler: {
                             self?.declineDraft(id)
-                        }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
+                        }, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_delete"))
                     ]
+                    if let always {
+                        items.insert(ContextMenuItem(always, handler: {
+                            self?.chooseAlways(id)
+                            self?.sendDraft(id, messageId: messageId)
+                        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_forward")), at: 1)
+                    }
+                    return items
                 }
-                return [
+                var items: [ContextMenuItem] = [
                     ContextMenuItem(L.aiAssistant.chatContentsSendNowTo(draft.chat), handler: {
                         self?.resolveConfirmation(id, approved: true, state: .approved)
-                    }, itemImage: MenuAnimation.menu_forward.value),
+                    }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_forward")),
                     ContextMenuItem(L.aiAssistant.chatContentsDoNotSend, handler: {
                         self?.resolveConfirmation(id, approved: false, state: .declined)
-                    }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value)
+                    }, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_delete"))
                 ]
+                if let always {
+                    items.insert(ContextMenuItem(always, handler: {
+                        self?.answerApproval(id, approved: true, always: true)
+                    }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_forward")), at: 1)
+                }
+                return items
             })
         }
         guard record.attachment != nil else {
@@ -934,10 +955,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             return [
                 ContextMenuItem(L.aiAssistant.chatContentsSendNowTo(target.displayTitle), handler: {
                     self?.sendAttachment(id, messageId: messageId, to: target)
-                }, itemImage: MenuAnimation.menu_forward.value),
+                }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_forward")),
                 ContextMenuItem(L.aiAssistant.chatContentsEditBeforeSending, handler: {
                     self?.compose(id, in: target.id)
-                }, itemImage: MenuAnimation.menu_edit.value)
+                }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_edit"))
             ]
         })
     }
@@ -2148,6 +2169,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 self.maxReadIndex = self.unreadAnchor()
             }
             self.onViewed?()
+            self.updateDesignKeys()
             subscriber.putNext((self.makeView(), .Initial))
             let updates = self.pipe.signal().start(next: { value in
                 subscriber.putNext(value)
@@ -2600,7 +2622,36 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             }
             return true
         }
-        let target = activityTarget(recordId(messageId), request: data)
+        let id = recordId(messageId)
+        if data == AIAssistantConfirmWidget.dictatorRequest {
+            AIAssistantService.openHarness(section: "telegram")
+            completion(.success("ok"))
+            return true
+        }
+        if let approved = AIAssistantConfirmWidget.answer(data), let record = history.records.first(where: { $0.id == id }), let draft = record.draft {
+            guard messageId == self.messageId(id), draft.state == .pending, !sendingDrafts.contains(id), history.isStorageAvailable, !LocalAgentPasscodeGate.shared.isLocked else {
+                completion(.failure(.notAllowed))
+                return true
+            }
+            if confirmations[id]?.confirmation.draft?.tool == "send_message" {
+                answerApproval(id, approved: approved, always: AIAssistantConfirmWidget.isAlways(data))
+            } else if draft.tool == "send_message", draft.direct == true {
+                if approved {
+                    if AIAssistantConfirmWidget.isAlways(data) {
+                        chooseAlways(id)
+                    }
+                    sendStoredDraft(id)
+                } else {
+                    declineDraft(id)
+                }
+            } else {
+                completion(.failure(.notAllowed))
+                return true
+            }
+            completion(.success("ok"))
+            return true
+        }
+        let target = activityTarget(id, request: data)
         guard let record = history.records.first(where: { $0.id == target }), let widget = record.widget else {
             completion(.failure(.notAllowed))
             return true
@@ -2629,7 +2680,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 completion(.failure(.notAllowed))
                 return true
             }
-            answerApproval(record.id, approved: approved)
+            answerApproval(record.id, approved: approved, always: AIAssistantConfirmWidget.isAlways(data))
             completion(.success("ok"))
             return true
         }
@@ -2990,7 +3041,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         let service = self.service
         return [ContextMenuItem(L.aiAssistant.chatContentsStopAgent(agentName(agent)), handler: { [weak self] in
             self?.disposables.add(service.perform { $0.cancelGroup(chatKey: chat, group: group, agent: agent) }.start())
-        }, itemMode: .destruct, itemImage: MenuAnimation.menu_stop_poll.value)]
+        }, itemMode: .destruct, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_stop_poll"))]
     }
 
     private struct GroupBubbleKey: Hashable {
@@ -3251,6 +3302,134 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         }))
     }
 
+    private func designCard(_ id: Int32, _ design: AIAssistantRecord.Design) -> AIAssistantDesignCard {
+        if let card = designCards[id] {
+            card.update(design, error: card.error)
+            return card
+        }
+        let card = AIAssistantDesignCard(design: design, context: chats?.context)
+        card.onAction = { [weak self] action in
+            self?.designAction(id, action)
+        }
+        designCards[id] = card
+        return card
+    }
+
+    public func designChanged(_ change: LocalAgentLoomChange, title: String, summary: String) {
+        assert(Thread.isMainThread)
+        guard history.isStorageAvailable else {
+            return
+        }
+        let shown = history.records.contains { $0.design?.screen == change.id }
+        applyDesign(change.id, result: change.result, error: "", on: nil)
+        if AIAssistantDesignCard.moves.contains(change.action), shown {
+            return
+        }
+        let design = AIAssistantDesignCard.design(from: change, title: title, summary: summary)
+        let text = [design.request, design.summary, design.title].first { !$0.isEmpty } ?? design.screen
+        let record = history.append(outgoing: false, text: L.aiAssistant.designCardText(text))
+        history.update(id: record.id) { $0.design = design }
+        publish()
+        updateDesignKeys()
+    }
+
+    private func applyDesign(_ screen: String, result: [String: Any], error: String, on target: Int32?) {
+        var changed = false
+        for record in history.records where record.design?.screen == screen {
+            history.update(id: record.id) { $0.design?.update(from: result) }
+            if let design = history.records.first(where: { $0.id == record.id })?.design {
+                designCards[record.id]?.update(design, error: record.id == target ? error : "", force: record.id == target)
+            }
+            bump(record.id)
+            changed = true
+        }
+        if changed {
+            publish()
+        }
+    }
+
+    private func designAction(_ id: Int32, _ action: String) {
+        guard let design = history.records.first(where: { $0.id == id })?.design else {
+            return
+        }
+        if action == "history" {
+            openDesignHistory(id, design)
+            return
+        }
+        guard let call = AIAssistantDesignCard.action(action, screen: design.screen) else {
+            return
+        }
+        performDesign(id, screen: design.screen, call.action, call.params)
+    }
+
+    private func performDesign(_ id: Int32, screen: String, _ action: String, _ params: [String: Any]) {
+        LocalAgentActionService.shared.perform(action: action, params: params, chatKey: chatKey, source: "card") { [weak self] result in
+            switch result {
+            case let .success(value):
+                self?.applyDesign(screen, result: value as? [String: Any] ?? [:], error: "", on: id)
+            case let .failure(failure):
+                self?.applyDesign(screen, result: [:], error: failure.text, on: id)
+            }
+        }
+    }
+
+    private func openDesignHistory(_ id: Int32, _ design: AIAssistantRecord.Design) {
+        guard let context = chats?.context else {
+            return
+        }
+        LocalAgentActionService.shared.perform(action: "loom_history", params: ["id": design.screen], chatKey: chatKey, source: "card") { [weak self] result in
+            guard let self else {
+                return
+            }
+            let report: [String: Any]
+            switch result {
+            case let .success(value):
+                report = value as? [String: Any] ?? [:]
+            case let .failure(failure):
+                self.applyDesign(design.screen, result: [:], error: failure.text, on: id)
+                return
+            }
+            guard let window = self.window(), let modal = LoomScreens.controller(AIAssistantDesignCard.historyScreenId, context: context, state: ["history": AIAssistantDesignCard.historyState(report, title: design.title)], onResult: { [weak self] value in
+                guard let version = value.asInt else {
+                    return
+                }
+                self?.performDesign(id, screen: design.screen, "loom_goto", ["id": design.screen, "version": version])
+            }) as? LoomModalController else {
+                return
+            }
+            showModal(with: modal, for: window)
+        }
+    }
+
+    private func updateDesignKeys() {
+        guard history.records.contains(where: { $0.design != nil }), let window = window(), designKeyWindow !== window else {
+            return
+        }
+        designKeyWindow?.remove(object: designKeyToken, for: .Z, modifierFlags: [.command], forceCheckFlags: true)
+        designKeyWindow?.remove(object: designKeyToken, for: .Z, modifierFlags: [.command, .shift], forceCheckFlags: true)
+        designKeyWindow = window
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            return self?.designKey("keyUndo") ?? .rejected
+        }, with: designKeyToken, for: .Z, priority: .high, modifierFlags: [.command])
+        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            return self?.designKey("keyRedo") ?? .rejected
+        }, with: designKeyToken, for: .Z, priority: .high, modifierFlags: [.command, .shift])
+    }
+
+    private func designKey(_ name: String) -> KeyHandlerResult {
+        guard isViewed, let window = designKeyWindow, window.isKeyWindow, !hasModals(window) else {
+            return .rejected
+        }
+        if let text = window.firstResponder as? NSTextView, !text.string.isEmpty {
+            return .rejected
+        }
+        guard let index = history.records.lastIndex(where: { $0.design != nil }), !history.records[index...].contains(where: { $0.outgoing }),
+              let card = designCards[history.records[index].id] else {
+            return .rejected
+        }
+        return card.handleKey(name) ? .invoked : .rejected
+    }
+
     public func confirm(_ confirmation: LocalAgentConfirmation, completion: @escaping (LocalAgentPendingConfirmation.Outcome) -> Void) {
         assert(Thread.isMainThread)
         if let preview = confirmation.preview, preview.needsImageMetadata {
@@ -3279,7 +3458,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 return
             }
             let record = stored ?? history.append(outgoing: false, text: draft.text)
-            history.update(id: record.id) { $0.draft = AIAssistantRecord.Draft(chat: draft.chat, action: confirmation.actionTitle, state: .pending, peer: draft.peer, direct: true, tool: draft.tool, params: draft.params) }
+            history.update(id: record.id) {
+                $0.draft = AIAssistantRecord.Draft(chat: draft.chat, action: confirmation.actionTitle, state: .pending, peer: draft.peer, direct: true, tool: draft.tool, params: draft.params)
+                $0.always = LocalAgentAlwaysStored.of(confirmation)
+            }
             if !handOffs.values.map({ $0(false) }).contains(true), let last = handOffs.keys.max() {
                 _ = handOffs[last]?(true)
             }
@@ -3296,6 +3478,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             history.update(id: record.id) {
                 $0.draft = AIAssistantRecord.Draft(chat: draft.chat, action: confirmation.actionTitle, state: .pending, peer: draft.peer, tool: approval == nil ? nil : draft.tool, params: approval == nil ? nil : draft.params)
                 $0.approval = approval
+                $0.always = LocalAgentAlwaysStored.of(confirmation)
             }
             confirmations[record.id] = (confirmation, completion)
             askRemotely(confirmation, record: record.id, expires: expires)
@@ -3309,8 +3492,9 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             _ = history.appendIncoming(file: preview, caption: "")
         }
         let record = history.append(outgoing: false, text: "", widget: AIAssistantRecord.Widget(html: AIAssistantConfirmWidget.html, width: 0, height: 0, data: AIAssistantConfirmWidget.data(confirmation, state: .pending)))
-        if let approval {
-            history.update(id: record.id) { $0.approval = approval }
+        history.update(id: record.id) {
+            $0.approval = approval
+            $0.always = LocalAgentAlwaysStored.of(confirmation)
         }
         confirmations[record.id] = (confirmation, completion)
         askRemotely(confirmation, record: record.id, expires: expires)
@@ -3361,7 +3545,15 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         }
     }
 
-    private func answerApproval(_ id: Int32, approved: Bool) {
+    private func chooseAlways(_ id: Int32) {
+        let offer = confirmations[id]?.confirmation.always ?? history.records.first(where: { $0.id == id })?.always?.offer
+        offer?.choose()
+    }
+
+    private func answerApproval(_ id: Int32, approved: Bool, always: Bool = false) {
+        if approved, always {
+            chooseAlways(id)
+        }
         if confirmations[id] != nil {
             resolveConfirmation(id, approved: approved, state: approved ? .approved : .declined)
             return
@@ -3396,7 +3588,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         if record.draft != nil {
             history.update(id: id) { $0.draft?.direct = true }
         } else {
-            updateActivity(id, data: AIAssistantConfirmWidget.data(pending.confirmation, state: .pending, expires: approval.expires))
+            updateActivity(id, data: AIAssistantConfirmWidget.data(pending.confirmation, state: .pending, expires: approval.expires, always: record.always))
         }
         let awaiting = LocalAgentAwaitingApproval(title: approval.fingerprint.title, expires: Date(timeIntervalSince1970: TimeInterval(approval.expires)))
         if let call = pending.confirmation.call {
@@ -3513,11 +3705,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             if record.draft != nil {
                 history.update(id: record.id) { $0.draft?.direct = true }
             } else {
-                history.update(id: record.id) { $0.widget?.data = AIAssistantConfirmWidget.data(confirmation, state: .pending, expires: approval.expires) }
+                history.update(id: record.id) { $0.widget?.data = AIAssistantConfirmWidget.data(confirmation, state: .pending, expires: approval.expires, always: record.always) }
             }
             if let remote = approval.remote, let draft = record.draft {
                 var asked = confirmation
                 asked.draft = LocalAgentConfirmation.Draft(chat: draft.chat, text: record.text, peer: draft.peer, tool: draft.tool, params: draft.params)
+                asked.always = record.always?.offer
+                asked.oneTime = record.always?.once
+                asked.reset = record.always?.reset
                 let pending = LocalAgentPendingConfirmation(asked, timeout: max(1, expires.timeIntervalSince(now)), now: now, id: remote)
                 observeRemote(pending, record: record.id)
                 LocalAgentRemoteConfirmation.resume(pending)
@@ -3599,6 +3794,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     var canRelease: Bool {
         return releaseHolds.isEmpty
     }
+
+    var historyAvailable: Bool { history.isStorageAvailable }
 
     var historyRecords: [AIAssistantRecord] {
         return history.records
@@ -5756,6 +5953,13 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 media.append(value)
             }
             var attributes: [MessageAttribute] = []
+            if let design = record.design {
+                attributes.append(ChatEmbeddedCardAttribute(designCard(record.id, design)))
+            }
+            if let draft = record.draft, draft.tool == "send_message" || confirmations[record.id]?.confirmation.draft?.tool == "send_message" {
+                let card = AIAssistantConfirmWidget.card(for: draft, sending: sendingDrafts.contains(record.id), always: record.always)
+                attributes.append(ChatAssistantWidgetAttribute(.card(card)))
+            }
             var hasPreparedWidget = false
             var hidesWidget = false
             switch widgetResults[record.id] {

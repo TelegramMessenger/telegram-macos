@@ -6,7 +6,6 @@ import LoomCore
 import LoomTelegram
 import Postbox
 import SwiftSignalKit
-import SystemPermissions
 import TelegramContext
 import TelegramCore
 import TGUIKit
@@ -41,7 +40,7 @@ enum PasscodeSettingsLoomLibrary {
                 default: hasPasscode = true
                 }
                 let laContext = LAContext()
-                update(record(hasPasscode: hasPasscode, timeout: settings.timeout, biometric: laContext.canUseBiometric, useTouchId: additional.useTouchId, walletAvailable: walletAvailable, walletProtection: walletProtection, walletBiometricsAvailable: laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)))
+                update(record(hasPasscode: hasPasscode, timeout: settings.timeout, biometric: true, useTouchId: additional.useTouchId, walletAvailable: walletAvailable, walletProtection: walletProtection, walletBiometricsAvailable: laContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)))
             })
             return { disposable.dispose() }
         }

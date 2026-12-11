@@ -4,6 +4,7 @@ import TelegramTheme
 import TelegramUtils
 import Localization
 
+import HiddenChatHooks
 import InputDataUI
 
 import TGUIKit
@@ -13,8 +14,6 @@ import TelegramCore
 import InAppSettings
 import LoomCore
 import LoomUI
-import HiddenChats
-
 private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
     let _ = (environment.filterPredicates
     |> take(1)
@@ -22,7 +21,7 @@ private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountCont
         guard var filterPredicate = predicateForFilter(filter) else {
             return .complete()
         }
-        let visibility = HiddenChatsContext.context(for: context.account).current
+        let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
         if !visibility.isPrivate {
             filterPredicate.excludePeerIds.formUnion(visibility.hiddenPeerIds)
         }
@@ -51,12 +50,12 @@ func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter
         context.bindings.rootNavigation().push(ChatListFiltersListController(context: context, environment: environment))
     case .addChats:
         guard let current = data else { return }
-        let pickerVisibility = HiddenChatsContext.context(for: context.account).current
+        let pickerVisibility = FeatureHiddenChatsHooks.context(for: context.account).current
         environment.selectPeers(defaultSelectedIds: Set(current.includePeers.peers.filter { pickerVisibility.allowsActivity(from: $0) }), categories: [], limit: 100, limitReachedText: L.chatList.filterIncludeLimitReached, callback: { peerIds in
             return context.engine.peers.updateChatListFiltersInteractively({ filters in
                 var filters = filters
                 guard var updated = data else { return filters }
-                let visibility = HiddenChatsContext.context(for: context.account).current
+                let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
                 updated = sidebarMenuAddingPeers(updated, peerIds: peerIds, keepsUnlisted: { !visibility.isVisible($0) })
                 data = updated
                 let filter = filter.withUpdatedData(updated)
@@ -97,24 +96,20 @@ public final class LeftSidebarView: LiquidGlassView {
     private var record: [String: Value] = [:]
     private var pushed: Value?
     private var contentHeight: CGFloat = 0
+    private var folderDrop: (any SidebarFolderDropTarget)?
 
     var loomView: LoomView? {
         screen?.view
     }
 
-    private static var glassCornerRadius: CGFloat {
-        if #available(macOS 26.0, *) {
-            return 20
-        }
-        return 8
-    }
-    public static let inset = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 0)
+    public static let inset = NSEdgeInsets()
+    public static let contentTop: CGFloat = 8
     public static let windowButtonsSpacing: CGFloat = 30
 
     private var topContentInset: CGFloat = windowButtonsSpacing
 
     public required init(frame frameRect: NSRect) {
-        super.init(frame: frameRect, cornerRadius: LeftSidebarView.glassCornerRadius, hasShadow: false, hasBorder: true, tintAlpha: 0.65)
+        super.init(frame: frameRect, cornerRadius: 0, hasShadow: false, hasBorder: false, tintAlpha: 0.65)
 
         backgroundColor = .clear
 
@@ -133,10 +128,22 @@ public final class LeftSidebarView: LiquidGlassView {
         session.view = self
         let images = LeftSidebarImages(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let libraries = LeftSidebarSession.libraries(session, context: context)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "sidebar.folders", bundle: .module), environment: loom, account: context as AnyObject, frame: listFrame, state: ["m": .record(LoomRecord(["w": .double(Double(bounds.width)), "rows": .list([]), "lo": .int(0)]))], libraries: libraries, images: images, hostTextRegistry: images.titles) else { return }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "sidebar.folders", bundle: .module), environment: loom, account: context as AnyObject, frame: listFrame, state: ["m": .record(LoomRecord(["w": .double(Double(bounds.width)), "rows": .list([]), "lo": .int(0)]))], libraries: libraries, images: images, rendersInitially: false, hostTextRegistry: images.titles) else { return }
+        screen.view.preferLayerBackedListRendering()
+        screen.view.updateNow()
         self.screen = screen
         self.images = images
         addSubview(screen.view, positioned: .below, relativeTo: edit)
+        registerForDraggedTypes(environment.folderDropTypes)
+        folderDrop = environment.makeFolderDropTarget(view: screen.view, targets: { [weak self] in
+            guard let self, let view = self.loomView else { return [] }
+            return self.session.folderDropTargets(in: view)
+        }, appearance: { [weak images] id, snapshots in
+            images?.folderDropAppearance(id, snapshots: snapshots)
+        }, selectionFrame: { [weak self] in
+            guard let self, let view = self.loomView else { return nil }
+            return self.session.selectedFolderFrame(rows: self.record["rows"]?.asList ?? [], in: view)
+        })
         needsLayout = true
     }
 
@@ -211,6 +218,22 @@ public final class LeftSidebarView: LiquidGlassView {
         motion.duration = 0.2
         motion.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         layer.add(motion, forKey: "folderTopInset")
+    }
+
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { folderDrop?.update(sender) ?? [] }
+    public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { folderDrop?.update(sender) ?? [] }
+    public override func draggingExited(_ sender: NSDraggingInfo?) { folderDrop?.exit() }
+    public override func draggingEnded(_ sender: NSDraggingInfo) { folderDrop?.exit() }
+    public override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { !(folderDrop?.update(sender).isEmpty ?? true) }
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { folderDrop?.perform(sender) ?? false }
+
+    public override var isHidden: Bool {
+        didSet { if isHidden { folderDrop?.exit() } }
+    }
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { folderDrop?.exit() }
     }
 
     private var listFrame: NSRect {

@@ -4,7 +4,7 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import UniqueGiftBackground
+import InputDataUI
 
 private func qrStudioFraction(_ value: Double) -> Double {
     return value - floor(value)
@@ -134,13 +134,13 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
             }
         }
 
-        let pattern = UniqueGiftBackgroundContent.Pattern.file(patternFile)
-        if let glyph = UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: pattern.fileId) {
-            self.applySymbolTemplate(glyph.template, animated: false)
+        if let cached = AppActions.perform(.qrStudioCachedPatternGlyph, context, patternFile) ?? nil {
+            self.applySymbolTemplate(cached, animated: false)
         } else {
-            self.symbolDisposable.set((UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: pattern)
-            |> deliverOnMainQueue).start(next: { [weak self] glyph in
-                self?.applySymbolTemplate(glyph.template, animated: true)
+            let signal = AppActions.perform(.qrStudioLoadPatternGlyph, context, patternFile) ?? .complete()
+            self.symbolDisposable.set((signal
+            |> deliverOnMainQueue).start(next: { [weak self] template in
+                self?.applySymbolTemplate(template, animated: true)
             }))
         }
     }

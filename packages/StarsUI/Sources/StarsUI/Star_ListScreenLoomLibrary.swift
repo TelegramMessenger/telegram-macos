@@ -1,20 +1,19 @@
-import AlertsUI
+import ModalAlerts
 import AppAnalytics
 import Cocoa
 import ColorPalette
 import CurrencyFormat
 import DateUtils
 import Foundation
-import HiddenChats
 import InAppPurchaseManager
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
-import LocalAnimations
 import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import PremiumUI
 import SceneEffects
 import ShortPeerRow
 import SwiftSignalKit
@@ -250,7 +249,7 @@ public enum Star_ListScreenLoomLibrary {
 
     private static func overviewValue(_ balance: OverviewBalance) -> Value {
         overviewShape.make([
-            .string(formatCurrencyAmount(balance.ton, currency: LocalTelegramCurrency.ton.rawValue).prettyCurrencyNumber),
+            .string(formatCurrencyAmount(balance.ton, currency: "TON").prettyCurrencyNumber),
             .string(balance.usd),
         ])
     }
@@ -650,7 +649,7 @@ public enum Star_ListScreenLoomLibrary {
                 }))
             }
 
-            let visibility = HiddenChatsContext.context(for: context.account).visibility
+            let visibility = FeatureHiddenChatsHooks.context(for: context.account).visibility
             let transactionRecords = transactions.state |> map(\.transactions) |> distinctUntilChanged
             var transactionRevision = 0
             let projectedTransactions = combineLatest(queue: .mainQueue(), transactionRecords, visibility) |> map { records, visibility in

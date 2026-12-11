@@ -102,6 +102,8 @@ public final class MediaDecodeClient {
         var assetOptions: Data?
         var assetExtension = "mp4"
         var operationTimeout: TimeInterval?
+        var operationDeadline: DispatchTime?
+        var operationTimer: DispatchSourceTimer?
         var initialVideo: MediaDecodeVideoFrame?
         weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput>?
         var id: Int64 = 0
@@ -128,6 +130,8 @@ public final class MediaDecodeClient {
             self.slot = slot; self.key = key; self.input = input; self.ring = ring; self.audio = audio; self.hardware = hardware; self.ignoreEditList = ignoreEditList
         }
 
+        deinit { operationTimer?.cancel() }
+
         func setState(_ state: MediaDecodeStreamState) {
             self.state = state
             if case let .failed(error) = state { readAhead?.fail(error) }
@@ -145,7 +149,8 @@ public final class MediaDecodeClient {
     private var connection: NSXPCConnection?
     private var board: IOSurface?
     private var recoveryScheduled = false
-    private var reusableAudioRings: [IOSurface] = []
+    private var reusableAudioRings: [(surface: IOSurface, purgeable: Bool)] = []
+    private var audioRingSweepScheduled = false
     private var ready = false
     private var generation: UInt64 = 0
     private var entries: [UUID: Entry] = [:]
@@ -189,7 +194,7 @@ public final class MediaDecodeClient {
                 if accepted { MediaDecodePixels.prewarm() }
                 if accepted, self.reusableAudioRings.isEmpty,
                    let ring = MediaDecodeLimits.makeBytes(Int(MDRingSize(MediaDecodeLimits.audioCapacity))) {
-                    self.reusableAudioRings.append(ring)
+                    self.reusableAudioRings.append((ring, false))
                 }
                 if accepted, let standby = self.standby {
                     standby.prepare(timeout: self.timeout, completion: completion)
@@ -406,7 +411,7 @@ public final class MediaDecodeClient {
         }
         if case .remote = entry.input, !entry.boundedLocalInput { return }
         queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
-            guard let self, self.generation == expected, self.entries[token] === entry, entry.recovering else { return }
+            guard let self, self.generation == expected, self.entries[token]?.recovering == true else { return }
             self.disconnect(expected, error: .interrupted)
         }
     }
@@ -489,7 +494,12 @@ public final class MediaDecodeClient {
             }
             var ring: IOSurface?
             if audio {
-                ring = self.reusableAudioRings.popLast() ?? MediaDecodeLimits.makeBytes(Int(MDRingSize(MediaDecodeLimits.audioCapacity)))
+                if let reused = self.reusableAudioRings.popLast(),
+                   !reused.purgeable || reused.surface.setPurgeable([], oldState: nil) == KERN_SUCCESS {
+                    ring = reused.surface
+                } else {
+                    ring = MediaDecodeLimits.makeBytes(Int(MDRingSize(MediaDecodeLimits.audioCapacity)))
+                }
                 guard let ring, MDRingInitialize(ring.baseAddress, ring.allocationSize, MediaDecodeLimits.audioCapacity) else {
                     self.releaseAdmission(audio: audio); completion(nil, .unavailable); return
                 }
@@ -523,11 +533,34 @@ public final class MediaDecodeClient {
     }
 
     private func armTimeout(_ token: UUID, operation: UUID) {
-        if let entry = entries[token], case .remote = entry.input, !entry.firstFrame, !entry.boundedLocalInput { return }
-        let generation = self.generation
-        queue.asyncAfter(deadline: .now() + (entries[token]?.operationTimeout ?? timeout)) { [weak self] in
-            guard let self, self.generation == generation, self.entries[token]?.lifecycle.current == operation else { return }
-            self.disconnect(generation, error: .interrupted)
+        guard let entry = entries[token], entry.lifecycle.current == operation else { return }
+        if case .remote = entry.input, !entry.firstFrame, !entry.boundedLocalInput { return }
+        let deadline = DispatchTime.now() + (entry.operationTimeout ?? timeout)
+        let previous = entry.operationDeadline
+        entry.operationDeadline = deadline
+        if let previous, previous <= deadline { return }
+        if let timer = entry.operationTimer {
+            timer.schedule(deadline: deadline)
+        } else {
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.setEventHandler { [weak self] in self?.checkOperationTimeout(token) }
+            timer.schedule(deadline: deadline)
+            entry.operationTimer = timer
+            timer.resume()
+        }
+    }
+
+    private func checkOperationTimeout(_ token: UUID) {
+        guard let entry = entries[token] else { return }
+        guard let deadline = entry.operationDeadline, entry.lifecycle.current != nil, !entry.recovering else {
+            entry.operationDeadline = nil
+            return
+        }
+        if deadline > .now() {
+            entry.operationTimer?.schedule(deadline: deadline)
+        } else {
+            entry.operationDeadline = nil
+            disconnect(generation, error: .interrupted)
         }
     }
 
@@ -833,14 +866,8 @@ public final class MediaDecodeClient {
     }
 
     private static func attachColor(_ values: [Int64], to buffer: CVPixelBuffer) -> Bool {
-        let matrices: [CFString] = [kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_2020]
-        let primaries: [CFString] = [kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferColorPrimaries_SMPTE_C, kCVImageBufferColorPrimaries_ITU_R_2020]
-        let transfers: [CFString] = [kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferTransferFunction_sRGB, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ, kCVImageBufferTransferFunction_ITU_R_2100_HLG]
-        guard (0 ... 3).contains(values[6]), (0 ... 3).contains(values[7]), (0 ... 4).contains(values[8]), (0 ... 1).contains(values[9]) else { return false }
-        if values[6] > 0 { CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, matrices[Int(values[6]) - 1], .shouldPropagate) }
-        if values[7] > 0 { CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, primaries[Int(values[7]) - 1], .shouldPropagate) }
-        if values[8] > 0 { CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, transfers[Int(values[8]) - 1], .shouldPropagate) }
-        return true
+        guard (0 ... 1).contains(values[9]), (0 ... 1).contains(values[10]) else { return false }
+        return MediaDecodeVideoColor.attach(matrix: values[6], primaries: values[7], transfer: values[8], chromaLeft: values[10] == 1, to: buffer)
     }
 
     fileprivate func releaseFrame(token: UUID, id: Int64, frame: Int64, generation: UInt64) {
@@ -908,10 +935,24 @@ public final class MediaDecodeClient {
 
     private func remove(_ token: UUID, recycleRing: Bool = false) {
         guard let entry = entries.removeValue(forKey: token) else { return }
-        if recycleRing, let ring = entry.ring, reusableAudioRings.count < 4 { reusableAudioRings.append(ring) }
+        if recycleRing, let ring = entry.ring, reusableAudioRings.count < 4 {
+            reusableAudioRings.append((ring, false))
+            if !audioRingSweepScheduled {
+                audioRingSweepScheduled = true
+                queue.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.makeIdleAudioRingsPurgeable() }
+            }
+        }
         entry.lifecycle.close(.closed)
         if let board, let marker = MediaDecodeLimits.marker(board, slot: entry.slot) { MDAtomicStore32(marker, 0) }
         releaseAdmission(audio: entry.audio)
+    }
+
+    private func makeIdleAudioRingsPurgeable() {
+        audioRingSweepScheduled = false
+        for index in reusableAudioRings.indices where !reusableAudioRings[index].purgeable {
+            let surface = reusableAudioRings[index].surface
+            reusableAudioRings[index].purgeable = surface.setPurgeable(.purgeableVolatile, oldState: nil) == KERN_SUCCESS
+        }
     }
 
     public func timing(path: String, fragment: Bool = false, completion: @escaping (Result<MediaDecodeTiming, MediaDecodeError>) -> Void) {

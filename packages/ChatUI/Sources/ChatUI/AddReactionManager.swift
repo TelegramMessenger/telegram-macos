@@ -9,7 +9,9 @@ import TelegramMedia
 import TelegramMediaResources
 import LocalAnimations
 import Localization
-import StarsUI
+import FeatureNavigation
+import InputDataUI
+import SceneEffects
 import TelegramContext
 import InlineStickers
 import Reactions
@@ -222,7 +224,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
                         AppMenu.closeAll()
                         return
                     }
-                    if let controller = Star_ReactionsController(context: context, source: .message(.init(message))) {
+                    if let controller = AppActions.perform(.featureMakeStarReactionsModal, context, message) ?? nil {
                         showModal(with: controller, for: getWindow())
                     }
                     AppMenu.closeAll()
@@ -893,6 +895,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         guard let glassContainer, glassShapes.count == 2 else {
             return
         }
+        finishAppear?()
         let bar = barRect(size: frame.size)
         let tailFinal = glassShapeRects(rect: bar)[1]
         let pill = glassShapes[0]
@@ -908,6 +911,14 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         let savedMask = backgroundView.layer?.mask
         backgroundView.layer?.mask = nil
         backgroundView.layer?.masksToBounds = false
+        let viewport = scrollView.contentView.frame
+        if documentView.frame.width > viewport.width {
+            let horizontalClip = CALayer()
+            let verticalTravel = frame.height + AppMenuCursorAppearanceExtraHeight
+            horizontalClip.frame = viewport.insetBy(dx: 0, dy: -verticalTravel)
+            horizontalClip.backgroundColor = NSColor.black.cgColor
+            scrollView.layer?.mask = horizontalClip
+        }
         scrollView.layer?.masksToBounds = false
         scrollView.contentView.layer?.masksToBounds = false
 
@@ -956,6 +967,7 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
             self.backgroundView.layer?.masksToBounds = true
             self.scrollView.layer?.masksToBounds = true
             self.scrollView.contentView.layer?.masksToBounds = true
+            self.scrollView.layer?.mask = nil
             self.updateLayout(size: self.frame.size, transition: .immediate)
             self.updateScroll()
         }

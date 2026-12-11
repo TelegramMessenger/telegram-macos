@@ -11,7 +11,7 @@
 ## 2. Write the screen
 
 - The document goes in `packages/<Package>/Sources/<Package>/Loom/<area>.<screen>.loom` ([START_HERE §5](../../START_HERE.md#5-creating-a-new-screen)). Logic lives in the file and its library: rows act through `.onTap`, `on open(id)` and `ui.confirm(…)`, and live data comes from `state x = … from library.source()`.
-- Keep the business logic (signals, engine calls, analytics) in a per-screen `<Feature>LoomLibrary.swift`: sources for data, actions for effects, pure functions for Swift-only formatting. Declare new functions in `LoomTelegramLibraries` (`TelegramLibraries.swift`) and add the library to `declarations`.
+- Keep the business logic (signals, engine calls, analytics) in a per-screen `<Feature>LoomLibrary.swift`: sources for data, actions for effects, pure functions for Swift-only formatting. Declare new functions in `TelegramLibraries.json`.
 - Strings come from `l10n("Key")`, colours from theme tokens, images from `loomNamedImages` in `LoomUIInstall.swift`. Never use `theme` or the string accessors in a document.
 - Settings search: the host passes the row id as `state focus`, and the screen runs `on appear() { if focus != "" { ui.reveal(focus) } }` with `.id(…)` on that row.
 - Context menus: every `Row` and `SwitchRow` emits `menu` with its id on right click. Build the items in the document and call `ui.menu("event", items)`.

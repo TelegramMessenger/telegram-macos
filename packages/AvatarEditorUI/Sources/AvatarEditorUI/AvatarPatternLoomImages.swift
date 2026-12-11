@@ -4,7 +4,8 @@ import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import WallpaperMedia
 import TelegramTheme
 import TelegramUtils
 import TGUIKit

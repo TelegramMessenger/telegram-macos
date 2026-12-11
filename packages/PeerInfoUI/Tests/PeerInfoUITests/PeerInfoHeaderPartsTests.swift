@@ -8,15 +8,13 @@ import LoomCore
 
 final class PeerInfoHeaderPartsTests: XCTestCase {
 
-    func testTooltipSizeAndPlacementMatchLegacy() {
+    func testTooltipSizeAndHorizontalPositionMatchLegacy() {
         let size = PeerInfoTooltipLoomLibrary.size(text: NSSize(width: 80, height: 14))
         XCTAssertEqual(size, NSSize(width: 102, height: 27))
         let anchor = NSRect(x: 100, y: 200, width: 20, height: 20)
-        let point = PeerInfoTooltipLoomLibrary.placement(size: size, anchor: anchor, containerWidth: 400, flipped: true)
-        XCTAssertEqual(point.x, 59)
-        XCTAssertEqual(point.y, 170)
-        let clamped = PeerInfoTooltipLoomLibrary.placement(size: size, anchor: NSRect(x: 0, y: 200, width: 20, height: 20), containerWidth: 400, flipped: true)
-        XCTAssertEqual(clamped.x, 10)
+        XCTAssertEqual(PeerInfoTooltipLoomLibrary.horizontalPosition(size: size, anchor: anchor, containerWidth: 400), 59)
+        let leftAnchor = NSRect(x: 0, y: 200, width: 20, height: 20)
+        XCTAssertEqual(PeerInfoTooltipLoomLibrary.horizontalPosition(size: size, anchor: leftAnchor, containerWidth: 400), 10)
     }
 
     func testTooltipPathKeepsItsBoxPinned() {
@@ -30,7 +28,7 @@ final class PeerInfoHeaderPartsTests: XCTestCase {
         guard case let .record(idle) = PeerInfoPhotoEditLoomLibrary.record(dimension: 120, radius: 60, progress: nil, upload: nil) else { return XCTFail("record") }
         XCTAssertEqual(idle["size"]?.asDouble, 120)
         XCTAssertEqual(idle["progress"], .null)
-        XCTAssertEqual(idle["upload"]?.asString, "")
+        XCTAssertEqual(idle["upload"], .null)
         guard case let .record(uploading) = PeerInfoPhotoEditLoomLibrary.record(dimension: 120, radius: 40, progress: 0.5, upload: "peerActions:photo:upload:1") else { return XCTFail("record") }
         XCTAssertEqual(uploading["progress"]?.asDouble, 0.5)
         XCTAssertEqual(uploading["radius"]?.asDouble, 40)

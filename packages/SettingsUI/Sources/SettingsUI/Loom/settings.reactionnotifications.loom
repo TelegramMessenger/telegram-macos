@@ -2,11 +2,12 @@ title "NotificationSettings.Reactions"
 
 import notifications
 import ui
+import tones from "./notification.tones.loom"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 
-state settings = ["loaded": false, "messages": "nobody", "showSender": true, "sound": ""] from notifications.reactions()
+state settings = ["loaded": false, "messages": "nobody"] from notifications.reactions()
 state focus = ""
 
 on appear() { if focus != "" { ui.reveal(focus) } }
@@ -32,12 +33,12 @@ SettingsScreen {
             SectionGap()
             Header(text: l10n("NotificationSettings.Options"))
             Card {
-                SwitchRow(title: l10n("NotificationSettings.Category.ShowSender"), on: settings.showSender, id: "showSender").onTap { notifications.toggleReactionSender() }
+                SwitchRow(title: l10n("NotificationSettings.Category.ShowSender"), on: settings.hideSender != "hide", id: "showSender").onTap { notifications.toggleReactionSender() }
                 RowSeparator()
                 Row(id: "sound") {
                     RowTitle(text: l10n("NotificationSettings.Category.Sound"))
                     Spacer()
-                    RowValue(text: settings.sound).lineLimit(1).padding(leading: 16)
+                    RowValue(text: tones.categoryTitle(settings.sound, settings.appTone, settings.defaultCloud, settings.file)).lineLimit(1).padding(leading: 16)
                     RowNext()
                 }.onTap { notifications.reactionSound() }
             }

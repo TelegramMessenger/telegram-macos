@@ -31,9 +31,15 @@ state hideKey = true
 state editingShortcut = false
 state now = 0 from time.now(500, visible && canRecord() && call.recordingStart != nil)
 
-func microphone() = devices.selected.input == "" ? first(devices.input) : find(devices.input, d => d.id == devices.selected.input)
-func inputValue() = devices.selected.input == "" ? l10n("CallSettings.Device.Default") : (microphone() != nil ? microphone().title : l10n("CallSettings.Device.Default"))
-func outputValue() = find(devices.output, d => d.id == devices.selected.output) != nil ? find(devices.output, d => d.id == devices.selected.output).title : l10n("CallSettings.Device.Default")
+func microphone() {
+    let selected = devices.selected.input ?? ""
+    return selected == "" ? first(devices.input) : find(devices.input, d => d.id == selected)
+}
+func inputValue(mic) = (devices.selected.input ?? "") == "" || mic == nil ? l10n("CallSettings.Device.Default") : mic.title
+func outputValue() {
+    let selected = devices.selected.output ?? ""
+    return find(devices.output, d => d.id == selected).title ?? l10n("CallSettings.Device.Default")
+}
 func peerStatus(p) = p.subscribers != nil ? (p.kind == "channel" ? l10n("VoiceChat.JoinAs.Channel_other", p.subscribers) : (p.kind == "group" ? l10n("VoiceChat.JoinAs.Group_other", p.subscribers) : "")) : ""
 func canRecord() = call.canManage && call.scheduledAt == nil && call.peer != nil && call.callPeer != nil
 func recordTitle() = (call.callPeer.isChannel || call.callPeer.isGigagroup) ? l10n("VoiecChat.Settings.Record.Live.Title") : (call.hasActiveVideo ? l10n("VoiecChat.Settings.Record.Video.Title") : l10n("VoiecChat.Settings.Record.Title"))
@@ -189,7 +195,7 @@ component InputLevel() {
         HStack(spacing: 4) {
             for i in range(20) key i { Image(i < floor(level * 20 / 36) ? "icon.callLevelOn" : "icon.callLevelOff").frame(width: 4, height: 12) }
         }.padding(v: 4, trailing: 4).accessibility(role: "none")
-    }.padding(h: 14).frame(height: 40).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
+    }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().accessibility(l10n("CallSettings.InputLevel"), role: "staticText", value: "\(round(level * 100 / 36))%")
 }
 
 component CheckRow(title, on, id) {
@@ -244,7 +250,7 @@ component RecorderRow() {
             }
         }.padding(v: recording ? 5 : 0).justify(recording ? .start : .center).fillHeight()
         Spacer()
-    }.padding(h: 14).frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("open", "recording") }.id("recording")
+    }.padding(h: rowInset).frame(height: 42).fillWidth().pressColor(.highlight).onTap { emit("open", "recording") }.id("recording")
         .accessibility(title, role: "button")
 }
 
@@ -347,7 +353,7 @@ Screen {
             if before6 { SectionGap() }
             Header(text: l10n("CallSettings.Input.Title"))
             Card(trailing: mic != nil ? 0 : 1) {
-                SelectorRow(title: l10n("CallSettings.Input.Text"), value: inputValue(), id: "input")
+                SelectorRow(title: l10n("CallSettings.Input.Text"), value: inputValue(mic), id: "input")
                 if mic != nil {
                     RowSeparator()
                     InputLevel()

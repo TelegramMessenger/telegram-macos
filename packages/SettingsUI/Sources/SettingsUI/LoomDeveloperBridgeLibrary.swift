@@ -14,6 +14,7 @@ protocol LoomDeveloperBridgeWorkspace: AnyObject {
     var dirty: Bool { get }
     var path: String { get set }
     var notice: String { get set }
+    var editingScreen: String? { get }
     func open(_ key: String, check: Bool)
     func load()
     func publish()
@@ -21,6 +22,11 @@ protocol LoomDeveloperBridgeWorkspace: AnyObject {
 }
 
 extension LoomDeveloperWorkspace: LoomDeveloperBridgeWorkspace {
+    var editingScreen: String? {
+        guard kind == .screen, let key else { return nil }
+        return LoomDeveloperKind.id(key)
+    }
+
     func chooseToolFolder(_ url: URL, completion: @escaping (URL?) -> Void) throws -> () -> Void {
         guard let window else { throw DeveloperBridgeError("closed", "Loom Developer is closed.") }
         let panel = NSOpenPanel()
@@ -182,7 +188,7 @@ final class LoomDeveloperBridgeLibrary {
 
     private func project(_ key: String) throws -> LoomDeveloperProject {
         guard let workspace, let project = workspace.projects.toolProject(key), !workspace.runner.isEditedCopy(key) else {
-            throw DeveloperBridgeError("unknown_project", "Select a Loom Developer folder project. Installed plugins and Telegram screens are not exposed.")
+            throw DeveloperBridgeError("unknown_project", "Select a Loom Developer folder project. Installed plugins are not exposed; change Telegram's own screens with the screen tools.")
         }
         _ = try DeveloperDirectory(project.folder)
         return project
@@ -318,9 +324,78 @@ final class LoomDeveloperBridgeLibrary {
                 ["time": $0.time.timeIntervalSince1970, "text": $0.text, "error": $0.isError] as [String: Any]
             }
         case .docs:
-            result = LoomDocs.lookup("search " + (params["query"] ?? "")) ?? "No matching Loom documentation."
+            docs(request, ticket: ticket)
+            return
+        case .list_screens, .current_screen, .read_screen, .edit_screen, .write_screen, .revert_screen,
+             .read_components, .write_components, .history, .undo, .redo, .goto:
+            try screen(operation, request: request, ticket: ticket)
+            return
         }
         finish(ticket, response: DeveloperWire.response(id: request.id, result: result))
+    }
+
+    private func docs(_ request: DeveloperRequest, ticket: UUID) {
+        let query = request.params["query"] ?? ""
+        let fallback = { LoomDocs.lookup(query) ?? LoomDocs.lookup("search " + query) ?? "No matching Loom documentation." }
+        guard let tool = LoomDeveloperHooks.screenTool else {
+            return finish(ticket, response: DeveloperWire.response(id: request.id, result: fallback()))
+        }
+        tool("loom_docs", ["topic": query]) { [weak self] output in
+            guard let self, self.active, self.pending[ticket] != nil else { return }
+            self.finish(ticket, response: DeveloperWire.response(id: request.id, result: output["text"] as? String ?? fallback()))
+        }
+    }
+
+    static func screenArguments(_ operation: DeveloperMethod, _ params: [String: String]) throws -> [String: Any] {
+        var arguments: [String: Any] = [:]
+        for (key, value) in params {
+            switch key {
+            case "dry_run": arguments[key] = value == "true"
+            case "steps", "version":
+                guard let number = Int(value) else { throw DeveloperBridgeError("invalid_params", "\(key) must be a whole number.") }
+                arguments[key] = number
+            case "edits":
+                guard let decoded = LoomJSON.decodeUTF8(Data(value.utf8), maxBytes: DeveloperWire.screenLimit, maxNodes: 1024, maxDepth: 4),
+                      case let .list(items) = decoded, !items.isEmpty, items.count <= 64 else {
+                    throw DeveloperBridgeError("invalid_params", "edits is a list of {\"old\": text, \"new\": text}.")
+                }
+                arguments[key] = try items.map { item -> [String: Any] in
+                    guard case let .record(fields) = item, case let .string(old)? = fields["old"], Set(fields.keys).isSubset(of: ["old", "new"]) else {
+                        throw DeveloperBridgeError("invalid_params", "Every edit is {\"old\": text, \"new\": text}.")
+                    }
+                    guard let replacement = fields["new"] else { return ["old": old] }
+                    guard case let .string(new) = replacement else { throw DeveloperBridgeError("invalid_params", "Every edit is {\"old\": text, \"new\": text}.") }
+                    return ["old": old, "new": new]
+                }
+            default: arguments[key] = value
+            }
+        }
+        if operation == .edit_screen || operation == .write_screen { arguments["apply"] = true }
+        return arguments
+    }
+
+    private func screen(_ operation: DeveloperMethod, request: DeveloperRequest, ticket: UUID) throws {
+        guard let workspace else { throw Self.closed }
+        guard let tool = LoomDeveloperHooks.screenTool else {
+            throw DeveloperBridgeError("unavailable", "This Telegram build can't change its own screens.")
+        }
+        let arguments = try Self.screenArguments(operation, request.params)
+        if operation.changesScreen, let id = arguments["id"] as? String, workspace.editingScreen == id, workspace.dirty {
+            throw DeveloperBridgeError("unsaved_changes", "Save or discard the open editor's changes to \(id) before changing it from a tool.")
+        }
+        tool("loom_" + operation.rawValue, arguments) { [weak self] output in
+            guard let self, self.active, self.pending[ticket] != nil else { return }
+            do {
+                _ = try self.pairings.authorize(request)
+                if output["ok"] as? Bool == false {
+                    throw DeveloperBridgeError("screen_refused", String((output["error"] as? String ?? "The screen tool failed.").prefix(1500)))
+                }
+                var result = output
+                result["ok"] = nil
+                guard JSONSerialization.isValidJSONObject(result) else { throw DeveloperBridgeError("invalid_response", "The screen tool returned a non-JSON value.") }
+                self.finish(ticket, response: DeveloperWire.response(id: request.id, result: result))
+            } catch { self.finish(ticket, response: DeveloperWire.failure(id: request.id, error)) }
+        }
     }
 
     private func openFolder(_ request: DeveloperRequest, ticket: UUID) throws {

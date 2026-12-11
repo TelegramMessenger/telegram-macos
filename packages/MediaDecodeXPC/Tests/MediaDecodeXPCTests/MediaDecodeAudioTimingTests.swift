@@ -5,6 +5,123 @@ import MediaDecodeTransport
 @testable import MediaDecodeXPC
 
 final class MediaDecodeAudioTimingTests: XCTestCase {
+    func testLocalAudioPacketMemoryAfterClose() throws {
+        guard let count = ProcessInfo.processInfo.environment["MEDIA_PACKET_BENCH_COUNT"].flatMap(Int.init), count > 0 else {
+            throw XCTSkip("Set MEDIA_PACKET_BENCH_COUNT to measure the local audio reader")
+        }
+        let host = MediaDecodeAudioTimingHost()
+        host.pts = 0
+        host.sampleCount = 882
+        defer { host.disconnect(); host.listener.invalidate() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let client = MediaDecodeClient(makeConnection: { NSXPCConnection(listenerEndpoint: host.listener.endpoint) })
+        let opened = expectation(description: "local audio opened")
+        var stream: MediaDecodeStream?
+        client.open(path: url.path, audio: true) { result in
+            stream = try? result.get()
+            opened.fulfill()
+        }
+        wait(for: [opened], timeout: 2)
+        let expected = Data(repeating: 1, count: Int(host.sampleCount) * 4)
+        func read() throws {
+            let reply = DispatchSemaphore(value: 0)
+            var matches = false
+            try XCTUnwrap(stream).read { result in
+                if case let .success(.audio(frame)) = result { matches = frame.data == expected }
+                reply.signal()
+            }
+            XCTAssertEqual(reply.wait(timeout: .now() + 2), .success)
+            XCTAssertTrue(matches)
+        }
+        func heapKiB() -> Int {
+            var stats = malloc_statistics_t()
+            malloc_zone_statistics(nil, &stats)
+            return stats.size_in_use / 1024
+        }
+        for _ in 0 ..< 16 { try read() }
+        let before = heapKiB()
+        let rate = ProcessInfo.processInfo.environment["MEDIA_PACKET_BENCH_RATE"].flatMap(Double.init) ?? 0
+        let started = DispatchTime.now().uptimeNanoseconds
+        for index in 0 ..< count {
+            try read()
+            if rate > 0 {
+                let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1e9
+                let remaining = Double(index + 1) / rate - elapsed
+                if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+            }
+        }
+        let duration = Double(DispatchTime.now().uptimeNanoseconds - started) / 1e6
+        let playing = heapKiB()
+        stream?.close()
+        stream = nil
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
+        let closed = heapKiB()
+        let idle = TimeInterval(ProcessInfo.processInfo.environment["MEDIA_PACKET_BENCH_IDLE"] ?? "") ?? 10.5
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: idle))
+        XCTAssertEqual(host.reads, count + 16)
+        print("MEDIA_PACKET reads=\(count) ms=\(duration) before=\(before) playing=\(playing) closedGrowth=\(closed - before) idleGrowth=\(heapKiB() - before)")
+        withExtendedLifetime(client) {}
+    }
+
+    func testAudioRingPoolFootprintAcrossPlaybackAndIdle() throws {
+        guard let hold = ProcessInfo.processInfo.environment["MEDIA_RING_BENCH_HOLD"].flatMap(TimeInterval.init) else {
+            throw XCTSkip("Set MEDIA_RING_BENCH_HOLD to sample the audio ring pool")
+        }
+        let host = MediaDecodeAudioTimingHost()
+        host.pts = 0
+        host.sampleCount = 8192
+        defer { host.disconnect(); host.listener.invalidate() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let client = MediaDecodeClient(makeConnection: { NSXPCConnection(listenerEndpoint: host.listener.endpoint) })
+        func phase(_ name: String) {
+            print("MEDIA_RING phase=\(name) pid=\(getpid()) reads=\(host.reads)")
+            fflush(stdout)
+            Thread.sleep(forTimeInterval: hold)
+        }
+        func open() throws -> MediaDecodeStream {
+            let opened = expectation(description: "opened")
+            var stream: MediaDecodeStream?
+            client.open(path: url.path, audio: true) { result in
+                stream = try? result.get()
+                opened.fulfill()
+            }
+            wait(for: [opened], timeout: 2)
+            return try XCTUnwrap(stream)
+        }
+        let expected = Data(repeating: 1, count: Int(host.sampleCount) * 4)
+        func read(_ stream: MediaDecodeStream) {
+            let decoded = expectation(description: "decoded")
+            stream.read { result in
+                if case let .success(.audio(frame)) = result { XCTAssertEqual(frame.data, expected) }
+                else { XCTFail("missing audio") }
+                decoded.fulfill()
+            }
+            wait(for: [decoded], timeout: 2)
+        }
+        phase("baseline")
+        var streams: [MediaDecodeStream] = []
+        for _ in 0 ..< 4 {
+            let stream = try open()
+            for _ in 0 ..< MediaDecodeLimits.audioCapacity / expected.count { read(stream) }
+            streams.append(stream)
+        }
+        phase("playing")
+        for stream in streams { stream.close() }
+        streams.removeAll()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        phase("closed")
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+        phase("idle")
+        let resumed = try open()
+        read(resumed)
+        resumed.close()
+        XCTAssertEqual(host.reads, 129)
+    }
+
     func testNativePCMFormatsRetainLayoutAndPrecision() {
         for format in [MediaDecodePCMFormat.int16, .float32, .planarInt16, .planarFloat32] {
             let description = format.description(sampleRate: 48000, channels: 2)

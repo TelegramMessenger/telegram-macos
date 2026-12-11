@@ -21,10 +21,13 @@ Read the legacy controller once and write down three lists in your claim notes:
 
 Don't wait for the main session. When a data source or action doesn't exist yet:
 1. **Announce** in one line in `announcements/<date>-<you>-<library>.md`: name, kind, access.
-2. **Declare** in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`, in an existing library or a new one added to `declarations`:
-   ```swift
-   LoomFunction("settings", kind: .source, access: .app, summary: "Source: …"),
-   LoomFunction("set", ["key", "on"], kind: .action, access: .app, summary: "…"),
+2. **Declare** in `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`, by adding these records to the library's `functions` array.
+
+   ```json
+   [
+     {"name": "settings", "kind": "source", "access": "app", "summary": "Source …"},
+     {"name": "set", "parameters": ["key", "on"], "kind": "action", "access": "app", "summary": "…"}
+   ]
    ```
    - **Access:** `public` for pure, data-free functions that untrusted documents may use; `user` for things a user override may do; `app` for account changes.
    - **Summary:** it becomes the docs, so write it for an agent who has never seen the code.
@@ -122,7 +125,7 @@ Screen {
 | `SectionViewController` with the deleted `CatalinaStyledSegmentController` centre bar (`ChannelStatsSegmentController`: stats / boosts / monetization / stars) | `meta sections = "tabs"` with `state tabs = ["titles": ["Stats.Statistics", "Stats.Boosts"], "selected": 0, "label": "VoiceOver.Stats.Sections"]`, an empty body, and in the Swift host `screen.sectionControllers = [stats, boosts]` (legacy controllers or other Loom screens, with their `analyticsContext` set as the legacy container did) before the screen is shown; `on section(index)` runs after each switch (E-200, stats.sections). Tabs that come and go with data: add `"ids": [...]` (one per title) to the slot and set `screen.sectionControllerProvider = { id in … }` instead of `sectionControllers`; when the ids change the host diffs the sections, keeps the shown child and its scroll, and when that child's id is gone falls back to the nearest earlier id of the old list (else the last), as PeerMediaController did; a `selected` changed in the same update wins (E-213). Swipe-back only on the first section and Tab/two-finger paging come from the host |
 | `ShortPeerRowItem` (peer rows) | `import peers` and `state peers = [] from peers.get(ids)` (the host passes `ids`), then `for p, i in peers { if i > 0 { RowSeparator(inset: photo + 10) }; PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: p.status, statusColor: p.statusColor) }`; `value:` for `.context(text)`, `selectable:`/`checked:` for `.selectable`, `height:`/`photo:` as the legacy item (50/36 by default). For `highlightVerified` rows add `badge: p.badge, mark: p.mark, markWidth: p.markWidth, leftMark: p.leftMark, trust: p.trust` (verified/premium/scam/fake marks, emoji status, left verification icon, VoiceOver trust label; `peers.get` installs the media factory itself). Interaction variants (E-038): `select: "left"/"right"` + `picked` (`.selectable(interaction, side:)`, emits `pick`), `deleting` + `deletable` (`.deletable`, emits `remove`), `tag` + `tagColor` + `tagTap` (`.contextColored`, `badgeAction` emits `tag`), `switchable` + `on`, `actions` (`RightActions`, emits `action`), `button` (`CustomAction`); widen the separator inset by 34 (left select) and 38 (deleting). Decorations (E-095): `inset: 10` for the legacy `.legacy` list rows (Share, recent calls: no card, `VStack(spacing: 1)` on `.card`), `photoBadge:` (`icon.premiumRequiredForward` for `premiumRequired`, at the avatar's corner), `paidBadge: p.paidBadge, paidWidth: p.paidWidth` (`drawStarsPaid`, after the title; `peers.get` fills them from `sendPaidMessageStars`), `monoforum: p.monoforum` (the DIRECT pill; `peers.get` gives a monoforum the main channel's title and avatar), `statusImage:` (`icon.callOutgoing` …, before the status). Story rings, typing, the avatar remove overlay and the community stack are E-136. |
 
-Run `swift run --package-path packages/LoomTelegram loomc-telegram docs prelude` (or `loom docs prelude`) for the exact parameters.
+Run `swift run --package-path packages/LoomTelegramCLI loomc-telegram docs prelude` (or `loom docs prelude`) for the exact parameters.
 
 **Expressions (E-073, E-070, E-074):** write logic in the file, compactly.
 - `let total = sum(items, x => x.price * x.qty)` in views and actions. View lets are evaluated once per update and shared by every use; action lets are block-scoped, and `var` can be reassigned.
@@ -144,7 +147,7 @@ Shape source records so `ui.menu` can use them directly (`title`, `id`). A row's
 ```
 tools/loom/compile-screens.sh                                        # compiles every Loom folder into $TMPDIR/loom-screens to check them
 ../loom-ui-refactoring/tools/testcache.sh "$PWD" --compile-screens   # cached screen compile check
-swift run --package-path packages/LoomTelegram loomc-telegram <file>.loom --prelude-telegram   # check just yours, in 2 s
+swift run --package-path packages/LoomTelegramCLI loomc-telegram <file>.loom --prelude-telegram   # check just yours, in 2 s
 ```
 
 ## 3. The host (2 min)
@@ -189,11 +192,11 @@ Prove the logic without the app. Copy `FrozenAccountFlowTests.swift` or `NumberS
 
 The in-app parity lab needs a legacy side, so it applies only where legacy code remains (chat bubbles and history). For new screens, shots in both themes and a leak check are enough.
 
-- **Lab scene.** Add a packaged `@objc(LoomLabScene_<id>)` scene in the feature package under `#if DEBUG` (or a scene in `Telegram-Mac/app/LoomParityLab.swift` for shared checks): the legacy controller or entries in one window, `LoomScreens.make` in the other, then `capture` and `diff`.
+- **Lab scene.** Add a packaged `@objc(LoomLabScene_<id>)` scene in the feature package under `#if DEBUG` (or a scene in `packages/AppLabs/Sources/AppLabs/LoomParityLab.swift` for shared checks): the legacy controller or entries in one window, `LoomScreens.make` in the other, then `capture` and `diff`.
 - **Sources in the lab:** the lab has no account, but sources that need none (stores, services) still run and overwrite the `state:` you pass. Stub them per screen: `let stubs = LoomTelegramLibraries.registry(); stubs.implementSource("x.y") { _, _, u in u(value); return {} }; screen.libraries = stubs` before the view loads.
 - **Exact pixels for small rounded shapes:** a `Rect().cornerRadius(2)` is rounded by Core Animation and differs from a legacy CG-drawn bar by up to 31/255 at each corner. Register the legacy image instead (`named["icon.x"]` in `telegramLoomContext`) and use `Image("icon.x")`.
 - **Check the result numerically:** `diff.txt` lists regions; for "where and how much", decode both PNGs and print a delta map of a small window (a 30-line Python PNG reader is enough; the system Python has no PIL).
-- **Commit it at once.** Commit the scene in its own small commit and push it straight away (`git commit --only … -- Telegram-Mac/app/LoomParityLab.swift`, then `../loom-ui-refactoring/tools/push-worktree.sh <sha>`). Uncommitted lab hunks block everyone's `../loom-ui-refactoring/tools/sync.sh`.
+- **Commit it at once.** Commit the scene in its own small commit and push it straight away (`git commit --only … -- packages/AppLabs/Sources/AppLabs/LoomParityLab.swift`, then `../loom-ui-refactoring/tools/push-worktree.sh <sha>`). Uncommitted lab hunks block everyone's `../loom-ui-refactoring/tools/sync.sh`.
 - **Build** under `../loom-ui-refactoring/tools/buildlock.sh` with `MACOSX_DEPLOYMENT_TARGET=12.0 -skipPackagePluginValidation`, then run:
   ```
   TG_ISOLATED_PROFILE=1 TG_LOOM_LAB=<dir> TG_LOOM_LAB_SCENE=<scene> <DerivedData>/Build/Products/Debug/Telegram.app/Contents/MacOS/Telegram

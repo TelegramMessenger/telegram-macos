@@ -1,4 +1,6 @@
 import Cocoa
+import Postbox
+import SwiftSignalKit
 import TGUIKit
 import TelegramCore
 import TelegramContext
@@ -13,6 +15,14 @@ public extension AppAction where Input == ChatLocation, Output == ViewController
 
 public extension AppAction where Input == (AccountWithInfo, Bool, (() -> Void)?), Output == ContextMenuItem {
     static var authMakeAccountMenuItem: Self { .init("auth.makeAccountMenuItem") }
+}
+
+public extension AppAction where Input == Set<String>, Output == Signal<[String: StickerPackItem], NoError> {
+    static var authAnimatedEmojies: Self { .init("auth.animatedEmojies") }
+}
+
+public extension AppAction where Input == (PeerId, () -> Void), Output == Void {
+    static var authConfirmLockdownChatNavigation: Self { .init("auth.confirmLockdownChatNavigation") }
 }
 
 public struct AuthUIHooks {

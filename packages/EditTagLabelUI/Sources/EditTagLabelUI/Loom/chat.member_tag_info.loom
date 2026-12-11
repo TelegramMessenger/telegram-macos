@@ -54,13 +54,13 @@ Screen {
     SectionGap().frame(height: 5)
     VStack(alignment: .center, spacing: 0) {
         Text(l10n(titleKey)).font(size: 18, weight: .semibold).color(.text).textAlign(.center)
-            .padding(h: 20, v: 3).id("badge-title")
+            .padding(h: pageInset, v: 3).id("badge-title")
         Text {
             Span(l10n(prefixKey))
             Span(" " + tag).fontSize(12).color(badgeColor)
                 .badge(color(circleColor, opacity: isOwner || isAdmin ? 0.2 : 0))
             Span(l10n(descriptionKey, authorName, groupName))
-        }.font(.body).color(.secondary).textAlign(.center).padding(h: 20, top: 2, bottom: 1).id("description")
+        }.font(.body).color(.secondary).textAlign(.center).padding(h: pageInset, top: 2, bottom: 1).id("description")
     }.fillWidth().pixelCenter("round")
 
     SectionGap().frame(height: 10)
@@ -76,7 +76,7 @@ Screen {
         SectionGap().frame(height: 10)
         VStack(alignment: .center) {
             Text(l10n("UserTag.Info.SetOwnTag")).font(.caption).color(.secondary).textAlign(.center)
-                .padding(h: 20, top: 3, bottom: 4).id("own-tag-hint")
+                .padding(h: pageInset, top: 3, bottom: 4).id("own-tag-hint")
         }.fillWidth().pixelCenter("round")
     }
 }

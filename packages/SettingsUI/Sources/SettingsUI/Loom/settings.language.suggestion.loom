@@ -15,11 +15,22 @@ meta analytics = "app.language_suggestion"
 import ui
 import suggestLanguage
 
-state data = ["ready": false] from suggestLanguage.state()
+state data = nil from suggestLanguage.state()
 state picked = ""
-state layout = ["titleTop": 0, "rowTitleHeight": 0, "separatorHeight": 0]
+state layout = ["titleHeight": 24, "rowTitleHeight": 0, "separatorHeight": 0]
 
-func current() = picked != "" ? picked : data.initial
+func language(code) = last(filterEq(data.languages ?? [], "code", code))
+func suggestedFirst() = contains(["nl", "es", "it", "de", "pt"], data.code)
+func languageRow(id, info) = ["id": id, "code": info.code, "title": info.localizedTitle, "subtitle": info.title]
+func languageRows() {
+    let english = language("en")
+    let suggested = language(data.code)
+    let englishRows = english == nil ? [] : [languageRow("en", english)]
+    let suggestedRows = suggested == nil ? [] : [languageRow("current", suggested)]
+    return suggestedFirst() ? suggestedRows + englishRows : englishRows + suggestedRows
+}
+func initial() = data == nil ? nil : (suggestedFirst() ? language(data.code).code : language("en").code) ?? "en"
+func current() = picked != "" ? picked : initial()
 
 component Separator() {
     Rect().background("suggestionBorder").frame(height: layout.separatorHeight).fillWidth()
@@ -40,18 +51,19 @@ component LanguageRow(row, selected, other = false) {
 
 VStack(spacing: 0) {
     ZStack(alignment: .top) {
-        Text(data.title).font("suggestionTitle").fontSize(14).color(.text).frame(maxWidth: 240).offset(y: layout.titleTop)
-        Text(data.subtitle).font("suggestionSubtitle").fontSize(13).color(.secondary).background(.card).frame(maxWidth: 240).offset(y: 26)
+        Text(data.header).font("suggestionTitle").fontSize(14).color(.text).frame(maxWidth: 240).offset(y: 24 - layout.titleHeight)
+        Text(data.englishHeader).font("suggestionSubtitle").fontSize(13).color(.secondary).background(.card).frame(maxWidth: 240).offset(y: 26)
         VStack(spacing: 0) { Spacer(); Separator() }.frame(height: 50).fillWidth()
     }.pixelCenter("round").frame(height: 50).fillWidth()
     ScrollView {
         VStack(spacing: 0) {
-            if data.ready {
-                for row in data.rows key row.id {
-                    LanguageRow(row: row, selected: row.code == current())
+            if data != nil {
+                let selected = current()
+                for row in slice(languageRows(), 0, 2) key row.id {
+                    LanguageRow(row: row, selected: row.code == selected)
                 }
                 Spacer().frame(height: 5)
-                LanguageRow(row: data.other, selected: false, other: true)
+                LanguageRow(row: ["id": "other", "code": "", "title": data.other, "subtitle": data.englishOther], selected: false, other: true)
             }
         }.fillWidth()
     }.frame(height: 148).fillWidth()

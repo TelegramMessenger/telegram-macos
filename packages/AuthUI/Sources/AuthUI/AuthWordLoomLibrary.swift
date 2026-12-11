@@ -10,7 +10,7 @@ public final class Auth_WordSession {
         let state = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
         var errorRevision = 0
         var locked = false
-        var startsWith = ""
+        var startsWith: String?
         let secret = LoomSecretField()
         var takeNext: ((String) -> Void)?
         var takeError: (() -> Void)?
@@ -38,10 +38,10 @@ public final class Auth_WordSession {
         }
         libraries.implementAction("authWord.edited") { _, _ in
             let word = inputs.secret.text
-            if inputs.startsWith.isEmpty || word.isEmpty || word.hasPrefix(inputs.startsWith) {
-                inputs.takeError?()
-            } else {
+            if let startsWith = inputs.startsWith, !startsWith.isEmpty, !word.isEmpty, !word.hasPrefix(startsWith) {
                 inputs.makeError?(.invalidCode)
+            } else {
+                inputs.takeError?()
             }
         }
         libraries.implementAction("authWord.resend") { _, _ in
@@ -55,25 +55,28 @@ public final class Auth_WordSession {
         inputs.takeError = takeError
         inputs.makeError = makeError
         inputs.takeResend = takeResend
-        let kind: String
-        let startsWith: String
+        let kind: String?
+        let startsWith: String?
         switch codeType {
         case let .phrase(value):
             kind = "phrase"
-            startsWith = value ?? ""
+            startsWith = value
         case let .word(value):
             kind = "word"
-            startsWith = value ?? ""
+            startsWith = value
         default:
-            kind = "word"
-            startsWith = ""
+            kind = nil
+            startsWith = nil
         }
-        let errorKind: String
+        let errorCode: String
         switch error {
-        case .limitExceeded: errorKind = "flood"
-        case .invalidCode: errorKind = "invalid"
-        case .generic, .codeExpired, .invalidEmailToken, .invalidEmailAddress: errorKind = "expired"
-        case nil: errorKind = ""
+        case .limitExceeded: errorCode = "limitExceeded"
+        case .invalidCode: errorCode = "invalidCode"
+        case .generic: errorCode = "generic"
+        case .codeExpired: errorCode = "codeExpired"
+        case .invalidEmailToken: errorCode = "invalidEmailToken"
+        case .invalidEmailAddress: errorCode = "invalidEmailAddress"
+        case nil: errorCode = ""
         }
         if error != nil {
             inputs.errorRevision += 1
@@ -83,10 +86,10 @@ public final class Auth_WordSession {
         inputs.state.set(.record([
             "ready": .bool(true),
             "locked": .bool(locked),
-            "error": .string(errorKind),
+            "error": .string(errorCode),
             "errorRevision": .int(inputs.errorRevision),
-            "kind": .string(kind),
-            "startsWith": .string(startsWith),
+            "kind": kind.map(Value.string) ?? .null,
+            "startsWith": startsWith.map(Value.string) ?? .null,
             "number": .string(phonenumber),
         ]))
     }

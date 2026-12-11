@@ -22,14 +22,15 @@ state valid = false
 
 func url() = storyLink.url(address)
 func loaded() = preview != nil && preview.url == url() && url() != ""
-func card() = loaded() && preview.found && visible ? storyLink.image(address, label, visible, below, large, preview.revision) : nil
+func card() = loaded() && preview.page != nil && visible ? storyLink.image(address, label, visible, below, large, preview.revision) : nil
+func previewLabel(image) = join(filter([image.site, image.headline, image.summary], part => part != ""), ". ")
 
 on change(name) {
-    if name == "preview" && preview != nil && preview.found && preview.url != shownUrl {
+    if name == "preview" && preview.page != nil && preview.url != shownUrl {
         shownUrl = preview.url
-        visible = preview.visible
-        below = preview.below
-        large = preview.large
+        visible = preview.page.visible
+        below = preview.page.below
+        large = preview.page.large
     }
 }
 
@@ -65,21 +66,23 @@ Screen {
         InputRow(text: $label, id: "label", placeholder: l10n("StoriesHooksInstall.LinkLabelPlaceholder"), limit: 80)
     }
     SectionGap().frame(height: 10)
-    if loaded() && preview.found {
+    if loaded() && preview.page != nil {
         let image = card()
         if image != nil {
+            let width = floor(image.pixelWidth / 2)
+            let height = floor(image.pixelHeight / 2)
             HStack(spacing: 0) {
                 Spacer()
-                Image(image.name).frame(width: image.width, height: image.height)
+                Image(image.name).frame(width: width, height: height)
                 Spacer()
-            }.frame(height: image.height + 12).fillWidth().id("preview").accessibility(image.label, role: "image")
+            }.frame(height: height + 12).fillWidth().id("preview").accessibility(previewLabel(image), role: "image")
         }
         Card {
             SwitchRow(title: l10n("StoriesHooksInstall.ShowWebpagePreview"), on: visible, id: "visibility")
             if visible {
                 RowSeparator()
                 SwitchRow(title: l10n("StoriesHooksInstall.PreviewBelowLink"), on: below, id: "position")
-                if preview.hasImage {
+                if preview.page.hasImage {
                     RowSeparator()
                     SwitchRow(title: l10n("StoriesHooksInstall.LargeThumbnail"), on: large, id: "media")
                 }

@@ -30,17 +30,23 @@ final class PeerRatingFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
         XCTAssertEqual(document.title, "Peer.RatingPreview.Title")
         let spans: Value = .list([.record(["text": .string("450 / 800"), "host": .string("rating"), "gen": .int(1)])])
-        let level: Value = .record([
+        let badge: Value = .record([
             "progress": .double(negative ? 0.5 : 0.3),
-            "level": .int(negative ? -1 : 3),
-            "hasNext": .bool(!negative),
             "caption": .record(["spans": spans, "width": .double(60), "height": .double(22)]),
             "crownWidth": .double(24),
-            "badgeX": .double(40),
-            "badgeWidth": .double(116),
-            "a11yValue": .string("450 / 800"),
+            "x": .double(40),
+            "width": .double(115.5),
         ])
-        let rating: Value = .record(["negative": .bool(negative), "own": .bool(own), "title": .string("Alice Smith"), "compactTitle": .string("Alice"), "stars": .int(1250), "pending": .int(pending), "level": level])
+        let stars = negative ? -1_250 : 450
+        let rating: Value = .record([
+            "own": .bool(own), "peer": .record(["user": true, "firstName": "Alice", "lastName": "Smith"]),
+            "level": .int(negative ? -1 : 3), "stars": .int(stars),
+            "nextLevelStars": negative ? .null : .int(800),
+            "pendingStars": .int(stars + pending),
+            "formattedStars": negative ? "-1250" : "450",
+            "formattedNextLevelStars": negative ? .null : "800",
+            "badge": badge,
+        ])
         let runtime = LoomRuntime(document: document, initialState: ["rating": rating], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()

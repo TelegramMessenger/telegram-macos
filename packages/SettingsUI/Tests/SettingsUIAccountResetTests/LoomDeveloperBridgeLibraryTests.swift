@@ -35,6 +35,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         var dirty = false
         var path = "plugin.json"
         var notice = ""
+        var editingScreen: String?
         var selection: ((URL?) -> Void)?
 
         init(root: URL) throws {
@@ -220,6 +221,78 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         XCTAssertTrue(workspace.host.reviews.last?.1.contains("chats.read") == true)
         XCTAssertEqual(workspace.host.registry?.record(project.pluginID)?.digest, first.digest)
         workspace.runner.stop()
+    }
+
+    func testScreenToolsReachTheSharedScreenActionsAfterPairing() throws {
+        var calls: [(String, [String: Any])] = []
+        var results: [String: [String: Any]] = [:]
+        LoomDeveloperHooks.screenTool = { name, params, completion in
+            calls.append((name, params))
+            DispatchQueue.main.async { completion(results[name] ?? ["ok": true]) }
+        }
+        defer { LoomDeveloperHooks.screenTool = nil }
+        XCTAssertEqual(try send("list_screens").code, "unauthorized")
+        XCTAssertEqual(try send("edit_screen", ["id": "main.tabbar", "edits": "[]"]).code, "unauthorized")
+        XCTAssertTrue(calls.isEmpty)
+        let token = try pair("Claude")
+
+        results["loom_list_screens"] = ["ok": true, "screens": [["id": "main.tabbar", "origin": "bundled"]]]
+        let listed = try send("list_screens", token: token)
+        drain()
+        XCTAssertEqual((listed.result?["screens"] as? [[String: String]])?.first?["id"], "main.tabbar")
+        XCTAssertNil(listed.result?["ok"])
+
+        results["loom_edit_screen"] = ["ok": true, "diff": "-a\n+b", "version": 1, "versions": 2, "canUndo": true, "canRedo": false]
+        let edits = #"[{"old":"func shownTabs(items) = items","new":"func shownTabs(items) = filter(items, tab => tab.id != \"contacts\")"}]"#
+        let edited = try send("edit_screen", ["id": "main.tabbar", "edits": edits, "request": "hide contacts", "dry_run": "false"], token: token)
+        drain()
+        XCTAssertEqual(edited.result?["version"] as? Int, 1)
+        XCTAssertEqual(edited.result?["canUndo"] as? Bool, true)
+        let editCall = try XCTUnwrap(calls.last)
+        XCTAssertEqual(editCall.0, "loom_edit_screen")
+        XCTAssertEqual(editCall.1["apply"] as? Bool, true)
+        XCTAssertEqual(editCall.1["dry_run"] as? Bool, false)
+        XCTAssertEqual(editCall.1["request"] as? String, "hide contacts")
+        let sent = try XCTUnwrap(editCall.1["edits"] as? [[String: Any]])
+        XCTAssertEqual(sent.first?["old"] as? String, "func shownTabs(items) = items")
+        XCTAssertEqual(sent.first?["new"] as? String, "func shownTabs(items) = filter(items, tab => tab.id != \"contacts\")")
+
+        _ = try send("undo", ["id": "main.tabbar", "steps": "2"], token: token)
+        _ = try send("goto", ["id": "components", "version": "0"], token: token)
+        drain()
+        XCTAssertEqual(calls.suffix(2).map(\.0), ["loom_undo", "loom_goto"])
+        XCTAssertEqual(calls.suffix(2).first?.1["steps"] as? Int, 2)
+        XCTAssertEqual(calls.last?.1["version"] as? Int, 0)
+        XCTAssertNil(calls.last?.1["apply"])
+
+        results["loom_write_screen"] = ["ok": false, "error": "auth.phone is a locked screen"]
+        let refused = try send("write_screen", ["id": "auth.phone", "source": "Text(\"x\")"], token: token)
+        drain()
+        XCTAssertEqual(refused.code, "screen_refused")
+
+        for bad in [#"{"old":"a"}"#, #"[{"old":1}]"#, #"[{"old":"a","new":"b","extra":"c"}]"#, "[]", "nope"] {
+            let count = calls.count
+            XCTAssertEqual(try send("edit_screen", ["id": "main.tabbar", "edits": bad], token: token).code, "invalid_params", bad)
+            XCTAssertEqual(calls.count, count)
+        }
+
+        workspace.editingScreen = "main.tabbar"
+        workspace.dirty = true
+        XCTAssertEqual(try send("revert_screen", ["id": "main.tabbar"], token: token).code, "unsaved_changes")
+        XCTAssertNotEqual(try send("read_screen", ["id": "main.tabbar"], token: token).code, "unsaved_changes")
+        workspace.dirty = false
+        drain()
+
+        let pendingRevert = try send("revert_screen", ["id": "main.tabbar"], token: token)
+        bridge.remove("Claude")
+        drain()
+        XCTAssertEqual(pendingRevert.code, "unauthorized")
+        XCTAssertEqual(try send("list_screens", token: token).code, "unauthorized")
+
+        LoomDeveloperHooks.screenTool = nil
+        let other = try pair("Codex")
+        XCTAssertEqual(try send("current_screen", token: other).code, "unavailable")
+        XCTAssertEqual((try send("docs", ["query": "start"], token: other).rows.first?["result"] as? String)?.isEmpty, false)
     }
 
     func testManualRunRequiresFolderApprovalBeforeToolMutation() throws {

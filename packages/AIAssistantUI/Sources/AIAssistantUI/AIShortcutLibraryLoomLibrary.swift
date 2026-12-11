@@ -43,6 +43,7 @@ public enum AIShortcutLibraryLoomLibrary {
             guard let shortcut = store.shortcut(args[0].text), let title = args[1].asString else { return }
             var copy = AIShortcut(title: title, icon: shortcut.icon, script: shortcut.script)
             copy.iconFileId = shortcut.iconFileId
+            copy.needsReview = shortcut.needsReview
             store.save(copy)
             shortcuts.changed()
         }
@@ -65,19 +66,20 @@ public enum AIShortcutLibraryLoomLibrary {
 
     public static func value(saved: [AIShortcut], starters: [AIShortcut], pinned: Set<String>, hasContents: Bool, hasChat: Bool) -> Value {
         func row(_ shortcut: AIShortcut) -> Value {
-            .record([
+            let steps = try? AIShortcutScript.parse(shortcut.script).get()
+            return .record([
                 "id": .string(shortcut.id),
                 "title": .string(shortcut.title),
-                "icon": .string(shortcut.displayIcon),
-                "summary": .string(AIShortcutScript.summary(shortcut.script, inChat: false)),
+                "icon": .string(shortcut.icon),
+                "steps": steps.map { .list($0.map { .string($0.step.keyword) }) } ?? .null,
                 "needsChat": .bool(AIShortcutScript.needsChat(shortcut.script)),
-                "pinned": .bool(pinned.contains(shortcut.id)),
             ])
         }
 
         return .record([
             "saved": .list(saved.map(row)),
             "starters": .list(starters.map(row)),
+            "pinned": .record(Dictionary(uniqueKeysWithValues: pinned.map { ($0, .bool(true)) })),
             "hasContents": .bool(hasContents),
             "hasChat": .bool(hasChat),
         ])

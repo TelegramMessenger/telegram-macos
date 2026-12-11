@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-main = (root / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+main = (root / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
 share = (root / 'TelegramShare/SELottiePlayer.swift').read_text()
 
 def section(source, start, end):

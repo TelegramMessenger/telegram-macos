@@ -10,16 +10,19 @@ let package = Package(
     name: "TelegramTheme",
     platforms: [.macOS(.v10_13)],
     products: [
+        .library(name: "FeatureBadgeArtwork", targets: ["FeatureBadgeArtwork"]),
         .library(name: "TelegramTheme", targets: ["TelegramTheme"]),
         .library(name: "TelegramThemeShare", targets: ["TelegramThemeShare"]),
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(path: "../ApiCredentials"),
     ],
     targets: [
+        .target(name: "FeatureBadgeArtwork", dependencies: dependencies + ["TelegramTheme"]),
         .target(
             name: "TelegramTheme",
-            dependencies: dependencies,
+            dependencies: dependencies + [.product(name: "ApiCredentials", package: "ApiCredentials")],
             path: "Sources/TelegramTheme",
             exclude: ["ResourcesQueue.swift"]),
         .target(

@@ -10,7 +10,6 @@ import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
 import AlertsUI
-import WallpaperUI
 import InputDataUI
 import LoomCore
 
@@ -499,7 +498,7 @@ private func appearanceSearchableItems<Context: AccountContextProtocol>(context:
             presentAppearanceSettings(context, present, .fontSize)
         }),
         SettingsSearchableItem(id: .appearance(2), title: L.generalSettings.chatBackground, alternate: synonyms(L.settingsSearch.synonymsAppearanceChatBackground), icon: icon, breadcrumbs: [L.accountSettings.theme], present: { context, _, present in
-            if let modal = ChatWallpaperModalController(context) {
+            if let modal = SettingsHooks.shared.makeChatWallpaperModal(context) {
                 showModal(with: modal, for: context.window)
             }
         }),

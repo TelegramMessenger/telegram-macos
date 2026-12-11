@@ -1,4 +1,4 @@
-component HostTextBlock(s, x, y, f, m = null, fade = false, ins = 0) {
+component HostTextBlock(s, x, y, f, m = null, fade = false, ins = 0, above = false) {
     let textFade = f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : ""
     if f && (f.h || f.rd || f.th || (f.sm && !f.mf)) {
         if f.h {
@@ -15,7 +15,7 @@ component HostTextBlock(s, x, y, f, m = null, fade = false, ins = 0) {
                     Text(spans: s)
                 }
             }.frame(width: f.w, height: f.h).cornerRadius(f.r).clip().offset(x: x, y: y)
-                .animation(m).id(f.block ?? f.k).transition(textFade)
+                .animation(m).id(f.block ?? f.k).transition(textFade).aboveNatives(above)
         } else if f.rd && f.th {
             ZStack(alignment: .topLeading) {
                 Text(spans: s).keyframes(reveal: [f.rf, f.rt], duration: f.rd, restart: f.rs)

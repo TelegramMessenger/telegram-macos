@@ -1,16 +1,16 @@
 import Cocoa
-import FilePanels
+import FilePanelHooks
+import PeerAvatarHooks
+import FeatureNavigation
 import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
 import TelegramUtils
 import TGUIKit
 
@@ -37,12 +37,6 @@ enum CommunityEditLoomLibrary {
         var isCreator: Bool {
             community?.flags.contains(.isCreator) == true
         }
-
-        var resolved: [(peer: EnginePeer, visible: Bool)] {
-            (cachedData?.linkedPeers ?? []).compactMap { link in
-                peers[link.peerId].map { ($0, link.visible ?? true) }
-            }
-        }
     }
 
     struct Upload: Equatable {
@@ -59,6 +53,17 @@ enum CommunityEditLoomLibrary {
         let photo = MetaDisposable()
         let upload = ValuePromise<Upload?>(nil, ignoreRepeated: true)
         var current: Upload?
+        private var language: TelegramLocalization?
+        private var languageRevision = 0
+
+        func localizationRevision() -> Int {
+            let current = appCurrentLanguage
+            if language !== current {
+                language = current
+                languageRevision += 1
+            }
+            return languageRevision
+        }
 
         func setUpload(_ value: Upload?) {
             current = value
@@ -74,48 +79,68 @@ enum CommunityEditLoomLibrary {
         }
     }
 
-    static func avatars(context: any AccountContextProtocol) -> LoomPeerAvatars {
-        LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) { size in
+    static func avatars(context: any AccountContextProtocol) -> any FeaturePeerAvatarSource {
+        FeaturePeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages) { size in
             size.width == 90 ? .avatar(30) : .avatar(.text)
         }
     }
 
-    static func record(_ snapshot: Snapshot, peersLimit: Int, upload: Upload?) -> Value {
-        let linked = snapshot.resolved.map { item in
+    static func record(_ snapshot: Snapshot, peersLimit: Int, upload: Upload?, localizationRevision: Int = 0) -> Value {
+        let community = snapshot.community.map { community in
             Value.record([
-                "id": .string(String(item.peer.id.toInt64())),
-                "avatar": .string(LoomPeerAvatars.name(item.peer.id)),
-                "title": .string(item.peer._asPeer().displayTitle),
-                "members": .int(Int(snapshot.memberCounts[item.peer.id] ?? 0)),
-                "hidden": .bool(!item.visible)
+                "title": .string(community.title),
+                "avatar": .string(FeaturePeerAvatars.name(community.id)),
+                "photoCount": .int(community.photo.count),
+                "adminRights": community.adminRights.map { .int(Int($0.rights.rawValue)) } ?? .null,
+                "isCreator": .bool(community.flags.contains(.isCreator)),
+                "banManageLinkedPeers": community.defaultBannedRights.map { .bool($0.flags.contains(.banManageLinkedPeers)) } ?? .null,
             ])
         }
-        let adminsOnly: Bool = CommunityAddChatsMode(defaultBannedRights: snapshot.community?.defaultBannedRights) == .onlyAdmins
-        let avatar: String = snapshot.community.map { community -> String in LoomPeerAvatars.name(community.id) } ?? ""
-        let hasPhoto: Bool = snapshot.community?.photo.isEmpty == false
-        let progress: Value = upload.map { current -> Value in .double(current.progress) } ?? .null
-        let admins: Int = Int(snapshot.cachedData?.adminsCount ?? 0)
-        let pending: Int = Int(snapshot.cachedData?.pendingRequests ?? 0)
-        let removed: Int = Int(snapshot.cachedData?.kickedCount ?? 0)
+        let cached = snapshot.cachedData.map { cached in
+            Value.record([
+                "adminsCount": cached.adminsCount.map { .int(Int($0)) } ?? .null,
+                "pendingRequests": cached.pendingRequests.map { .int(Int($0)) } ?? .null,
+                "kickedCount": cached.kickedCount.map { .int(Int($0)) } ?? .null,
+                "links": .list(cached.linkedPeers.compactMap { linkRecord($0, snapshot: snapshot) }),
+            ])
+        }
         return .record([
-            "title": .string(snapshot.community?.title ?? ""),
-            "adminsOnly": .bool(adminsOnly),
-            "hasCommunity": .bool(snapshot.community != nil),
-            "avatar": .string(avatar),
+            "community": community ?? .null,
+            "cached": cached ?? .null,
             "stackScale": .double(CommunitySubjectAvatar.stackScale),
-            "hasPhoto": .bool(hasPhoto),
-            "uploading": .bool(upload != nil),
-            "progress": progress,
-            "upload": .string(upload?.image ?? ""),
-            "admins": .int(admins),
-            "pending": .int(pending),
-            "removed": .int(removed),
-            "hasLinkedData": .bool(snapshot.cachedData != nil),
-            "chats": .list(linked),
+            "upload": upload.map { .record(["progress": .double($0.progress), "image": $0.image.map(Value.string) ?? .null]) } ?? .null,
             "limit": .int(peersLimit),
-            "admin": .bool(snapshot.isAdmin),
-            "creator": .bool(snapshot.isCreator)
+            "localizationRevision": .int(localizationRevision),
         ])
+    }
+
+    private static func linkRecord(_ link: CachedCommunityData.CommunityLinkedPeer, snapshot: Snapshot) -> Value? {
+        guard let peer = snapshot.peers[link.peerId] else { return nil }
+        let id = peer.id
+        var fields: [String: Value] = [
+            "id": .string(String(id.toInt64())),
+            "avatar": .string(FeaturePeerAvatars.name(id)),
+            "visible": link.visible.map(Value.bool) ?? .null,
+            "memberCount": snapshot.memberCounts[id].map { .int(Int($0)) } ?? .null,
+        ]
+        switch peer {
+        case let .channel(channel):
+            fields["title"] = .string(channel.title)
+        case let .legacyGroup(group):
+            fields["title"] = .string(group.title)
+        case let .community(community):
+            fields["title"] = .string(community.title)
+        case let .user(user):
+            fields["user"] = .record([
+                "firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null,
+                "phone": user.phone.map(Value.string) ?? .null,
+                "anonymous": .bool(user.id.isAnonymousSavedMessages),
+            ])
+        case .secretChat:
+            break
+        }
+        return .record(fields)
     }
 
     static func make(context: any AccountContextProtocol, communityId: PeerId) -> LoomLibraries {
@@ -134,7 +159,7 @@ enum CommunityEditLoomLibrary {
             let disposable = (signal |> deliverOnMainQueue).start(next: { snapshot, upload in
                 requests.snapshot = snapshot
                 avatars.update(snapshot.peers.values.map { $0._asPeer() } + [snapshot.community].compactMap { $0 })
-                update(record(snapshot, peersLimit: peersLimit, upload: upload))
+                update(record(snapshot, peersLimit: peersLimit, upload: upload, localizationRevision: requests.localizationRevision()))
             })
             return { disposable.dispose() }
         }
@@ -285,13 +310,10 @@ enum CommunityEditLoomLibrary {
     }
 
     private static func pickPhoto(context: any AccountContextProtocol, communityId: PeerId, requests: Requests, picked: LoomPickedImages, call: LoomCall) {
-        filePanel(with: photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { [weak requests, weak picked] paths in
+        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window, completion: { [weak requests, weak picked] paths in
             guard let requests, let picked, let path = paths?.first else { return }
             finishUpload(requests: requests, picked: picked)
-            let prepared = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String?, NoError> in
-                guard let image else { return .single(nil) }
-                return (putToTemp(image: image, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1)
-            }
+            let prepared = AppActions.perform(.communityPreparePhotoToTemp, context, URL(fileURLWithPath: path)) ?? .single(nil)
             requests.photo.set((prepared |> deliverOnMainQueue).start(next: { [weak requests] tempPath in
                 guard let requests else {
                     if let tempPath { removeFile(at: tempPath) }
@@ -312,7 +334,7 @@ enum CommunityEditLoomLibrary {
     }
 
     private static func uploadPhoto(context: any AccountContextProtocol, communityId: PeerId, path: String, requests: Requests, picked: LoomPickedImages, call: LoomCall) {
-        let signal = isolatedImageSignal(URL(fileURLWithPath: path))
+        let signal = (AppActions.perform(.communityDecodePhoto, context, URL(fileURLWithPath: path)) ?? .single(nil))
             |> deliverOnMainQueue
             |> map { [weak requests, weak picked] image -> TelegramMediaResource in
                 if let requests, let picked {
@@ -327,7 +349,7 @@ enum CommunityEditLoomLibrary {
                 context.engine.peers.updatePeerPhoto(peerId: communityId,
                     photo: context.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource(resource)),
                     mapResourceToAvatarSizes: { resource, representations in
-                        mapResourceToAvatarSizes(engine: context.engine, resource: resource, representations: representations)
+                        AppActions.perform(.communityMapAvatarSizes, context, (resource, representations)) ?? .single([:])
                     })
             }
         requests.photo.set((signal |> deliverOnMainQueue).start(next: { [weak requests, weak picked] status in

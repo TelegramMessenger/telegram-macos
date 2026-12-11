@@ -5,7 +5,7 @@ import ThemeSettings
 import InAppSettings
 import TelegramTheme
 import Localization
-import InstantPageUI
+import InstantPageRendering
 import InputView
 import LoomUI
 import SwiftMath

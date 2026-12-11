@@ -3,7 +3,7 @@ import TGUIKit
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AlertsUI
+import BasicAlerts
 import LoomCore
 import LoomUI
 import HiddenChats

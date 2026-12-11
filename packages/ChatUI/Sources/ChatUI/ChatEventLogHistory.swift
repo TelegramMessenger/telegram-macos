@@ -96,14 +96,14 @@ public final class ChatEventLogHistory {
     }
 
     static func compactItem(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> HostedRowItem? {
-        ChatCompactGroupedAudioItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            ?? ChatCompactMediaAudioItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            ?? ChatCompactStickerItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            ?? ChatCompactLocationItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            ?? ChatCompactMediaItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            ?? ChatCompactAttachmentItem.make(size, entry: entry, interaction: interaction, presentation: presentation)
-            ?? ChatCompactTextItem(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: nil)
-            ?? ChatCompactCardItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: nil)
+        if let item = ChatCompactGroupedAudioItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return item }
+        if let item = ChatCompactMediaAudioItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return item }
+        if let item = ChatCompactStickerItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return item }
+        if let item = ChatCompactLocationItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return item }
+        if let item = ChatCompactMediaItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return item }
+        if let item = ChatCompactAttachmentItem.make(size, entry: entry, interaction: interaction, presentation: presentation) { return item }
+        if let item = ChatCompactTextItem(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: nil) { return item }
+        return ChatCompactCardItem.make(size, entry: entry, interaction: interaction, presentation: presentation, channelCommentButton: nil)
     }
 
     private func makeItem(_ row: LoomChatRows.Row, size: NSSize) -> HostedRowItem {

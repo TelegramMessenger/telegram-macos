@@ -37,7 +37,7 @@ component TimezoneRow(zone, checked) {
             }
             Spacer()
             if checked { Image("icon.pollSelected") }
-        }.padding(h: 20).margin(h: 20).pixelCenter("round")
+        }.padding(h: pageInset).margin(h: pageInset).pixelCenter("round")
             .accessibility(zone.title, role: "radioButton", value: checked, help: offset)
             .onTap { ui.done(result(zone)) }
     }

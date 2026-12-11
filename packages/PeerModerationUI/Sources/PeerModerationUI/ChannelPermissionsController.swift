@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import Foundation
 import TGUIKit
 import SwiftSignalKit
@@ -10,9 +11,7 @@ import TelegramTheme
 import Localization
 import InputDataUI
 import ShortPeerRow
-import AlertsUI
-import SelectPeersUI
-import ChatUI
+import BasicAlerts
 import LoomCore
 
 public func stringForGroupPermission(right: TelegramChatBannedRightsFlags, channel: TelegramChannel?) -> String {

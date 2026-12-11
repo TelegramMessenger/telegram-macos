@@ -1,3 +1,9 @@
+let pageInset = 20
+let rowInset = 14
+let headerInset = 34
+let sectionGap = 20
+let listRowHeight = 40
+let cardCornerRadius = 20
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()
 }
@@ -31,17 +37,17 @@ component EmptyState(text = "", header = "", icon = "icon.emptySearch", loading 
 component LoadingState() { EmptyState(loading: true) }
 component LoadingRow(height = 42) { HStack(spacing: 0) { Spinner().padding(leading: 1, top: 1) }.frame(height: height - 1).fillWidth() }
 component RowLoading() { Spinner().color(.grayIcon) }
-component SectionGap() { Spacer().frame(height: 20) }
+component SectionGap() { Spacer().frame(height: sectionGap) }
 component Header(text, selectable = false, tight = false) {
-    Text(text).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: 34, top: tight ? 0 : 4, bottom: tight ? 5 : 7, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 0 : 4, bottom: tight ? 5 : 7, trailing: pageInset)
 }
 component Footer(text, selectable = false, bold = true, tight = false) {
-    Text(text).font(.caption).color(.listGray).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: 34, top: tight ? 5 : 9, bottom: tight ? 0 : 2, trailing: 20)
+    Text(text).font(.caption).color(.listGray).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 5 : 9, bottom: tight ? 0 : 2, trailing: pageInset)
 }
 component Card(trailing = 1) {
     VStack(spacing: 0) {
-        VStack(spacing: 0) { content; Spacer().frame(height: trailing) }.background(.card).cornerRadius(20).clip().fillWidth()
-    }.padding(h: 20)
+        VStack(spacing: 0) { content; Spacer().frame(height: trailing) }.background(.card).cornerRadius(cardCornerRadius).clip().fillWidth()
+    }.padding(h: pageInset)
 }
 component StatsChart(chart, detail = nil) {
     let active = detail.source == chart.source && detail.source != nil ? detail.data : chart
@@ -63,12 +69,12 @@ component StatsChart(chart, detail = nil) {
                 Spacer().frame(height: 10)
                 ChartLegend(series: active.series).fillWidth()
             }
-        }.padding(h: 14, v: 12)
+        }.padding(h: rowInset, v: 12)
     }
 }
-component RowSeparator(inset = 0) { Divider().padding(leading: 14 + inset, trailing: 14) }
-component Row(id, height = 40, enabled = true) {
-    HStack(spacing: 0) { content }.padding(h: 14).frame(minHeight: height).fillWidth().pressColor(.highlight).mask("row").disabled(!enabled).onTap { if enabled { emit("open", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
+component RowSeparator(inset = 0) { Divider().padding(leading: rowInset + inset, trailing: rowInset) }
+component Row(id, height = listRowHeight, enabled = true) {
+    HStack(spacing: 0) { content }.padding(h: rowInset).frame(minHeight: height).fillWidth().pressColor(.highlight).mask("row").disabled(!enabled).onTap { if enabled { emit("open", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
 }
 component RowIcon(name) { Image(name).mask("thumb").padding(top: 2, trailing: 10) }
 component RowTitle(text, color = "text", enabled = true) { Text(text).font(.row).color(enabled ? color : "secondary").padding(bottom: 1) }
@@ -91,7 +97,7 @@ component Radio(selected, selectedImage = "icon.chatToggleSelected", unselectedI
 }
 component SwitchRow(title, on, id, enabled = true, controlled = false) {
     HStack(spacing: 0) { RowTitle(text: title, enabled: enabled); Spacer(); RowSwitch(on: on, enabled: enabled, controlled: controlled) }
-        .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("toggle", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
+        .padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).disabled(!enabled).onTap { if enabled { emit("toggle", id) } else { emit("disabled", id) } }.onMenu { emit("menu", id) }.id(id)
 }
 component SegmentText(title, subtitle) {
     VStack(spacing: 4, alignment: .leading) { Text(title).font(.row).color(.text).lineLimit(2); Text(subtitle).font(.body).color(.secondary).lineLimit(2) }
@@ -109,7 +115,7 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
     }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth().id(id)
 }
 component StepSliderRow(value, steps, id, markers = []) {
-    StepSlider(value: value, steps: steps, markers: markers).padding(h: 14, v: 12).fillWidth().onChange { emit("select", id, newValue) }
+    StepSlider(value: value, steps: steps, markers: markers).padding(h: rowInset, v: 12).fillWidth().onChange { emit("select", id, newValue) }
 }
 component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail = "", editable = false, label = "") {
     let header = showValue != "" || count(markers) > 0
@@ -119,10 +125,10 @@ component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail 
     let spoken = showValue != "" ? showValue : "\(round(value * 100))%"
     ZStack(alignment: .topLeading) {
         if count(markers) > 1 && pill {
-            HStack(spacing: 0) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.pixelCenter().padding(h: 20).frame(height: top).fillWidth().accessibility(role: "none")
+            HStack(spacing: 0) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.pixelCenter().padding(h: pageInset).frame(height: top).fillWidth().accessibility(role: "none")
         }
         if count(markers) > 1 && !pill {
-            HStack(spacing: 0, alignment: .bottom) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.padding(h: 20).frame(height: top - 5).fillWidth().accessibility(role: "none")
+            HStack(spacing: 0, alignment: .bottom) { Text(markers[0]).font(.body).color(.secondary); Spacer(); Text(markers[1]).font(.body).color(.secondary) }.padding(h: pageInset).frame(height: top - 5).fillWidth().accessibility(role: "none")
         }
         if showValue != "" && !pill {
             VStack(spacing: 0) { Text(showValue).font(.row).color(.text).lineLimit(1) }.justify(.end).padding(trailing: -1).frame(height: top - 5).fillWidth().accessibility(role: "none")
@@ -150,7 +156,7 @@ component SelectorRow(title, value, id, arrow = true, enabled = true) {
     HStack(spacing: 0) {
         RowTitle(text: title, enabled: enabled); Spacer()
         if arrow { RowValue(text: value); Image("next").padding(leading: 6).opacity(enabled ? 1 : 0.7) } else { Text(value).font(.row).color(.secondary).padding(top: 1) }
-    }.padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).disabled(!enabled).tapOnPress().onTap { if enabled { emit("select", id) } else { emit("disabled", id) } }.onMenu { if enabled { emit("menu", id) } }.id(id)
+    }.padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).disabled(!enabled).tapOnPress().onTap { if enabled { emit("select", id) } else { emit("disabled", id) } }.onMenu { if enabled { emit("menu", id) } }.id(id)
 }
 component ActionRow(title, id, color = "accent") {
     Row(id: id) { RowTitle(text: title, color: color); Spacer() }
@@ -200,7 +206,7 @@ component ProfileIdentityCard(firstName, lastName, firstId, lastId, id) {
 component SearchRow(text, id = "search", placeholder = "") {
     HStack(spacing: 0) {
         SearchField(placeholder == "" ? l10n("SearchField.Search") : placeholder, text: text).id(id).fillWidth().onChange { emit("search", id, newValue) }
-    }.padding(h: 14, v: 10).frame(height: 50).fillWidth()
+    }.padding(h: rowInset, v: 10).frame(height: 50).fillWidth()
 }
 component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, counter = false, transforms = true, linkHosts = [], placeholderLines = 1, emoji = false, play = "loop") {
     HStack(spacing: 0) {
@@ -264,7 +270,7 @@ component ChatListRowHighlight(fill = "listSelection") {
     HStack(spacing: 0) { Spacer() }.frame(height: 64).fillWidth().background(fill)
         .cornerRadius(14, curve: "continuous").margin(leading: 3, top: 3, trailing: 4).transition("none")
 }
-component ChatListRow(id, avatar, title, text = "", date = "", pinned = false, muted = false, label = "", selected = false) {
+component ChatListRow(id, avatar, title, text = "", spans = nil, typing = "", activity = nil, date = "", pinned = false, muted = false, label = "", selected = false) {
     ZStack(alignment: .topLeading) {
         if selected { ChatListRowHighlight() }
         Image(avatar).frame(width: 50, height: 50).margin(leading: 10, top: 10)
@@ -275,7 +281,20 @@ component ChatListRow(id, avatar, title, text = "", date = "", pinned = false, m
                 Spacer()
                 Text(date).font(size: 12).color(selected ? "listSelectionGray" : "secondary").lineLimit(1).margin(leading: 3).priority(1)
             }.pixelCenter("round").padding(trailing: 2).fillWidth()
-            if text != "" { Text(text).font(size: 13).color(selected ? "listSelectionGray" : "secondary").lineLimit(2).margin(top: 2, trailing: pinned ? 20 : 0) }
+            if typing != "" && activity != nil {
+                let width = activity.width ?? 26
+                HStack(spacing: 0, alignment: .top) {
+                    Media("chatlist-activity:" + id + "#" + typing + (selected ? ":1" : ":0"))
+                        .value(activity.kind ?? 1).frame(width: width, height: activity.height ?? 20)
+                        .offset(y: activity.top ?? -4).disabled(true).accessibility(role: "none")
+                    Text(activity.text).font(size: 13).color(selected ? activity.selectedColor : activity.color).lineLimit(1).grow()
+                        .margin(trailing: 30 - width)
+                }.margin(top: 2).fillWidth()
+            } else if spans != nil && text != "" {
+                Text(spans: spans).font(size: 13).color(selected ? "listSelectionGray" : "secondary").lineLimit(2).margin(top: 2, trailing: pinned ? 20 : 0)
+            } else if text != "" {
+                Text(text).font(size: 13).color(selected ? "listSelectionGray" : "secondary").lineLimit(2).margin(top: 2, trailing: pinned ? 20 : 0)
+            }
         }.padding(leading: 70, top: 8, trailing: 7).fillWidth()
         if pinned { VStack(spacing: 0, alignment: .trailing) { Spacer(); Image("icon.chatListPinned") }.padding(trailing: 10, bottom: 10).fillWidth().fillHeight() }
         if !selected { VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: 70, trailing: 1).fillWidth().fillHeight().transition("none") }
@@ -350,7 +369,7 @@ component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor =
             Spacer()
             ImageButton(image: "icon.inviteLinkMore", width: 20, height: 20, highlightImage: "icon.inviteLinkMoreActive").accessibility(l10n("VoiceOver.Common.More"))
                 .id(id + "More").tapOnPress().onTap { emit("linkMenu", target) }
-        }.padding(h: 14).frame(height: 40).fillWidth().pixelCenter()
+        }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter()
             .background(.surface).cornerRadius(10, curve: "continuous").pressScale(1.03).pressOpacity(1)
             .id(id).accessibility(l10n("VoiceOver.Common.Link"), value: text)
             .onTap { if url != nil { emit("linkCopy", url) } }.onMenu { emit("linkMenu", target) }
@@ -435,7 +454,7 @@ component CodeBlock(code, language = "", color = "accent", fill = "", size = 13,
     }.padding(top: 3)
 }
 component InputError(text) {
-    Text(text).font(.body).color(.red).padding(leading: 34, top: 2, bottom: 2, trailing: 20).transition(.fade)
+    Text(text).font(.body).color(.red).padding(leading: headerInset, top: 2, bottom: 2, trailing: pageInset).transition(.fade)
 }
 component ErrorLabel(text, shown = true) {
     HStack(spacing: 0) { if text != "" { Text(text).font(size: 13).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
@@ -638,7 +657,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                     }
                 }
             } else {
-                if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if spans != nil { Text(spans: spans).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").lineLimit(1).padding(top: spansTop) } else if wrap > 0 { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
+                if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if spans != nil { Text(spans: spans).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").lineLimit(contains(title, "\n") ? 2 : 1).padding(top: spansTop) } else if wrap > 0 { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(size: 13).color(enabled ? (destructive ? "red" : "text@0.85") : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
                 if nameMark != nil {
                     Spacer().frame(width: 2)
                     Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
@@ -859,7 +878,7 @@ component ModalTitleSide(close, rightImage, rightChrome, rightText) {
     HStack(spacing: 0) {
         Rect().frame(width: 20 + (close ? 36 : 0) + (rightImage != "" && rightChrome ? 36 : 0), height: 1)
         if rightImage != "" && !rightChrome { Image(rightImage).opacity(0) }
-        if rightText != "" { Text(rightText).font(size: 13, weight: "medium").lineLimit(1).padding(h: 14).opacity(0) }
+        if rightText != "" { Text(rightText).font(size: 13, weight: "medium").lineLimit(1).padding(h: rowInset).opacity(0) }
     }.accessibility(role: "none")
 }
 component ModalHeader(title = "", subtitle = "", close = true, closeImage = "icon.modalClose", rightImage = "", rightChrome = false, rightText = "", glass = true, height = 56, eventless = false, hideTitle = false) {
@@ -901,14 +920,15 @@ component ModalChromeButton(image, glass = true, action = "") {
 component ModalTextChrome(title, glass = true, action = "") {
     if glass { TextButton(title: title, size: 13, weight: "medium", color: "text", padH: 28, height: 36, scale: 1.03).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } }.glass(radius: 999, appearance: "chrome", interactive: true) } else { TextButton(title: title, size: 13, weight: "medium", color: "text", padH: 28, height: 36, scale: 1.03).onTap { if action == "done" { emit("done") } else if action == "cancel" { emit("cancel") } else if action == "close" { emit("close") } else if action == "right" { emit("right") } else if action == "extra" { emit("extra") } } }
 }
-component ModalWideButton(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true, shadow = false) {
-    if shadow { ModalWideButtonBody(title: title, color: color, height: height, enabled: enabled, background: background, highlight: highlight, action: action, loading: loading, image: image, imageInset: imageInset, capsule: capsule).shadow(color: "black", radius: 8, x: 0, y: -3, opacity: 0.28, path: false) } else { ModalWideButtonBody(title: title, color: color, height: height, enabled: enabled, background: background, highlight: highlight, action: action, loading: loading, image: image, imageInset: imageInset, capsule: capsule) }
+component ModalWideButton(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true, shadow = false, media = "") {
+    if shadow { ModalWideButtonBody(title: title, color: color, height: height, enabled: enabled, background: background, highlight: highlight, action: action, loading: loading, image: image, imageInset: imageInset, capsule: capsule, media: media).shadow(color: "black", radius: 8, x: 0, y: -3, opacity: 0.28, path: false) } else { ModalWideButtonBody(title: title, color: color, height: height, enabled: enabled, background: background, highlight: highlight, action: action, loading: loading, image: image, imageInset: imageInset, capsule: capsule, media: media) }
 }
-component ModalWideButtonBody(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true) {
+component ModalWideButtonBody(title, color = "accent", height = 40, enabled = true, background = "", highlight = "", action = "", loading = false, image = "", imageInset = 6, capsule = true, media = "") {
     Button {
         ZStack(alignment: .center) {
             HStack(spacing: imageInset, alignment: .center) {
                 if image != "" { Image(image) }
+                if media != "" { Media(media).frame(width: 24, height: 24).accessibility(role: "none") }
                 Text(title).font(size: 13, weight: "medium").color(color).lineLimit(1).textAlign(.center).opacity(enabled ? 1 : 0.5).offsetY(image != "" ? -1 : 0)
             }.opacity(loading ? 0 : 1)
             if loading { Spinner().color(.accentText).frame(width: 20, height: 20) }
@@ -937,7 +957,7 @@ component ModalButtons(accept, cancel = "", layout = "single", cancelStyle = "gl
             HStack(spacing: 10) {
                 if cancelStyle == "filled" { ModalWideButton(title: cancel, color: "text", height: 40, background: "text@0.1", highlight: "text@0.16", action: "cancel") } else if glass { ModalWideButton(title: cancel, color: "text", height: 40, action: "cancel").glass(radius: 999, appearance: "chrome", interactive: true) } else { ModalWideButton(title: cancel, color: "text", height: 40, action: "cancel") }
                 if glass { ModalWideButton(title: accept, color: "accentText", height: 40, enabled: enabled, action: "done", loading: loading).glass(radius: 999, tint: destructive ? .red : .accent, interactive: true).shadow(color: "black", radius: shadow ? 8 : 0, x: 0, y: -3, opacity: shadow ? 0.28 : 0, path: false).opacity(hidden ? 0 : 1) } else { ModalWideButton(title: accept, color: "accentText", height: 40, enabled: enabled, background: destructive ? "red" : "", action: "done", loading: loading, shadow: shadow).opacity(hidden ? 0 : 1) }
-            }.padding(h: 20).frame(height: height).fillWidth()
+            }.padding(h: pageInset).frame(height: height).fillWidth()
         }.frame(height: height).fillWidth()
     } else if cancel != "" {
         ZStack(alignment: .topLeading) {
@@ -956,7 +976,7 @@ component ModalButtons(accept, cancel = "", layout = "single", cancelStyle = "gl
         }.frame(height: height).fillWidth()
     }
 }
-component GiftCard(g, width, height, catalog = false, selected = false) {
+component GiftCard(g, width, height, catalog = false, selected = false, showsToggle = true) {
     let side = catalog ? 88 : 80
     let footer = g.price != nil || g.starsLine != nil
     let centered = !catalog && (!footer || (g.market && g.price != nil))
@@ -1016,7 +1036,7 @@ component GiftCard(g, width, height, catalog = false, selected = false) {
         if selected {
             Rect().border("background", 3).cornerRadius(14, curve: "continuous").frame(width: width - 6, height: height - 6).offsetX(3).offsetY(3).transition("fade")
         }
-        if g.toggle != nil { Checkbox(selected: g.toggle).padding(leading: 5, top: 5) }
+        if showsToggle && g.toggle != nil { Checkbox(selected: g.toggle).padding(leading: 5, top: 5) }
     }.frame(width: width, height: height).clip(g.clip).pressScale(1.03).pressOpacity(1)
         .onTap { emit("gift", g.key) }.onMenu { emit("giftMenu", g.key) }
         .accessibility(g.label, role: "button", value: g.value).id(g.id)
@@ -1349,7 +1369,7 @@ component WalletDetailsTable(table, receipt = false, label = "", intro = ["phase
             Rect().fill(.clear).border(line, 1).cornerRadius(20, curve: "continuous").fillWidth().fillHeight()
         }.font(size: 13).cornerRadius(20, curve: "path").clip().fillWidth()
             .accessibility(label, value: spoken ?? t.spoken, role: "group")
-    }.padding(h: 20).id(id)
+    }.padding(h: pageInset).id(id)
 }
 component TrimTimeline(t, id = "timeline", label = l10n("VoiceOver.Media.TrimmedRange")) {
     let p = t.playhead

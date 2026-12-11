@@ -13,6 +13,7 @@ public enum LoomAppMenuHooks {
     public static var emoji: (Any) -> String? = { _ in nil }
     public static var images: ((NSView) -> LoomImageSource?)?
     public static var context: ((TelegramPresentationTheme) -> LoomUIContext?)?
+    public static var menuAnimationIcon: (String) -> ((NSColor, ContextMenuItem) -> AppMenuItemImageDrawable)? = { _ in nil }
 }
 
 final class LoomAppMenuImages: LoomImageSource {
@@ -306,7 +307,11 @@ public final class LoomAppMenu {
         }
         origin.y = max(visible.minY, min(origin.y, visible.maxY - size.height))
         side.setFrame(NSRect(origin: origin, size: size), display: true)
-        side.makeKeyAndOrderFront(nil)
+        if let host = presenter?.windows.first {
+            side.order(.below, relativeTo: host.windowNumber)
+        } else {
+            side.makeKeyAndOrderFront(nil)
+        }
         let leading = origin.x < rect.minX
         side.contentView?.layer?.animateAlpha(from: 0.1, to: 1, duration: 0.2)
         side.contentView?.layer?.animateScaleSpringFrom(anchor: NSPoint(x: leading ? size.width : 0, y: size.height), from: 0.3, to: 1, duration: 0.28, bounce: true)
@@ -398,7 +403,9 @@ public final class LoomAppMenu {
 
     private func entries(_ menu: ContextMenu) -> [LoomMenuEntry] {
         observe(menu)
-        return LoomAppMenu.purify(menu.contextItems).compactMap { entry($0, in: menu) }
+        let items = menu.contextItems
+        items.forEach(observeItem)
+        return LoomAppMenu.purify(items.filter { !$0.isHidden }).compactMap { entry($0, in: menu) }
     }
 
     private func image(_ image: NSImage, size: NSSize) -> String? {
@@ -413,6 +420,7 @@ public final class LoomAppMenu {
     }
 
     private func entry(_ item: ContextMenuItem, in menu: ContextMenu) -> LoomMenuEntry? {
+        guard !item.isHidden else { return nil }
         if item is ContextSeparatorItem {
             return LoomMenuEntry(title: "", separator: true, data: .record(["separator": .bool(true)]))
         }
@@ -443,7 +451,9 @@ public final class LoomAppMenu {
         ]
         if let spans { fields["spans"] = spans }
         if !item.isEnabled { fields["enabled"] = .bool(false) }
-        if item.keyEquivalentValue != .none { fields["key"] = .string(item.keyEquivalentValue.rawValue) }
+        let returnKey = LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask)
+        let key = returnKey ?? item.keyEquivalentValue.rawValue
+        if !key.isEmpty { fields["key"] = .string(key) }
         if !item.removeTail { fields["wrap"] = .int(Int(item.overrideWidth ?? 300)) }
         if let make = item.itemImage {
             if let name = LoomAppMenuHooks.lottie(item, color), LoomAppMenuHooks.hasIcon(name) {
@@ -489,7 +499,18 @@ public final class LoomAppMenu {
         }
         let id = nextId()
         fields["pick"] = .int(id)
-        if let handler = item.handler { handlers[id] = handler }
+        if let handler = item.handler {
+            handlers[id] = { [item] in
+                guard item.isEnabled, !item.isHidden else { return }
+                if returnKey != nil, let event = NSApp.currentEvent, event.type == .keyDown,
+                   event.keyCode == 36 || event.keyCode == 76, !event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
+                    let current = LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask)
+                    let requested = LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: event.modifierFlags)
+                    guard current != nil, current == requested else { return }
+                }
+                handler()
+            }
+        }
         if let hover = item.hover {
             hovers[id] = hover
         }
@@ -501,7 +522,7 @@ public final class LoomAppMenu {
             }
         }
         observeItem(item)
-        var entry = LoomMenuEntry(title: item.title, enabled: item.isEnabled, key: item.keyEquivalentValue.rawValue, data: .null, hovers: item.hover != nil)
+        var entry = LoomMenuEntry(title: item.title, enabled: item.isEnabled, key: key, data: .null, hovers: item.hover != nil)
         attachSubmenu(item, to: &entry, fields: &fields)
         if entry.hasSubmenu {
             entry.picksWithSubmenu = handlers[id] != nil
@@ -587,6 +608,10 @@ public final class LoomAppMenu {
         guard observedItems.insert(ObjectIdentifier(item)).inserted else { return }
         itemObservations.append(item.observe(\.title, options: [.new]) { _, _ in refresh() })
         itemObservations.append(item.observe(\.image, options: [.new]) { _, _ in refresh() })
+        itemObservations.append(item.observe(\.isEnabled, options: [.new]) { _, _ in refresh() })
+        itemObservations.append(item.observe(\.isHidden, options: [.new]) { _, _ in refresh() })
+        itemObservations.append(item.observe(\.keyEquivalent, options: [.new]) { _, _ in refresh() })
+        itemObservations.append(item.observe(\.keyEquivalentModifierMask, options: [.new]) { _, _ in refresh() })
     }
 
     private func attachSubmenu(_ item: ContextMenuItem, to entry: inout LoomMenuEntry, fields: inout [String: Value]) {

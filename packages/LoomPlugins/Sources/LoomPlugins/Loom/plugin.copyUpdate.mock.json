@@ -1,0 +1,6 @@
+{
+  "state": {"heading": "Weather Widget has an update", "detail": "Version 1.3 is available. Your edited copy stays as it is until you choose."},
+  "width": 380,
+  "height": 300,
+  "scenarios": {"dark": {"theme": "dark"}}
+}

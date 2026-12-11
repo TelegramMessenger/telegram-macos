@@ -9,7 +9,6 @@ import LoomTelegram
 // - L116-119: loading row with the VoiceOver.Common.Loading label: asserted (polls_loading, accessibilityLabel)
 // - L120-130, L303: poll rows newest first between section gaps, hosted chat rows: asserted (chat:9, chat:7, kind .media)
 // - L374, L419-421: empty history shows the empty chat placeholder: asserted (polls_empty, Chat.EmptyChat)
-// - L418: chat wallpaper behind bubbles unless embedded in the profile: asserted (wallpaper flag adds the Wallpaper element)
 // - L376-412: scrolling to the end loads older, to the top loads newer, not while loading: asserted (page older/newer, none while loading)
 // - L199-204: choosing options keeps a pending selection without a server call: asserted (vote submit false)
 // - L205-211: submit sends requestMessageSelectPollOption; empty options retract under showModalProgress: asserted dispatch (vote submit true, empty options), server call in PeerMediaPollsLoomLibrary.vote
@@ -41,8 +40,13 @@ final class PeerMediaPollsFlowTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("PeerMediaUI/Sources/PeerMediaUI/Loom/peermedia.polls.loom"), encoding: .utf8)
     }
 
-    private func data(loading: Bool = false, wallpaper: Bool = false, rows: [Value] = []) -> Value {
-        .record(["ready": .bool(true), "loading": .bool(loading), "wallpaper": .bool(wallpaper), "rows": .list(rows)])
+    private func data(rows: [Value]? = [], bubbled: Bool = false, embeddedInProfile: Bool = false) -> Value {
+        .record([
+            "ready": .bool(true),
+            "rows": rows.map(Value.list) ?? .null,
+            "bubbled": .bool(bubbled),
+            "embeddedInProfile": .bool(embeddedInProfile),
+        ])
     }
 
     private func element(_ id: String, in element: Element) -> Element? {
@@ -56,7 +60,7 @@ final class PeerMediaPollsFlowTests: XCTestCase {
         var cancelled = false
         libraries.implementSource("peerMediaPolls.state") { _, _, update in
             publish = update
-            update(self.data(loading: true))
+            update(self.data(rows: nil))
             return { cancelled = true }
         }
         var actions: [String] = []
@@ -79,7 +83,7 @@ final class PeerMediaPollsFlowTests: XCTestCase {
         XCTAssertTrue(actions.isEmpty)
 
         let update = try XCTUnwrap(publish)
-        let history = data(wallpaper: true, rows: [.int(9), .int(7)])
+        let history = data(rows: [.int(9), .int(7)], bubbled: true)
         update(history)
         _ = runtime.flush()
         XCTAssertNil(element("polls_loading", in: runtime.root))
@@ -116,10 +120,14 @@ final class PeerMediaPollsFlowTests: XCTestCase {
         XCTAssertEqual(runtime.value(of: "data"), history)
 
         let withWallpaper = runtime.root.subtreeCount
+        update(data(rows: [.int(9), .int(7)], bubbled: true, embeddedInProfile: true))
+        _ = runtime.flush()
+        let embedded = runtime.root.subtreeCount
+        XCTAssertLessThan(embedded, withWallpaper)
         let olderPage = data(rows: [.int(7), .int(4)])
         update(olderPage)
         _ = runtime.flush()
-        XCTAssertLessThan(runtime.root.subtreeCount, withWallpaper)
+        XCTAssertEqual(runtime.root.subtreeCount, embedded)
         XCTAssertTrue(element("polls_entry_7", in: runtime.root) === older)
         XCTAssertNil(element("polls_entry_9", in: runtime.root))
         XCTAssertNotNil(element("polls_entry_4", in: runtime.root))

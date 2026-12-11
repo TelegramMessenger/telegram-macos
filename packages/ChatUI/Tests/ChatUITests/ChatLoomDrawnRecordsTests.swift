@@ -85,7 +85,7 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         XCTAssertEqual(row["sx"], .double(-16))
 
         guard case let .record(pill) = row["pill"] else { return XCTFail("Expected pill record") }
-        XCTAssertEqual(pill.shape.keys, ["blur", "c", "h", "id", "marks", "ox", "oy", "parts", "r", "w", "wh", "ww", "x", "y"])
+        XCTAssertEqual(pill.shape.keys, ["blur", "c", "h", "id", "marks", "nat", "ox", "oy", "parts", "r", "w", "wh", "ww", "x", "y"])
         XCTAssertEqual(pill["ox"], .double(300))
         XCTAssertEqual(pill["oy"], .double(4))
         XCTAssertEqual(pill["r"], .double(9))
@@ -428,7 +428,8 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         XCTAssertEqual(timer["d"], .double(15))
 
         guard case let .record(vPart) = visualRow["parts"]?.asList?.first else { return XCTFail("Expected visual part") }
-        XCTAssertEqual(vPart.shape.keys, ["immediate", "k", "s", "x", "y"])
+        XCTAssertEqual(vPart.shape.keys, ["f", "immediate", "k", "s", "x", "y"])
+        XCTAssertEqual(vPart["f"], .null)
         XCTAssertEqual(vPart["k"], .string("cap"))
 
         let visualCells = try XCTUnwrap(visualRow["cells"]?.asList)
@@ -438,7 +439,7 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         XCTAssertEqual(stillRec["still"], .bool(true))
 
         guard case let .record(richRec) = visualCells[1] else { return XCTFail("Expected rich cell") }
-        XCTAssertEqual(richRec.shape.keys, ["acc", "bl", "br", "h", "ih", "img", "iw", "ix", "iy", "k", "live", "pb", "pc", "pd", "pi", "pin", "player", "pp", "ps", "px", "py", "sens", "sp", "tl", "tm", "tr", "w", "x", "y"])
+        XCTAssertEqual(richRec.shape.keys, ["acc", "bl", "br", "h", "ih", "img", "iw", "ix", "iy", "k", "live", "pb", "pc", "pd", "pi", "pin", "player", "pp", "protectedImage", "ps", "px", "py", "sens", "sp", "tl", "tm", "tr", "w", "x", "y"])
         guard case let .record(accRec) = richRec["acc"] else { return XCTFail("Expected accessory record") }
         XCTAssertEqual(accRec.shape.keys, ["bf", "blur", "bx", "by", "c", "dh", "di", "digits", "dw", "dx", "dy", "h", "r", "ring", "rp", "rx", "ry", "w", "x", "y"])
         guard case let .record(sensRec) = richRec["sens"] else { return XCTFail("Expected sensitive record") }
@@ -472,7 +473,8 @@ final class ChatLoomDrawnRecordsTests: XCTestCase {
         guard case let .record(audioBubble) = audioRow["bubble"] else { return XCTFail("Expected audio bubble") }
         XCTAssertEqual(audioBubble.shape.keys, ["assetScale", "direct", "fill", "fm", "h", "mask", "slice", "w", "x", "y"])
         guard case let .record(audioText) = audioRow["texts"]?.asList?.first else { return XCTFail("Expected audio text") }
-        XCTAssertEqual(audioText.shape.keys, ["k", "s", "sh", "x", "y"])
+        XCTAssertEqual(audioText.shape.keys, ["f", "k", "s", "sh", "x", "y"])
+        XCTAssertEqual(audioText["f"], .null)
         XCTAssertEqual(audioText["sh"], .bool(true))
         guard case let .record(audioBox) = audioRow["boxes"]?.asList?.first else { return XCTFail("Expected audio box") }
         XCTAssertEqual(audioBox.shape.keys, ["bh", "bi", "bl", "bw", "bx", "by", "c", "h", "r", "w", "x", "y"])

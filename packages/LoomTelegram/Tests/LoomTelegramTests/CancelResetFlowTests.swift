@@ -21,8 +21,10 @@ final class CancelResetFlowTests: XCTestCase {
         find(runtime) { $0.kind == .text }.map { $0.style.text }
     }
 
-    private func code(_ length: Int, _ type: String, next: String, timeout: Int, start: Double = 100) -> Value {
-        .record(["length": .int(length), "type": .string(type), "next": .string(next), "timeout": .int(timeout), "countdownStart": .double(timeout < 0 ? 0 : start)])
+    private func code(_ length: Int, _ type: String, next: String, timeout: Int?, start: Double = 100) -> Value {
+        let option: Value = next == "" ? .null : .int(next == "sms" ? 0 : next == "call" ? 1 : 2)
+        return .record(["length": .int(length), "type": .string(type), "next": option,
+                        "timeout": timeout.map(Value.int) ?? .null, "receivedAt": .double(start)])
     }
 
     private func make(_ calls: @escaping (String) -> Void) throws -> (LoomRuntime, (Value) -> Void, (Int) -> Void) {
@@ -91,12 +93,12 @@ final class CancelResetFlowTests: XCTestCase {
         push(code(6, "call", next: "sms", timeout: 9, start: 2))
         tick(0)
         XCTAssertEqual(texts(runtime).last, "Someone asked to reset **+1 555 0100**.\n\nSending you an SMS in 0:09")
-        push(code(5, "otherSession", next: "sms", timeout: -1))
+        push(code(5, "otherSession", next: "sms", timeout: nil))
         XCTAssertEqual(texts(runtime).last, "Someone asked to reset **+1 555 0100**.\n\nDidn't get the code?")
         push(code(5, "otherSession", next: "other", timeout: 30, start: 3))
         tick(0)
         XCTAssertEqual(texts(runtime).last, "Someone asked to reset **+1 555 0100**.\n\nDidn't get the code?")
-        push(code(5, "sms", next: "", timeout: -1))
+        push(code(5, "sms", next: "", timeout: nil))
         XCTAssertEqual(texts(runtime).last, "Someone asked to reset **+1 555 0100**.")
         XCTAssertEqual(calls, ["requestNext"])
     }
@@ -144,7 +146,7 @@ final class CancelResetFlowTests: XCTestCase {
 
     func testErrorsMapToTheLegacyTexts() throws {
         let (runtime, push, _) = try make { _ in }
-        push(code(5, "sms", next: "", timeout: -1))
+        push(code(5, "sms", next: "", timeout: nil))
         for (error, text) in [("expired", "Code Expired"), ("limitExceeded", "Too many attempts."), ("generic", "An error occurred.")] {
             handle(runtime, "primary")
             handle(runtime, "checked", [.string(error)])
@@ -155,7 +157,7 @@ final class CancelResetFlowTests: XCTestCase {
     func testReturnRespectsTheSendPreferenceAndDoesNotDuplicateRequests() throws {
         var calls: [String] = []
         let (runtime, push, _) = try make { calls.append($0) }
-        push(code(5, "sms", next: "", timeout: -1))
+        push(code(5, "sms", next: "", timeout: nil))
 
         let codeReturn: [Value] = [.string("return"), .string("code")]
         handle(runtime, "input", [.string("code"), .int(3)])

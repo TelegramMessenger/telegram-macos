@@ -5,14 +5,23 @@ meta priority = "medium"
 import developer
 import ui
 
-state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": false, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": false, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomDeveloper": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspectorAvailable": false, "inspector": false, "inspectorInput": false, "loomUpdates": ""] from developer.settings()
+state settings = ["ready": false, "logs": false, "animateInputEmoji": false, "nativeGraphicContext": false, "remoteVideo": true, "remoteAudio": true, "compactMemory": true, "debugWebApp": false, "network": nil, "engine": "mtProtoKit", "activeEngine": "mtProtoKit", "downloads": nil, "showPeerId": false, "newsSkipReadHistory": false, "accessibilityTree": true, "newsFeed": false, "debug": false, "loomTools": false, "loomMockups": false, "loomOverrides": false, "loomPermissions": false, "inspector": nil, "loomUpdates": nil] from developer.settings()
 
 component DevSwitch(title, on, id) {
     HStack(spacing: 0) { Text(title).font(.row).color(.text).lineLimit(1).padding(bottom: 1, trailing: 8); Spacer(); RowSwitch(on: on) }
-        .padding(h: 14).frame(height: 40).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.onMenu { emit("menu", id) }.id(id)
+        .padding(h: rowInset).frame(height: listRowHeight).fillWidth().pressColor(.highlight).onTap { emit("toggle", id) }.onMenu { emit("menu", id) }.id(id)
 }
 
 func engineTitle(engine) = engine == "rust" ? l10n("Developer.Settings.EngineRust") : l10n("Developer.Settings.EngineMtProtoKit")
+
+func loomUpdatesText(status) {
+    let build = "\(status.flavour) \(status.appBuild)"
+    let screens = status.screenCount == 1 ? "screen" : "screens"
+    let installed = status.revision > 0 ? "r\(status.revision), \(status.screenCount) \(screens)" : "app screens"
+    let rejected = map(slice(sort(keys(status.rejected)), 0, 4), id => "\(id) (\(status.rejected[id]))")
+    let suffix = isEmpty(rejected) ? "" : " · rejected " + join(rejected, ", ")
+    return "\(build) · \(installed)\(suffix)"
+}
 
 on select(id) { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) }
 on menu(id) { if id == "engine" { ui.menu("enginePicked", [["title": l10n("Developer.Settings.EngineMtProtoKit"), "id": "mtProtoKit"], ["title": l10n("Developer.Settings.EngineRustRestart"), "id": "rust"]]) } }
@@ -49,11 +58,13 @@ SettingsScreen {
         SectionGap()
         Header(text: l10n("Developer.Settings.Network"))
         Card {
-            DevSwitch(title: l10n("Developer.Settings.ExperimentalNetwork"), on: settings.network, id: "network").onTap { developer.set("network", !settings.network) }
+            let network = settings.network ?? false
+            let downloads = settings.downloads ?? false
+            DevSwitch(title: l10n("Developer.Settings.ExperimentalNetwork"), on: network, id: "network").onTap { developer.set("network", !network) }
             RowSeparator()
             SelectorRow(title: l10n("Developer.Settings.NetworkEngine"), value: settings.engine == settings.activeEngine ? engineTitle(settings.engine) : l10n("Developer.Settings.EngineActive", engineTitle(settings.engine), engineTitle(settings.activeEngine)), id: "engine")
             RowSeparator()
-            DevSwitch(title: l10n("Developer.Settings.ExperimentalDownloads"), on: settings.downloads, id: "downloads").onTap { developer.set("downloads", !settings.downloads) }
+            DevSwitch(title: l10n("Developer.Settings.ExperimentalDownloads"), on: downloads, id: "downloads").onTap { developer.set("downloads", !downloads) }
         }
         SectionGap()
         Header(text: l10n("Developer.Settings.Debugging"))
@@ -76,14 +87,14 @@ SettingsScreen {
             RowSeparator()
             ActionRow(title: l10n("Developer.Settings.Crash"), id: "crash", color: "red").onTap { developer.crash() }
         }
-        if settings.inspectorAvailable {
+        if settings.debug && settings.inspector != nil {
             SectionGap()
             Header(text: l10n("Developer.Settings.DevInspector"))
             Card {
-                DevSwitch(title: l10n("Developer.Settings.DevInspectorEnable"), on: settings.inspector, id: "inspector").onTap { developer.set("inspector", !settings.inspector) }
-                if settings.inspector {
+                DevSwitch(title: l10n("Developer.Settings.DevInspectorEnable"), on: settings.inspector.enabled, id: "inspector").onTap { developer.set("inspector", !settings.inspector.enabled) }
+                if settings.inspector.enabled {
                     RowSeparator()
-                    DevSwitch(title: l10n("Developer.Settings.DevInspectorInput"), on: settings.inspectorInput, id: "inspectorInput").onTap { developer.set("inspectorInput", !settings.inspectorInput) }
+                    DevSwitch(title: l10n("Developer.Settings.DevInspectorInput"), on: settings.inspector.input, id: "inspectorInput").onTap { developer.set("inspectorInput", !settings.inspector.input) }
                 }
             }
             Footer(text: l10n("Developer.Settings.DevInspectorInfo"))
@@ -109,10 +120,10 @@ SettingsScreen {
                 }
             }
         }
-        if settings.loomUpdates != "" {
+        if settings.loomUpdates != nil {
             SectionGap()
             Header(text: l10n("Developer.Settings.LoomUpdates"))
-            Card { Row(id: "loomUpdates") { RowTitle(text: settings.loomUpdates) } }
+            Card { Row(id: "loomUpdates") { RowTitle(text: loomUpdatesText(settings.loomUpdates)) } }
         }
         SectionGap()
         Header(text: l10n("Developer.Settings.ResetApp"))

@@ -63,7 +63,7 @@ component LimitBadge(free, ratio, gradient) {
                 Image("icon.premiumLimitChats").frame(width: 24, height: 24)
                 //TODOLOOM(E-103) Use the rounded system font for the membership count.
                 Text(free).font(size: 20, weight: .bold).color(.white).lineLimit(1)
-            }.padding(h: 20).frame(height: 40).pixelCenter("round")
+            }.padding(h: pageInset).frame(height: 40).pixelCenter("round")
             Spacer().frame(height: 10)
         }.gradient(colors: gradient, angle: 0).mask {
             VStack(spacing: 0) {
@@ -116,7 +116,7 @@ component PremiumLimit(free, maximum) {
         }.frame(height: 40).gradient(colors: gradient, angle: 45).cornerRadius(20, curve: "continuous").clip()
             .pressScale(0.98).pressOpacity(1).onTap { if !submitted { inactiveChannels.upgrade() } }.id("_id_premium")
         Spacer().frame(height: 30)
-    }.padding(h: 20).fillWidth().pixelCenter("round")
+    }.padding(h: pageInset).fillWidth().pixelCenter("round")
 }
 
 FillScreen(bottom: 0) {
@@ -131,7 +131,7 @@ FillScreen(bottom: 0) {
                             Text(l10n("InactiveChannels.BlockHeader")).font(size: 14, weight: .medium).lineLimit(3)
                         }
                         Text(l10n(reason)).font(.body).markdown("medium")
-                    }.padding(h: 14, v: 12).fillWidth().id("_id_text")
+                    }.padding(h: rowInset, v: 12).fillWidth().id("_id_text")
                 } else {
                     PremiumLimit(free: data.freeLimit, maximum: data.premiumLimit)
                 }

@@ -14,10 +14,12 @@ enum DiscussionSetLoomLibrary {
     }
 
     private static func record(_ peer: Peer) -> Value {
-        .record([
-            "title": .string(peer.displayTitle),
+        let hasRawTitle = peer is TelegramChannel || peer is TelegramGroup || peer is TelegramCommunity
+        return .record([
+            "title": hasRawTitle ? .string(peer.rawDisplayTitle) : .null,
+            "fallbackTitle": hasRawTitle ? .null : .string(peer.displayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "public": .bool(peer.addressName != nil)
+            "addressName": peer.addressName.map(Value.string) ?? .null
         ])
     }
 }

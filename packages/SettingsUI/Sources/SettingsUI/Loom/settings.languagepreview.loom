@@ -11,11 +11,30 @@ import ui
 state code = ""
 state name = ""
 state official = true
-state percent = ""
+state totalStringCount = nil
+state translatedStringCount = nil
+
+func roundToFloat32(value) {
+    let magnitude = abs(value)
+    let exponent = find(range(-30, 39), power => magnitude < pow(2, power))
+    let unit = pow(2, exponent - 24)
+    let units = magnitude / unit
+    let lower = floor(units)
+    let rounded = units - lower == 0.5 && lower % 2 == 0 ? lower : round(units)
+    return (value < 0 ? -rounded : rounded) * unit
+}
+
+func translatedPercent(translated, total) {
+    let ratio = roundToFloat32(roundToFloat32(translated) / roundToFloat32(total))
+    let percent = roundToFloat32(ratio * 100)
+    return str(percent < 0 ? ceil(percent) : floor(percent))
+}
+
+func translationProgress(translated, total) = total == nil || translated == nil ? "" : (total > 0 ? translatedPercent(translated, total) : "0")
 
 on primary() { ui.done(); language.apply(code) }
 
 Screen {
     SectionGap().frame(height: 10)
-    Text(official ? l10n("ApplyLanguage.ChangeLanguageOfficialText", name) : l10n("ApplyLanguage.ChangeLanguageUnofficialText1", name, percent)).font("languagePreviewBody").fontSize(11.5).color(.text).markdown("bold").textAlign(.center).onLink { language.openPlatform(code) }.padding(h: 27, top: 6, bottom: 5).fillWidth()
+    Text(official ? l10n("ApplyLanguage.ChangeLanguageOfficialText", name) : l10n("ApplyLanguage.ChangeLanguageUnofficialText1", name, translationProgress(translatedStringCount, totalStringCount))).font("languagePreviewBody").fontSize(11.5).color(.text).markdown("bold").textAlign(.center).onLink { language.openPlatform(code) }.padding(h: 27, top: 6, bottom: 5).fillWidth()
 }

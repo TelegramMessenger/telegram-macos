@@ -417,7 +417,7 @@ component PackTabButton(tab, removable) {
 
 component TabsBar() {
     VStack(spacing: 0) {
-        ScrollView(.horizontal, reveal: activeTab) {
+        ScrollView(.horizontal, reveal: activeTab, wheel: "horizontal") {
             Spacer().frame(width: isPopup() ? 4 : 6, height: 36)
             if data.hasRecentTab {
                 let selected = activeTab == "recent"
@@ -437,7 +437,7 @@ component TabsBar() {
                 if selected {
                     ZStack {
                         Rect().fill(segmentsSelectionFill()).fillWidth().frame(height: 36).cornerRadius(18).matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
-                        ScrollView(.horizontal, reveal: "segTab." + str(activeSegment)) {
+                        ScrollView(.horizontal, reveal: "segTab." + str(activeSegment), wheel: "horizontal") {
                             for seg in data.segments key seg.id {
                                 let segSelected = activeSegment == seg.id
                                 ZStack {
@@ -498,7 +498,7 @@ component SearchBar() {
             }
             if showCategories {
                 Spacer()
-                ScrollView(.horizontal, reveal: "cat." + selectedCategory) {
+                ScrollView(.horizontal, reveal: "cat." + selectedCategory, wheel: "horizontal") {
                     for cat in data.categories key cat.id {
                         let isSel = selectedCategory == cat.id
                         ZStack {

@@ -1,6 +1,6 @@
 import Cocoa
 import TGUIKit
-import TelegramMedia
+import LottiePlayer
 import TelegramTheme
 import SceneEffects
 

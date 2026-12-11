@@ -7,7 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -18,10 +18,11 @@ public enum PeerInfoPhotoLoomLibrary {
         libraries.implementSource("peerInfo.photoConfirmation") { _, call, update in
             guard let origin = call.origin as? NSView, let screen = LoomScreenController.owner(of: origin) else { return {} }
             let account = context.account
-            let preview = combineLatest(getPeerView(peerId: peerId, postbox: account.postbox), thumbnail)
+            let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            let preview = combineLatest(peer, thumbnail)
             let disposable = (preview |> deliverOnMainQueue).start(next: { [weak screen] peer, thumbnail in
                 guard let screen else { return }
-                guard let user = peer as? TelegramUser else {
+                guard case let .user(user)? = peer else {
                     screen.images = nil
                     update(.null)
                     return
@@ -34,7 +35,10 @@ public enum PeerInfoPhotoLoomLibrary {
                     screen.images = images
                 }
                 update(.record([
-                    "name": .string(user.compactDisplayTitle),
+                    "firstName": user.firstName.map(Value.string) ?? .null,
+                    "lastName": user.lastName.map(Value.string) ?? .null,
+                    "phone": user.phone.map(Value.string) ?? .null,
+                    "anonymous": .bool(user.id.isAnonymousSavedMessages),
                     "current": .string(images.current),
                     "proposed": .string(images.proposed),
                 ]))

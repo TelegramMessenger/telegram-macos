@@ -62,6 +62,60 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertEqual(reads, 1)
     }
 
+    func testServiceColorMetadataOnTheSurfaceIsNeverRead() throws {
+        guard MediaDecodeLimits.makeBoard() != nil else { throw XCTSkip("IOSurface unavailable") }
+        let host = MediaDecodeTestHost()
+        defer { host.disconnect(); host.listener.invalidate() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var pixel: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, 2, 2, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pixel), kCVReturnSuccess)
+        let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(try XCTUnwrap(pixel))?.takeUnretainedValue())
+        let hostile = Data(repeating: 0x41, count: 4096) as CFData
+        IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile)
+        IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
+        IOSurfaceSetValue(surface, "IOSurfaceTransferFunction" as CFString, kCVImageBufferTransferFunction_ITU_R_709_2)
+        IOSurfaceSetValue(surface, "IOSurfaceYCbCrMatrix" as CFString, kCVImageBufferYCbCrMatrix_ITU_R_601_4)
+        IOSurfaceSetValue(surface, "IOSurfaceColorPrimaries" as CFString, kCVImageBufferColorPrimaries_P3_D65)
+        IOSurfaceSetValue(surface, "IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)
+        host.openFrame = (surface, MediaDecodeWire.encode([0, 1, 30, 0, 0, 1, 2, 1, 1, 0, 1, 0, 0, 0]))
+        host.shouldReplyToOpen = { _, board, slot in
+            MediaDecodeLimits.writeMetadata([2, 2, 0, 0, 1, 1, 0, Int64(bitPattern: 1.0.bitPattern), 0, 0, 0, 0, 0, 0, 0, Int64(bitPattern: 30.0.bitPattern)], board: board, slot: slot)
+        }
+        host.readOutput = { _ in (0, nil) }
+        let client = MediaDecodeClient(makeConnection: { NSXPCConnection(listenerEndpoint: host.listener.endpoint) })
+        let done = expectation(description: "initial video")
+        var delivered: CVPixelBuffer?
+        client.open(path: url.path, audio: false) { result in
+            guard let stream = try? result.get() else { XCTFail("open failed"); done.fulfill(); return }
+            stream.read { result in
+                if case let .success(.video(frame)) = result { delivered = frame.pixelBuffer }
+                stream.close()
+                done.fulfill()
+            }
+        }
+        wait(for: [done], timeout: 2)
+        let buffer = try XCTUnwrap(delivered)
+        XCTAssertNil(IOSurfaceCopyValue(surface, kIOSurfaceICCProfile))
+        XCTAssertNil(IOSurfaceCopyValue(surface, "IOSurfaceGammaLevel" as CFString))
+        XCTAssertFalse((IOSurfaceCopyValue(surface, kIOSurfaceColorSpace) as? Data) == (hostile as Data))
+        XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceYCbCrMatrix" as CFString) as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
+        XCTAssertEqual(IOSurfaceCopyValue(surface, "IOSurfaceColorPrimaries" as CFString) as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
+        let attachments = try XCTUnwrap(CVBufferGetAttachments(buffer, .shouldPropagate) as? [String: Any])
+        XCTAssertNil(attachments[kCVImageBufferICCProfileKey as String])
+        XCTAssertNil(attachments[kCVImageBufferGammaLevelKey as String])
+        XCTAssertEqual(attachments[kCVImageBufferTransferFunctionKey as String] as? String, kCVImageBufferTransferFunction_sRGB as String)
+        XCTAssertEqual(attachments[kCVImageBufferYCbCrMatrixKey as String] as? String, kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
+        XCTAssertEqual(attachments[kCVImageBufferColorPrimariesKey as String] as? String, kCVImageBufferColorPrimaries_ITU_R_709_2 as String)
+        XCTAssertEqual(attachments[kCVImageBufferChromaLocationTopFieldKey as String] as? String, kCVImageBufferChromaLocation_Left as String)
+        let space = attachments[kCVImageBufferCGColorSpaceKey as String] as! CGColorSpace
+        XCTAssertEqual(MediaDecodeImages.videoColorSpaceIndex(space)?.transfer, 1)
+        if #available(macOS 10.15, *) {
+            XCTAssertEqual(attachments[kCVImageBufferAlphaChannelModeKey as String] as? String, kCVImageBufferAlphaChannelMode_StraightAlpha as String)
+        }
+    }
+
     func testVideoBootstrapRejectsTruncatedAndNonVideoMetadata() {
         let values: [Int64] = [0, 1, 30, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0]
         XCTAssertEqual(MediaDecodeOpenReply.video(MediaDecodeWire.encode(values)), values)
@@ -172,12 +226,24 @@ final class MediaDecodeClientTests: XCTestCase {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) { closed.fulfill() }
         wait(for: [closed], timeout: 2)
         XCTAssertEqual(closeReplies.count, 1)
+        var state = IOSurfacePurgeabilityState()
+        XCTAssertEqual(rings[0].setPurgeable(.purgeableKeepCurrent, oldState: &state), KERN_SUCCESS)
+        XCTAssertEqual(state, [])
         closeReplies.removeFirst()()
         let drained = expectation(description: "close consumed")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) { drained.fulfill() }
         wait(for: [drained], timeout: 2)
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while state.isEmpty && Date() < deadline {
+            XCTAssertEqual(rings[0].setPurgeable(.purgeableKeepCurrent, oldState: &state), KERN_SUCCESS)
+            if state.isEmpty { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        XCTAssertEqual(rings[0].setPurgeable(.purgeableEmpty, oldState: &state), KERN_SUCCESS)
+        XCTAssertTrue(state == .purgeableVolatile || state == .purgeableEmpty)
         let third = try openStream()
         XCTAssertEqual(rings.count, 3)
+        XCTAssertEqual(rings[2].setPurgeable(.purgeableKeepCurrent, oldState: &state), KERN_SUCCESS)
+        XCTAssertEqual(state, [])
         XCTAssertEqual(IOSurfaceGetID(rings[0]), IOSurfaceGetID(rings[2]))
         second.close(); third.close()
     }
@@ -461,6 +527,41 @@ final class MediaDecodeClientTests: XCTestCase {
         wait(for: [contacted], timeout: 0.3)
     }
 
+    func testSlowReadGetsItsOwnDeadlineAfterAFastOpen() throws {
+        let host = MediaDecodeTestHost()
+        defer { host.disconnect(); host.listener.invalidate() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let timedOut = expectation(description: "unanswered read timed out")
+        let client = MediaDecodeClient(onDisconnect: { _, _ in
+            timedOut.fulfill()
+        }, makeConnection: { NSXPCConnection(listenerEndpoint: host.listener.endpoint) })
+        client.timeout = 0.4
+        let opened = expectation(description: "opened")
+        var stream: MediaDecodeStream?
+        client.open(path: url.path, audio: false) { result in
+            stream = try? result.get()
+            opened.fulfill()
+        }
+        wait(for: [opened], timeout: 2)
+        let value = try XCTUnwrap(stream)
+        defer { value.close() }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+        host.readDelay = 0.25
+        let finished = expectation(description: "read crossed old deadline")
+        value.read { result in
+            if case .failure = result { XCTFail("Read timed out before its own deadline") }
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 2)
+        host.shouldReplyToRead = { _ in false }
+        let started = ProcessInfo.processInfo.systemUptime
+        value.read { _ in }
+        wait(for: [timedOut], timeout: 2)
+        XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - started, 0.39)
+    }
+
     func testHealthyIdleStreamReopensAfterHelperInterruption() throws {
         guard MediaDecodeLimits.makeBoard() != nil else { throw XCTSkip("IOSurface allocation is unavailable") }
         let host = MediaDecodeTestHost()
@@ -468,6 +569,15 @@ final class MediaDecodeClientTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data([1]).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
+        func openInputDescriptors() throws -> Int {
+            var input = stat()
+            XCTAssertEqual(stat(url.path, &input), 0)
+            return try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").compactMap(Int32.init).filter { descriptor in
+                var candidate = stat()
+                return fstat(descriptor, &candidate) == 0 && candidate.st_dev == input.st_dev && candidate.st_ino == input.st_ino
+            }.count
+        }
+        let baseline = try openInputDescriptors()
         let opened = expectation(description: "opened")
         let recovered = expectation(description: "reopened")
         let recoveryStarted = expectation(description: "idle recovery notification")
@@ -519,7 +629,22 @@ final class MediaDecodeClientTests: XCTestCase {
             read.fulfill()
         }
         wait(for: [read], timeout: 2)
+        let recoveredDescriptors = try openInputDescriptors()
         stream?.close()
+        stream = nil
+        if ProcessInfo.processInfo.environment["MEDIA_RECOVERY_BENCH"] != nil {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+            let closed = try openInputDescriptors()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+            let idle = try openInputDescriptors()
+            print("MEDIA_RECOVERY_FILES baseline=\(baseline) open=\(recoveredDescriptors) closed=\(closed) idle=\(idle)")
+        }
+        XCTAssertGreaterThan(recoveredDescriptors, baseline)
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while try openInputDescriptors() > baseline && Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        XCTAssertEqual(try openInputDescriptors(), baseline)
     }
 
     func testPrewarmedStandbyRecoversHealthyStreamsBeforeColdRelaunchCompletes() throws {
@@ -1136,7 +1261,7 @@ final class MediaDecodeClientTests: XCTestCase {
     }
 }
 
-private final class MediaDecodeTestHost: NSObject, NSXPCListenerDelegate, MediaDecodeServiceXPC {
+final class MediaDecodeTestHost: NSObject, NSXPCListenerDelegate, MediaDecodeServiceXPC {
     let listener = NSXPCListener.anonymous()
     private let lock = NSLock()
     private var connections: [NSXPCConnection] = []
@@ -1152,6 +1277,7 @@ private final class MediaDecodeTestHost: NSObject, NSXPCListenerDelegate, MediaD
     var shouldReplyToSeek: ((Int) -> Bool)?
     var shouldReplyToRead: ((Int64) -> Bool)?
     var firstFrameReply: ((IOSurface, Int32, @escaping (Int32, IOSurface?) -> Void) -> Void)?
+    var metadataReply: ((FileHandle, IOSurface, Int32, String, @escaping (Bool, String?, String?, IOSurface?) -> Void) -> Void)?
     var readOutput: ((Int64) -> (Int32, IOSurface?))?
     var openFrame: (IOSurface, Data)?
     var openResult: Int64?
@@ -1212,7 +1338,9 @@ private final class MediaDecodeTestHost: NSObject, NSXPCListenerDelegate, MediaD
     func close(_ id: Int64, reply: @escaping () -> Void) { if let closeReply { closeReply(reply) } else { reply() } }
     func timing(_ file: FileHandle, board: IOSurface, slot: Int32, fragment: Bool, reply: @escaping (Bool) -> Void) { reply(false) }
 
-    func metadata(_ file: FileHandle, board: IOSurface, slot: Int32, fileExtension: String, reply: @escaping (Bool, String?, String?, IOSurface?) -> Void) { reply(false, nil, nil, nil) }
+    func metadata(_ file: FileHandle, board: IOSurface, slot: Int32, fileExtension: String, reply: @escaping (Bool, String?, String?, IOSurface?) -> Void) {
+        if let metadataReply { metadataReply(file, board, slot, fileExtension, reply) } else { reply(false, nil, nil, nil) }
+    }
 
     func firstFrame(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, width: Int32, height: Int32, reply: @escaping (Int32, IOSurface?) -> Void) { if let firstFrameReply { firstFrameReply(board, slot, reply) } else { reply(-1, nil) } }
 

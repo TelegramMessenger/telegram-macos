@@ -41,9 +41,9 @@ final class AuthFlowTests: XCTestCase {
         .record([
             "phase": .string(phase),
             "ages": .bool(true),
-            "commonForeground": .string("#ffffff"),
-            "importantForeground": .string("#ffffff"),
-            "criticalForeground": .string("#000000"),
+            "accentRGB": ["red": 0, "green": 0, "blue": 0],
+            "greenRGB": ["red": 0, "green": 0, "blue": 0],
+            "redRGB": ["red": 1, "green": 1, "blue": 1],
         ])
     }
 

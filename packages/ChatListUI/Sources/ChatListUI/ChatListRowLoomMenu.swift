@@ -8,7 +8,7 @@ import LoomUI
 import InputDataUI
 import ShortPeerRow
 import TelegramContext
-import PremiumStatusUI
+import PremiumStatusViews
 
 public final class ChatListRowLoomMenu {
     private let bridge = LoomContextMenuRecords(icon: ChatListRowLoomMenu.icon, spans: ChatListRowLoomMenu.rowSpans, custom: { item in

@@ -27,9 +27,9 @@ final class StarSubscriptionFlowTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("StarsUI/Sources/StarsUI/Loom/stars.subscription.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         let snapshot: Value = .record([
-            "status": .string(status), "bot": .bool(bot), "refulfil": .bool(refulfil), "hasInvite": .bool(hasInvite),
+            "status": .string(status), "bot": .bool(bot), "refulfil": .bool(refulfil), "inviteHash": hasInvite ? .string("invite") : .null,
             "avatar": .string("peer:42"), "photo": photo, "title": title, "peerTitle": .string("Studio"),
-            "amount": .string("250"), "date": .int(100), "renewDate": .int(200),
+            "amount": .int(250), "amountNanos": .int(0), "date": .int(100), "renewDate": .int(200),
         ])
         libraries.implementSource("stars.subscription") { args, _, update in
             calls.sourceArguments.append(args)
@@ -42,9 +42,8 @@ final class StarSubscriptionFlowTests: XCTestCase {
         }
         libraries.implement("stars.subscriptionTable") { args in
             XCTAssertEqual(args[1], .int(340))
-            let rows = args[0].asList?.compactMap { row -> Value? in
-                guard case let .record(fields) = row else { return nil }
-                return .record(fields.merging(["height": .int(40)]))
+            let rows = args[0].asList?.map { _ -> Value in
+                .record(["labelHeight": .int(16), "valueHeight": .int(16)])
             } ?? []
             return .record(["column": .int(100), "rows": .list(rows)])
         }

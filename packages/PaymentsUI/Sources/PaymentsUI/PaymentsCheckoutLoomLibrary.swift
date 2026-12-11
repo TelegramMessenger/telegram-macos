@@ -9,7 +9,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -248,20 +248,12 @@ enum PaymentsCheckoutLoomLibrary {
 
         func editInfo(_ field: String, call: LoomCall) {
             guard let form else { return }
-            let focus: String?
-            switch field {
-            case "address": focus = "address1"
-            case "name": focus = "name"
-            case "email": focus = "email"
-            case "phone": focus = "phone"
-            default: focus = nil
-            }
+            let initial = PaymentsShippingInfoLoomLibrary.initialInfo(invoice: form.invoice, formInfo: info, field: field)
             let result = PaymentsShippingInfoLoomLibrary.ValidationResult()
             guard let controller = LoomScreens.controller(
                 "payments.shippinginfo",
                 context: context,
-                state: PaymentsShippingInfoLoomLibrary.initialState(invoice: form.invoice, formInfo: info, focus: focus),
-                native: ["source": source, "result": result],
+                native: ["source": source, "initial": initial, "result": result],
                 onResult: { [weak self] value in
                     result.deliver(value, to: { info, validated in
                         guard let self else { return }

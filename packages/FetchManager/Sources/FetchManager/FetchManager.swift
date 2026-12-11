@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -11,12 +12,12 @@ public enum FetchManagerCategory: Int32 {
     case animation
 }
 
-public enum FetchManagerLocationKey: Comparable, Hashable {
+public enum FetchManagerLocationKey: ValueComparable, Hashable {
     case messageId(MessageId)
     case free
     
-    public static func <(lhs: FetchManagerLocationKey, rhs: FetchManagerLocationKey) -> Bool {
-        switch lhs {
+    public func isValueLess(than rhs: FetchManagerLocationKey) -> Bool {
+        switch self {
         case let .messageId(lhsId):
             if case let .messageId(rhsId) = rhs {
                 return lhsId < rhsId
@@ -33,7 +34,7 @@ public enum FetchManagerLocationKey: Comparable, Hashable {
     }
 }
 
-public struct FetchManagerPriorityKey: Comparable {
+public struct FetchManagerPriorityKey: ValueComparable {
     public let locationKey: FetchManagerLocationKey
     public let hasElevatedPriority: Bool
     public let userInitiatedPriority: Int32?
@@ -46,8 +47,8 @@ public struct FetchManagerPriorityKey: Comparable {
         self.topReference = topReference
     }
     
-    public static func <(lhs: FetchManagerPriorityKey, rhs: FetchManagerPriorityKey) -> Bool {
-        if let lhsUserInitiatedPriority = lhs.userInitiatedPriority, let rhsUserInitiatedPriority = rhs.userInitiatedPriority {
+    public func isValueLess(than rhs: FetchManagerPriorityKey) -> Bool {
+        if let lhsUserInitiatedPriority = self.userInitiatedPriority, let rhsUserInitiatedPriority = rhs.userInitiatedPriority {
             if lhsUserInitiatedPriority != rhsUserInitiatedPriority {
                 if lhsUserInitiatedPriority > rhsUserInitiatedPriority {
                     return false
@@ -55,33 +56,33 @@ public struct FetchManagerPriorityKey: Comparable {
                     return true
                 }
             }
-        } else if (lhs.userInitiatedPriority != nil) != (rhs.userInitiatedPriority != nil) {
-            if lhs.userInitiatedPriority != nil {
+        } else if (self.userInitiatedPriority != nil) != (rhs.userInitiatedPriority != nil) {
+            if self.userInitiatedPriority != nil {
                 return true
             } else {
                 return false
             }
         }
         
-        if lhs.hasElevatedPriority != rhs.hasElevatedPriority {
-            if lhs.hasElevatedPriority {
+        if self.hasElevatedPriority != rhs.hasElevatedPriority {
+            if self.hasElevatedPriority {
                 return true
             } else {
                 return false
             }
         }
         
-        if lhs.topReference != rhs.topReference {
-            if let lhsTopReference = lhs.topReference, let rhsTopReference = rhs.topReference {
+        if self.topReference != rhs.topReference {
+            if let lhsTopReference = self.topReference, let rhsTopReference = rhs.topReference {
                 return lhsTopReference < rhsTopReference
-            } else if lhs.topReference != nil {
+            } else if self.topReference != nil {
                 return true
             } else {
                 return false
             }
         }
         
-        return lhs.locationKey < rhs.locationKey
+        return self.locationKey < rhs.locationKey
     }
 }
 
@@ -94,13 +95,13 @@ public enum FetchManagerForegroundDirection {
     case toLater
 }
 
-public enum FetchManagerPriority: Comparable {
+public enum FetchManagerPriority: ValueComparable {
     case userInitiated
     case foregroundPrefetch(direction: FetchManagerForegroundDirection, localOrder: MessageIndex)
     case backgroundPrefetch(locationOrder: HistoryPreloadIndex, localOrder: MessageIndex)
     
-    public static func <(lhs: FetchManagerPriority, rhs: FetchManagerPriority) -> Bool {
-        switch lhs {
+    public func isValueLess(than rhs: FetchManagerPriority) -> Bool {
+        switch self {
         case .userInitiated:
             switch rhs {
             case .userInitiated:

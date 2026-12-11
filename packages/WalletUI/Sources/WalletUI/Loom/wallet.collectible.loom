@@ -487,7 +487,7 @@ component DetailsTable() {
             .border(color(light: "track", dark: "text@0.1"), 1)
             .fillWidth()
             .accessibility(l10n("VoiceOver.Wallet.Details"), role: "group")
-    }.padding(h: 20).fillWidth().id("collectible_details")
+    }.padding(h: pageInset).fillWidth().id("collectible_details")
 }
 
 component HeaderChromeButton(image, label, id, isGift, tint, tapOnPress = false) {

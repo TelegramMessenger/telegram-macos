@@ -2,6 +2,7 @@ import ChatModeTypes
 import InputDataUI
 import Localization
 import LoomCore
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TGUIKit
@@ -41,6 +42,18 @@ public protocol MonetizationChartBuilder: AnyObject {
 
 public extension AppAction where Input == Void, Output == any MonetizationChartBuilder {
     static var monetizationMakeChartBuilder: Self { .init("monetization.makeChartBuilder") }
+}
+
+public extension AppAction where Input == (PeerId, EnginePeer?, StarsContext.State.Transaction), Output == ModalViewController? {
+    static var monetizationMakeStarTransactionModal: Self { .init("monetization.makeStarTransactionModal") }
+}
+
+public extension AppAction where Input == TelegramMediaFile, Output == any LoomHostedLayer {
+    static var monetizationMakeGiftStickerLayer: Self { .init("monetization.makeGiftStickerLayer") }
+}
+
+public extension AppAction where Input == StarsContext.State.Transaction, Output == (title: String, date: String, detail: String?) {
+    static var monetizationTransactionRowPresentation: Self { .init("monetization.transactionRowPresentation") }
 }
 
 public enum MonetizationLoomScreens {

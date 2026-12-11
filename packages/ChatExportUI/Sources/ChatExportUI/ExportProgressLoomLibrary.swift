@@ -1,5 +1,4 @@
 import Cocoa
-import FilePanels
 import InputDataUI
 import Localization
 import LoomCore

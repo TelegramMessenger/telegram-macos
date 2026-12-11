@@ -44,7 +44,7 @@ final class ChatHeaderBotAdFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         let panel: Value = .record(["ad": .string("Ad"), "adWidth": .double(16), "adHeight": .double(17), "what": .string("what's this?"), "whatWidth": .double(60), "whatHeight": .double(14),
                                     "header": .string("Reading Club Bot"), "headerWidth": .double(120), "headerHeight": .double(17), "textWidth": .double(300), "textHeight": .double(17),
-                                    "height": .double(79), "media": .bool(media), "dismiss": .string(""), "dismissWidth": .double(20), "dismissHeight": .double(20)])
+                                    "mediaCount": .int(media ? 1 : 0), "dismiss": .string(""), "dismissWidth": .double(20), "dismissHeight": .double(20)])
         libraries.implementSource("chatHeader.panel") { _, _, push in
             push(panel)
             return {}

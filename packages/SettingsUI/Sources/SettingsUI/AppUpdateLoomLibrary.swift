@@ -1,6 +1,4 @@
-import Foundation
 import SwiftSignalKit
-import TGUIKit
 import LoomCore
 import LoomTelegram
 
@@ -29,9 +27,10 @@ public enum AppUpdateLoomLibrary {
     }
 
     public static func value(_ state: State) -> Value {
-        var status = ""
+        let status: String
         var error = ""
-        var progress = ""
+        var downloadedBytes = 0
+        var totalBytes = 0
         switch state.status {
         case .checking: status = "checking"
         case let .failed(text):
@@ -40,13 +39,21 @@ public enum AppUpdateLoomLibrary {
         case .available: status = "available"
         case let .downloading(current, total):
             status = "downloading"
-            progress = String.prettySized(with: current, forceDecimal: true) + " / " + String.prettySized(with: total)
+            downloadedBytes = current
+            totalBytes = total
         case .upToDate: status = "uptodate"
         case .unarchiving: status = "unarchiving"
         case .readyToInstall: status = "ready"
         case .installing: status = "installing"
         }
-        return .record(["status": .string(status), "error": .string(error), "progress": .string(progress), "version": .string(state.version), "text": .string(state.text)])
+        return .record([
+            "status": .string(status),
+            "error": .string(error),
+            "downloadedBytes": .int(downloadedBytes),
+            "totalBytes": .int(totalBytes),
+            "version": .string(state.version),
+            "text": .string(state.text),
+        ])
     }
 
     public static func make(state: Signal<State, NoError>, check: @escaping () -> Void, download: @escaping () -> Void, install: @escaping () -> Void) -> LoomLibraries {

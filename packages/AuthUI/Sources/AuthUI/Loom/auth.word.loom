@@ -6,18 +6,19 @@ meta analytics = "auth.word"
 import ui
 import authWord
 
-state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "kind": "word", "startsWith": "", "number": ""] from authWord.state()
+state data = ["ready": false, "locked": false, "error": "", "errorRevision": 0, "kind": nil, "startsWith": nil, "number": ""] from authWord.state()
 state lastErrorRevision = 0
 state lastError = ""
 
+func errorKind(error) = error == nil ? nil : error == "limitExceeded" ? "flood" : error == "invalidCode" ? "invalid" : "expired"
 func errorText(kind) = kind == "flood" ? l10n("Login.FloodWait") : kind == "invalid" ? l10n("Login.WrongPhraseError") : kind == "expired" ? l10n("PHONE_CODE_EXPIRED") : ""
 func phrase() = data.kind == "phrase"
-func info() = data.startsWith != "" ? l10n(phrase() ? "Login.EnterPhraseBeginningText" : "Login.EnterWordBeginningText", data.startsWith, data.number) : l10n(phrase() ? "Login.EnterPhraseText" : "Login.EnterWordText", data.number)
+func info() = (data.startsWith ?? "") != "" ? l10n(phrase() ? "Login.EnterPhraseBeginningText" : "Login.EnterWordBeginningText", data.startsWith, data.number) : l10n(phrase() ? "Login.EnterPhraseText" : "Login.EnterWordText", data.number)
 
 on change(name) {
     if name == "data" {
         if data.error != "" {
-            lastError = data.error
+            lastError = errorKind(data.error)
             if data.errorRevision != lastErrorRevision {
                 ui.shakeWhole("wordBox")
             }
@@ -45,7 +46,7 @@ VStack(spacing: 0) {
                 .fillWidth().disabled(data.locked).id("word")
                 .onChange { authWord.edited() }
             Rect().background(data.error != "" ? .red : .separator).frame(height: 1).fillWidth().alignSelf(.bottomLeading).aboveNatives().id("underline")
-        }.frame(height: 40).fillWidth().padding(h: 20).margin(top: 20).id("wordBox")
+        }.frame(height: 40).fillWidth().padding(h: pageInset).margin(top: 20).id("wordBox")
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != "")
         }.padding(top: 10).frame(height: 40).fillWidth()
@@ -60,6 +61,6 @@ VStack(spacing: 0) {
                 Span(l10n("Login.SendSmsIfNotReceivedAppCode")).link("resend").color(.link)
             }.font(size: 14).id("resend")
                 .onLink { authWord.resend() }
-        }.pixelCenter("round").padding(h: 20, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
+        }.pixelCenter("round").padding(h: pageInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
     }
 }.pixelCenter("round").fillWidth().fillHeight()

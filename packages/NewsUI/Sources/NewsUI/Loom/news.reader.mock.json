@@ -1,0 +1,7 @@
+{
+  "width": 900,
+  "height": 700,
+  "scenarios": {
+    "narrow": { "width": 380 }
+  }
+}

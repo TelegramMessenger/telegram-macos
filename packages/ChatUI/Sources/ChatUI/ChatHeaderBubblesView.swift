@@ -9,13 +9,13 @@ import SwiftSignalKit
 import AVFoundation
 import AvatarUI
 import Localization
-import PremiumStatusUI
+import PremiumStatusViews
 import ShortPeerRow
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
 import ChatModeTypes
-import ComponentsUI
+import PeerPresenceRefresh
 import InputDataUI
 import InlineStickers
 
@@ -31,7 +31,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     private static let menuModeTransition: ContainedViewLayoutTransition = .animated(duration: ChatInputSendModel.fieldMotionDuration, curve: .easeOut)
 
     var leftSideInset: CGFloat {
-        let reserved = DetachedWindowControls.reservedWidth(in: window)
+        let reserved = ChatComponentsHooks.detachedWindowReservedWidth(window)
         return reserved > 0 ? reserved : Self.sideInset
     }
 
@@ -52,9 +52,18 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
     func inlinePinnedMessageFrame(for width: CGFloat) -> NSRect? {
         guard hasInlinePinnedMessage else { return nil }
         let left = leftSideInset + (hasBackButton ? Self.bubbleHeight + Self.interBubbleSpacing : 0)
-        let right = width - Self.sideInset - ChatHeaderBubblesView.clusterWidth(buttonSize: Self.bubbleHeight, count: layoutClusterCount) - Self.interBubbleSpacing
+        let right = width - Self.sideInset - ChatHeaderBubblesView.clusterWidth(buttonSize: Self.bubbleHeight, count: layoutClusterCount) - Self.interBubbleSpacing - pluginHeaderReserve(for: width)
         let available = NSRect(x: left, y: Self.topInset, width: max(0, right - left), height: Self.bubbleHeight)
         return ChatHeaderInlineLayout.pinnedFrame(in: available, preferredTitleWidth: hasTitleText ? centerContentWidth() : nil, spacing: Self.interBubbleSpacing)
+    }
+
+    private func pluginHeaderReserve(for width: CGFloat) -> CGFloat {
+        guard let pluginHeader, menuMode != .done else { return 0 }
+        let spacing = Self.interBubbleSpacing
+        let left = leftSideInset + (hasBackButton ? Self.bubbleHeight + spacing : 0)
+        let clusterCount = clusterVisibleCount
+        let right = width - Self.sideInset - Self.clusterWidth(buttonSize: Self.bubbleHeight, count: clusterCount) - (clusterCount > 0 ? spacing : 0)
+        return ChatHeaderInlineLayout.pluginButtonReserve(buttonWidth: pluginHeader.frame.width, available: right - left, spacing: spacing)
     }
 
     static func clusterWidth(buttonSize: CGFloat, count: Int) -> CGFloat {
@@ -69,6 +78,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
 
     private var titleLoom: ChatHeaderTitleLoomView?
     private var pluginHeader: NSView?
+    private var pluginHeaderKnowsPeer = false
     var loomTitleView: ChatHeaderTitleLoomView? { titleLoom }
     private let titleMeasure = ChatHeaderTitleMeasure()
     private let statusMeasure = ChatHeaderTitleMeasure()
@@ -561,11 +571,13 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
             hasPluginSidePanel = panels
             needsLayout = true
         }
-        let next = chatInteraction.mode == .history ? ChatPluginHooks.header?(chatInteraction.interactionContext, chatInteraction.peerId) : nil
+        let peer = chatInteraction.peer ?? peerView.flatMap { peerViewMainPeer($0) }
+        pluginHeaderKnowsPeer = peer != nil
+        let next = chatInteraction.mode == .history ? ChatPluginHooks.header?(chatInteraction.interactionContext, chatInteraction.peerId, peer) : nil
         guard pluginHeader != nil || next != nil else { return }
         pluginHeader?.removeFromSuperview()
         pluginHeader = next
-        if let next { addSubview(next, positioned: .above, relativeTo: nil) }
+        if let next { (headerDocument ?? self).addSubview(next, positioned: .above, relativeTo: nil) }
         needsLayout = true
     }
 
@@ -636,6 +648,9 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         updateStatusText(presentation: chatInteraction.presentation)
         updatePeerExtras(presentation: chatInteraction.presentation, animated: animated)
         applyCallButtonImage()
+        if !pluginHeaderKnowsPeer, ChatPluginHooks.header != nil, peerView.flatMap({ peerViewMainPeer($0) }) != nil {
+            refreshPluginHeader()
+        }
         needsLayout = true
     }
 
@@ -774,7 +789,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
             if peer.id == repliesPeerId {
                 let icon = theme.icons.chat_replies_avatar
                 avatarControl.setSignal(generateEmptyPhoto(avatarControl.frame.size, type: .icon(colors: theme.colors.peerColors(5), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(avatarControl.frame.size.width - 14, avatarControl.frame.size.height - 14)), cornerRadius: nil), bubble: false) |> map { ($0, false) })
-            } else if peer.id == context.peerId, chatInteraction.mode.isSavedMessagesThread {
+            } else if peer.id == context.peerId, chatInteraction.mode.isSavedMessagesThread || isSavedChatPreview(chatInteraction.presentation) {
                 let icon = theme.icons.chat_my_notes
                 avatarControl.setSignal(generateEmptyPhoto(avatarControl.frame.size, type: .icon(colors: theme.colors.peerColors(5), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(avatarControl.frame.size.width - 4, avatarControl.frame.size.height - 4)), cornerRadius: nil), bubble: false) |> map { ($0, false) })
             } else if peer.id == context.peerId {
@@ -994,14 +1009,20 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
 
         if let control = newStatusControl {
             self.statusControl = control
-            ((titleLoom?.rightSlot as NSView?) ?? self).addSubview(control)
+            let target: NSView = (titleLoom?.rightSlot as NSView?) ?? self
+            if control.superview !== target {
+                target.addSubview(control)
+            }
         } else if let view = self.statusControl {
             performSubviewRemoval(view, animated: animated)
             self.statusControl = nil
         }
         if let control = newLeftStatusControl {
             self.leftStatusControl = control
-            ((titleLoom?.leftSlot as NSView?) ?? self).addSubview(control)
+            let target: NSView = (titleLoom?.leftSlot as NSView?) ?? self
+            if control.superview !== target {
+                target.addSubview(control)
+            }
         } else if let view = self.leftStatusControl {
             performSubviewRemoval(view, animated: animated)
             self.leftStatusControl = nil
@@ -1031,7 +1052,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
             return nil
         }
 
-        var result = stringStatus(for: peerView, context: chatInteraction.interactionContext, theme: PeerStatusStringTheme(titleFont: .medium(.title), statusColor: theme.colors.grayText, highlightColor: theme.colors.accent), onlineMemberCount: counters.online, ignoreActivity: presentation.chatMode.isSavedMessagesThread || presentation.chatMode.customChatLink != nil || presentation.isMonoforum)
+        var result = stringStatus(for: peerView, context: chatInteraction.interactionContext, theme: PeerStatusStringTheme(titleFont: .medium(.title), statusColor: theme.colors.grayText, highlightColor: theme.colors.accent), onlineMemberCount: counters.online, ignoreActivity: presentation.chatMode.isSavedMessagesThread || isSavedChatPreview(presentation) || presentation.chatMode.customChatLink != nil || presentation.isMonoforum)
 
         if presentation.isMonoforum {
             if !presentation.monoforumTopics.isEmpty, presentation.chatLocation.threadId == nil {
@@ -1069,16 +1090,12 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
                     result = result.withUpdatedTitle(presentation.threadInfo?.info.title ?? "").withUpdatedStatus(L.peerInfo.topicStatusIn(peer.displayTitle))
                 }
             case .savedMessages:
-                result = result.withUpdatedTitle(peer.displayTitle).withUpdatedStatus("")
-                if let count = counters.replies {
-                    result = result.withUpdatedStatus(L.sharedMedia.savedCount(Int(count)))
-                }
-                if PeerId(data.threadId) == chatInteraction.interactionContext.peerId {
-                    result = result.withUpdatedTitle(L.peer.myNotes)
-                }
+                result = savedChatTitle(result, peer: peer, threadId: data.threadId)
             case .saved:
                 break
             }
+        } else if isSavedChatPreview(presentation), let threadId = presentation.chatLocation.threadId {
+            result = savedChatTitle(result, peer: peer, threadId: threadId)
         } else if chatInteraction.interactionContext.peerId == peerView.peerId {
             if chatInteraction.mode == .scheduled {
                 result = result.withUpdatedTitle(L.chat.titleReminder).withUpdatedStatus("")
@@ -1317,8 +1334,23 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         }
     }
 
+    private func savedChatTitle(_ result: PeerStatusStringResult, peer: Peer, threadId: Int64) -> PeerStatusStringResult {
+        var result = result.withUpdatedTitle(peer.displayTitle).withUpdatedStatus("")
+        if let count = counters.replies {
+            result = result.withUpdatedStatus(L.sharedMedia.savedCount(Int(count)))
+        }
+        if PeerId(threadId) == chatInteraction.interactionContext.peerId {
+            result = result.withUpdatedTitle(L.peer.myNotes)
+        }
+        return result
+    }
+
+    private func isSavedChatPreview(_ presentation: ChatPresentationInterfaceState) -> Bool {
+        return chatInteraction.mode == .preview && presentation.chatLocation.threadId != nil && presentation.chatLocation.peerId == chatInteraction.interactionContext.peerId
+    }
+
     private func isTopicMode(_ presentation: ChatPresentationInterfaceState) -> Bool {
-        return presentation.isTopicMode || (chatInteraction.mode == .preview && presentation.chatLocation.threadId != nil)
+        return presentation.isTopicMode || (chatInteraction.mode == .preview && presentation.chatLocation.threadId != nil && !presentation.isMonoforum && !isSavedChatPreview(presentation))
     }
 
     private var hidesForumMenuButton: Bool {
@@ -1346,7 +1378,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
             + (chatInteraction.mode == .preview || hidesForumMenuButton ? 0 : 1)
         let clusterWidth = ChatHeaderBubblesView.clusterWidth(buttonSize: Self.bubbleHeight, count: count)
         let left = leftSideInset + (hasBackButton ? Self.bubbleHeight + Self.interBubbleSpacing : 0)
-        let right = width - Self.sideInset - clusterWidth - (count > 0 ? Self.interBubbleSpacing : 0)
+        let right = width - Self.sideInset - clusterWidth - (count > 0 ? Self.interBubbleSpacing : 0) - pluginHeaderReserve(for: width)
         let available = NSMakeRect(left, Self.topInset, max(0, right - left), Self.bubbleHeight)
         if headerDocument != nil, !ChatHeaderInlineLayout.canFitAccessory(in: available, spacing: Self.interBubbleSpacing) {
             return nil
@@ -1444,13 +1476,15 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         let clusterX = size.width - Self.sideInset - clusterWidth
         let clusterFrame = NSRect(x: clusterX, y: bubbleY, width: clusterWidth, height: bubbleHeight)
         var rightX: CGFloat = clusterX - (clusterCount > 0 ? spacing : 0)
+        var pluginFrame: NSRect?
         if let pluginHeader {
             let width = pluginHeader.frame.width
-            let fits = !inDoneMode && inlineFrame == nil && rightX - leftX >= width + 136
+            let fits = pluginHeaderReserve(for: size.width) > 0
             pluginHeader.isHidden = !fits
             if fits {
                 let frame = NSRect(x: rightX - width, y: bubbleY, width: width, height: bubbleHeight)
                 transition.updateFrame(view: pluginHeader, frame: frame)
+                pluginFrame = frame
                 rightX -= width + spacing
             }
         }
@@ -1505,6 +1539,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
                 action: avatarHandler != nil ? (avatarAccessibilityActionName?() ?? "") : ""
             )
             bar.cluster = clusterCount > 0 ? clusterFrame : nil
+            bar.plugin = pluginFrame
             if let badgeText {
                 bar.badge = ChatHeaderDocumentBadge(text: badgeText.text, frame: ChatHeaderDocumentLayout.badgeFrame(pill: centerRect, avatar: avatarRect, textWidth: badgeText.width), color: activeTheme.colors.redUI.loomSRGBHex)
             }
@@ -1567,6 +1602,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         state.baseX = baseTextOriginX
         state.titleX = titleOriginX
         state.avatar = avatarSize
+        state.avatarX = avatarOriginX
         state.topic = inlineTopicPhotoLayer != nil
         state.left = leftStatusControl?.frame.size ?? .zero
         state.lock = titleImageView?.image
@@ -1582,7 +1618,7 @@ final class ChatHeaderBubblesView: View, InteractionContentViewProtocol {
         } else {
             state.activities = .zero
         }
-        state.companions = loomPieces ? ChatHeaderTitleLoomView.companions(loomCompanions, avatarX: avatarOriginX) : []
+        state.companions = loomPieces ? loomCompanions : []
         statusControl?.setFrameOrigin(.zero)
         leftStatusControl?.setFrameOrigin(.zero)
         let avatarSource = ChatHeaderTitleLoomView.avatarSource(chatInteraction, peerView: peerView)

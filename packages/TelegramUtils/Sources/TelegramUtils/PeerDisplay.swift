@@ -10,6 +10,21 @@ import TelegramThemeShare
 import TelegramTheme
 #endif
 
+public func peerDisplayLetters(_ peer: Peer) -> [String] {
+    let letters = peer.displayLetters
+    if letters.isEmpty, peer is TelegramUser {
+        let name = L.peer.deletedUser
+        if !name.isEmpty {
+            return [name.prefix(1).uppercased()]
+        }
+    }
+    return letters
+}
+
+public func peerIsChannelForum(_ peer: Peer) -> Bool {
+    return (peer as? TelegramChannel)?.flags.contains(.isForum) ?? false
+}
+
 extension ChatListFilterPeerCategories {
    
     public static let excludeRead = ChatListFilterPeerCategories(rawValue: 1 << 6)

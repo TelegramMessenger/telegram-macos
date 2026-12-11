@@ -1,3 +1,4 @@
+import LoomCore
 import XCTest
 import AppAnalytics
 import ChatModeTypes
@@ -42,7 +43,6 @@ final class SettingsAppActionsTests: XCTestCase {
         AppActions.unregister(.settingsDownloadAndApplyCloudTheme)
         AppActions.unregister(.settingsInAppLink)
         AppActions.unregister(.settingsCloudThemes)
-        AppActions.unregister(.settingsApplyMessageEntities)
         AppActions.unregister(.settingsFormatPhoneNumber)
         AppActions.unregister(.settingsUpdatePrivacy)
         AppActions.unregister(.settingsMakeChatController)
@@ -63,7 +63,7 @@ final class SettingsAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<Void, Bool>.settingsHasWallet.name, "settings.hasWallet")
         XCTAssertEqual(AppAction<(Window, (() -> NSView?)?), Void>.settingsShowWallet.name, "settings.showWallet")
         XCTAssertEqual(AppAction<Void, Signal<Int64?, NoError>>.settingsWalletBalance.name, "settings.walletBalance")
-        XCTAssertEqual(AppAction<Void, Signal<String?, NoError>>.settingsDictatorStatus.name, "settings.dictatorStatus")
+        XCTAssertEqual(AppAction<Void, Signal<Value?, NoError>>.settingsDictatorStatus.name, "settings.dictatorStatus")
         XCTAssertEqual(AppAction<Void, Void>.settingsDictatorOpen.name, "settings.dictatorOpen")
         XCTAssertEqual(AppAction<(() -> NSView?)?, Void>.settingsShowMultigift.name, "settings.showMultigift")
         XCTAssertEqual(AppAction<((() -> NSView?)?, AnalyticsContext), Void>.settingsOpenQrStudio.name, "settings.openQrStudio")
@@ -87,7 +87,6 @@ final class SettingsAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>>.settingsDownloadAndApplyCloudTheme.name, "settings.downloadAndApplyCloudTheme")
         XCTAssertEqual(AppAction<NSString, AppearanceInAppLink>.settingsInAppLink.name, "settings.inAppLink")
         XCTAssertEqual(AppAction<Void, Signal<CloudThemesCachedData, NoError>>.settingsCloudThemes.name, "settings.cloudThemes")
-        XCTAssertEqual(AppAction<([MessageAttribute], String, CGFloat, Bool, Bool), NSAttributedString>.settingsApplyMessageEntities.name, "settings.applyMessageEntities")
         XCTAssertEqual(AppAction<String, String>.settingsFormatPhoneNumber.name, "settings.formatPhoneNumber")
         XCTAssertEqual(AppAction<(SelectivePrivacySettings, SelectivePrivacySettingsKind), Void>.settingsUpdatePrivacy.name, "settings.updatePrivacy")
         XCTAssertEqual(AppAction<ChatLocation, ViewController>.settingsMakeChatController.name, "settings.makeChatController")
@@ -97,7 +96,7 @@ final class SettingsAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<Void, ViewController>.settingsMakeChatListFiltersListController.name, "settings.makeChatListFiltersListController")
         XCTAssertEqual(AppAction<Void, Void>.settingsOpenFaq.name, "settings.openFaq")
         XCTAssertEqual(AppAction<(Bool, StoryInitialIndex?, Bool, AnalyticsContext), Void>.settingsShowStories.name, "settings.showStories")
-        XCTAssertEqual(AppAction<(Date) -> Void, ModalViewController?>.settingsMakeBirthdayCalendarController.name, "settings.makeBirthdayCalendarController")
+        XCTAssertEqual(AppAction<(Date, (Date) -> Void), ModalViewController?>.settingsMakeBirthdayCalendarController.name, "settings.makeBirthdayCalendarController")
         XCTAssertEqual(AppAction<SettingsPremiumLimit, Void>.settingsShowPremiumLimit.name, "settings.showPremiumLimit")
         AppActions.register(.settingsShowApplyAutoremoveToExisting) { _, _ in }
         AppActions.register(.settingsHasWallet) { _, _ in false }

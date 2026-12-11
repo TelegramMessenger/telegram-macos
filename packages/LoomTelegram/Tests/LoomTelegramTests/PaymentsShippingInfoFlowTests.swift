@@ -41,7 +41,7 @@ final class PaymentsShippingInfoFlowTests: XCTestCase {
         "name": .string("Sample Recipient"), "email": .string("recipient@example.test"), "phone": .string("+1 202 555 0100"),
     ]
 
-    private func makeRuntime(_ state: [String: Value] = [:]) throws -> (LoomRuntime, Harness) {
+    private func makeRuntime(_ state: [String: Value] = [:], initial: Value? = nil) throws -> (LoomRuntime, Harness) {
         var packages = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { packages.deleteLastPathComponent() }
         let sourceURL = packages.appendingPathComponent("PaymentsUI/Sources/PaymentsUI/Loom/payments.shippinginfo.loom")
@@ -49,6 +49,10 @@ final class PaymentsShippingInfoFlowTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         let harness = Harness()
 
+        libraries.implementSource("shippingInfo.initial") { _, _, update in
+            if let initial { update(initial) }
+            return {}
+        }
         libraries.implementSource("shippingInfo.countries") { args, _, update in
             XCTAssertTrue(args.isEmpty)
             harness.calls.append(.countries)
@@ -129,6 +133,25 @@ final class PaymentsShippingInfoFlowTests: XCTestCase {
 
     private func shake(_ id: String) -> [Call] {
         [.shake(id), .reveal([.string(id), .bool(false)])]
+    }
+
+    func testSavedInformationInitializesTheFieldsAndResubscribingPreservesEdits() throws {
+        let (runtime, harness) = try makeRuntime(initial: [
+            "requested": ["address": true, "email": true],
+            "address": ["streetLine1": "Main Street", "city": "Seattle", "state": "WA", "countryIso2": "US", "postCode": "98101"],
+            "name": "Hidden recipient",
+            "field": "address",
+        ])
+        XCTAssertEqual(runtime.value(of: "address1"), .string("Main Street"))
+        XCTAssertEqual(runtime.value(of: "email"), .string(""))
+        XCTAssertNil(element("name", in: runtime.root))
+        handle("appear", in: runtime)
+        XCTAssertEqual(harness.calls.last, .focus("address1"))
+        try edit("address1", "New Street", in: runtime)
+        runtime.suspendSources()
+        runtime.activateSources()
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.value(of: "address1"), .string("New Street"))
     }
 
     func testAddressValidationOrderAndCountryPicker() throws {

@@ -48,13 +48,35 @@ final class ChatInputKeyboardFlowTests: XCTestCase {
         return element.frame.offsetBy(dx: origin.x, dy: origin.y)
     }
 
-    private func button(_ title: String, icon: String = "", bg: String = "track", fg: String = "text", emoji: String = "") -> Value {
-        let spans: Value = emoji.isEmpty ? .list([]) : .list([.record(["text": .string("🤡"), "emoji": .string(emoji), "size": .int(13), "weight": .string("regular")]), .record(["text": .string("\u{2009}\u{2009}"), "size": .int(13), "weight": .string("regular")]), .record(["text": .string(title)])])
-        return .record(["title": .string(title), "bg": .string(bg), "fg": .string(fg), "emoji": .string(emoji), "spans": spans, "icon": .string(icon), "iconWidth": .double(icon.isEmpty ? 0 : 10), "iconHeight": .double(icon.isEmpty ? 0 : 10)])
+    private func button(_ title: String, action: String = "", style: Int? = nil, emoji: Int? = nil) -> Value {
+        .record([
+            "title": .string(title),
+            "action": .string(action),
+            "style": style.map(Value.int) ?? .null,
+            "emojiFileId": emoji.map(Value.int) ?? .null,
+        ])
+    }
+
+    private func content(_ rows: [[Value]]) -> Value {
+        let sizes = Dictionary(uniqueKeysWithValues: ["url", "payment", "share", "profile", "webapp", "copy"].map {
+            ($0, Value.record(["width": 10, "height": 10]))
+        })
+        return .record([
+            "rows": .list(rows.map(Value.list)),
+            "track": "track",
+            "text": "text",
+            "styles": .record([
+                "0": .record(["fill": "#e25822ff", "lightness": .double(0.5)]),
+                "1": .record(["fill": "red", "lightness": .double(0.4)]),
+                "2": .record(["fill": "green", "lightness": .double(0.5)]),
+            ]),
+            "icons": .record(LoomRecord(sizes)),
+            "iconPrefix": "chatKeyboard:1:",
+        ])
     }
 
     private func update(_ runtime: LoomRuntime, width: Double, scale: Double = 2, rows: [[Value]]) {
-        XCTAssertTrue(runtime.handle("update", [.double(width), .double(scale), .double(16), .list(rows.map { .list($0) }), "keyboard"]))
+        XCTAssertTrue(runtime.handle("update", [.double(width), .double(scale), .double(16), content(rows), "keyboard"]))
         layout(runtime, width: width, scale: scale, rowCount: rows.count)
     }
 
@@ -84,13 +106,13 @@ final class ChatInputKeyboardFlowTests: XCTestCase {
         let cases: [(name: String, width: Double, scale: Double, rows: [[Value]])] = [
             ("single row", 300, 2, [[button("Start")]]),
             ("mixed buttons", 401, 2, [
-                [button("Help"), button("Website", icon: "chatKeyboard:1:url"), button("Pizza", emoji: "9301")],
-                [button("Open App", icon: "chatKeyboard:1:webapp"), button("Share", icon: "chatKeyboard:1:share")],
-                [button("Profile", icon: "chatKeyboard:1:profile"), button("Pay", icon: "chatKeyboard:1:payment"), button("Copy", icon: "chatKeyboard:1:copy")],
+                [button("Help"), button("Website", action: "url"), button("Pizza", emoji: Int.max)],
+                [button("Open App", action: "openWebApp"), button("Share", action: "switchInline")],
+                [button("Profile", action: "openUserProfile"), button("Pay", action: "payment"), button("Copy", action: "copyText")],
             ]),
             ("chattheme", 391, 1, [
-                [button("1"), button("Website", icon: "chatKeyboard:2:url")],
-                [button("Approve", bg: "green", fg: "white"), button("Decline", bg: "red", fg: "white"), button("Continue", bg: "#e25822ff", fg: "white")],
+                [button("1"), button("Website", action: "url")],
+                [button("Approve", style: 2), button("Decline", style: 1), button("Continue", style: 0)],
             ]),
         ]
         for test in cases {
@@ -98,7 +120,7 @@ final class ChatInputKeyboardFlowTests: XCTestCase {
                 "width": .double(test.width),
                 "scale": .double(test.scale),
                 "radius": .double(16),
-                "rows": .list(test.rows.map { .list($0) }),
+                "content": content(test.rows),
                 "revision": "keyboard",
             ])
             let seeded = LoomRuntime(document: document, initialState: ["kb": kb], libraries: libraries, trust: .app)
@@ -161,7 +183,7 @@ final class ChatInputKeyboardFlowTests: XCTestCase {
 
     func testIconsTitlesAndPressFeedback() throws {
         let runtime = try runtime()
-        update(runtime, width: 300, rows: [[button("Open", icon: "chatKeyboard:1:url"), button("Plain", bg: "green", fg: "white")]])
+        update(runtime, width: 300, rows: [[button("Open", action: "url"), button("Plain", style: 2)]])
         let images = all(in: runtime.root) { $0.kind == .image }
         XCTAssertEqual(images.map { $0.style.image }, ["chatKeyboard:1:url"], legacyBehaviors[3])
         let iconFrame = frameInRoot(try XCTUnwrap(images.first))
@@ -194,13 +216,13 @@ final class ChatInputKeyboardFlowTests: XCTestCase {
 
     func testCustomEmojiIconIsInlinedBeforeTheTitle() throws {
         let runtime = try runtime()
-        update(runtime, width: 300, rows: [[button("Pizza", emoji: "9301"), button("Plain")]])
+        update(runtime, width: 300, rows: [[button("Pizza", emoji: Int.max), button("Plain")]])
         let texts = all(in: runtime.root) { $0.kind == .text }
         XCTAssertEqual(texts.count, 2, legacyBehaviors[7])
         guard case let .list(spans) = texts[0].style.spans else { return XCTFail("spans") }
         XCTAssertEqual(spans.count, 3, legacyBehaviors[7])
         guard case let .record(first) = spans[0], case let .record(third) = spans[2] else { return XCTFail("span records") }
-        XCTAssertEqual(first["emoji"]?.asString, "9301", legacyBehaviors[7])
+        XCTAssertEqual(first["emoji"]?.asString, String(Int.max), legacyBehaviors[7])
         XCTAssertEqual(third["text"]?.asString, "Pizza", legacyBehaviors[7])
         XCTAssertEqual(texts[1].style.text, "Plain", legacyBehaviors[7])
         for text in texts {
@@ -212,7 +234,7 @@ final class ChatInputKeyboardFlowTests: XCTestCase {
 
     func testWidthChangeAnimatesWithTheInputTransition() throws {
         let runtime = try runtime()
-        let rows = [[button("a", icon: "chatKeyboard:1:url"), button("b")], [button("c")]]
+        let rows = [[button("a", action: "url"), button("b")], [button("c")]]
         update(runtime, width: 300, rows: rows)
         XCTAssertEqual(try XCTUnwrap(element("b0_0", in: runtime.root)).style.animation, 0, legacyBehaviors[8])
         let spring = Value.record(LoomRecord(["mass": .double(3), "stiffness": .double(1000), "damping": .double(500), "springDuration": .double(0.5), "duration": .double(0.2)]))

@@ -1,7 +1,7 @@
 import Cocoa
 import AudioPlayerCore
 import ChatModeTypes
-import InstantPageUI
+import InstantPageRendering
 import Postbox
 import TelegramContext
 import TelegramCore

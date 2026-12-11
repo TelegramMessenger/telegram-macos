@@ -12,7 +12,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "TelegramMediaUtils", path: "../TelegramMediaUtils"),
+        .package(name: "MessageMedia", path: "../MessageMedia"),
         .package(name: "MessageUtils", path: "../MessageUtils"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
@@ -21,10 +21,11 @@ let package = Package(
         .target(
             name: "MessageTextUtils",
             dependencies: [
+                .product(name: "MessageDateFormatting", package: "MessageUtils"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
-                .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils", condition: nil),
+                .product(name: "MessageMedia", package: "MessageMedia", condition: nil),
                 .product(name: "MessageUtils", package: "MessageUtils", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),

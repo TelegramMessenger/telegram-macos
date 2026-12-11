@@ -1,4 +1,4 @@
-import AlertsUI
+import ModalAlerts
 import Cocoa
 import InputDataUI
 import LoomCore

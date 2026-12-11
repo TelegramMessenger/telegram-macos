@@ -3,11 +3,9 @@ import FoundationUtils
 import AvatarUI
 import HiddenChats
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import Postbox
-import PremiumStatusUI
 import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
@@ -73,12 +71,20 @@ enum ContactsListLoomLibrary {
             return { disposable.dispose() }
         }
 
-        libraries.implementSource("contactsList.selection") { _, _, update in
+        libraries.implementSource("contactsList.selection") { _, call, update in
+            var revision = 0
+            if case let .record(current) = call.current {
+                revision = current["revision"]?.asInt ?? 0
+            }
             let disposable = (context.globalPeerHandler.get() |> deliverOnMainQueue).start(next: { location in
+                revision &+= 1
                 switch location {
-                case let .peer(id): update(.string(String(id.toInt64())))
-                case .thread: break
-                case nil: update(.string(""))
+                case let .peer(id):
+                    update(.record(["revision": .int(revision), "thread": .bool(false), "peer": .string(String(id.toInt64()))]))
+                case .thread:
+                    update(.record(["revision": .int(revision), "thread": .bool(true), "peer": .null]))
+                case nil:
+                    update(.record(["revision": .int(revision), "thread": .bool(false), "peer": .null]))
                 }
             })
             return { disposable.dispose() }
@@ -138,30 +144,51 @@ enum ContactsListLoomLibrary {
         }
     }
 
-    static func status(_ presence: TelegramUserPresence?, timeDifference: TimeInterval, now: Int32) -> (String, NSColor) {
-        guard let presence else { return (L.peer.statusRecently, theme.colors.grayText) }
-        let (text, _, color) = userPresenceText(presence, timeDifference: timeDifference, relativeTo: now)
-        return (text, color)
+    private static func presenceFields(_ presence: TelegramUserPresence?, timeDifference: TimeInterval, now: Int32) -> (kind: Value, time: Value, formattedDate: Value) {
+        guard let presence else { return (.null, .null, .null) }
+        switch presence.status {
+        case .none:
+            return (.string("offline"), .null, .null)
+        case let .present(until):
+            let localTime = Int32(min(Int(until) - Int(timeDifference), Int(Int32.max)))
+            let formattedDate: Value
+            if Int(now) - Int(localTime) >= 3600 {
+                formattedDate = .string(userPresenceText(presence, timeDifference: timeDifference, relativeTo: now).0)
+            } else {
+                formattedDate = .null
+            }
+            return (.string("present"), .int(Int(localTime)), formattedDate)
+        case .recently:
+            let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
+            return (.string("recently"), .int(Int(activeUntil)), .null)
+        case .lastWeek:
+            return (.string("lastWeek"), .null, .null)
+        case .lastMonth:
+            return (.string("lastMonth"), .null, .null)
+        }
     }
+
+    private static let contactShape = LoomShape.of(sorted: [
+        "avatar", "formattedDate", "hasEmojiStatus", "hasVerificationIcon", "id", "isFake",
+        "isPremium", "isScam", "isVerified", "presence", "presenceTime", "title",
+    ])
 
     static func record(_ contacts: [Contact], timeDifference: TimeInterval, now: Int32 = Int32(Date().timeIntervalSince1970)) -> Value {
         let items: [Value] = contacts.map { contact in
             let peer = contact.peer
-            let (text, color) = status(contact.presence, timeDifference: timeDifference, now: now)
-            let mark = "peerStatus:\(contact.id)"
-            let markSize = PremiumStatusControl.controlSize(peer, false, left: false)
-            return .record([
-                "id": .string(contact.id),
-                "title": .string(peer.displayTitle),
-                "avatar": .string(LoomPeerAvatars.name(peer.id)),
-                "status": .string(text),
-                "statusColor": .string(color == theme.colors.accent ? "accent" : "secondary"),
-                "mark": .string(markSize == nil ? "" : mark),
-                "markWidth": .int(Int(markSize?.width ?? 16)),
-                "leftMark": .string(PremiumStatusControl.hasControl(peer, left: true) ? "\(mark):left" : ""),
-                "trust": .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""),
-            ])
+            let presence = presenceFields(contact.presence, timeDifference: timeDifference, now: now)
+            return .record(LoomRecord(shape: contactShape, values: [
+                .string(LoomPeerAvatars.name(peer.id)), presence.formattedDate,
+                .bool(peer.emojiStatus != nil), .bool(peer.verificationIconFileId != nil),
+                .string(contact.id), .bool(peer.isFake), .bool(peer.isPremium), .bool(peer.isScam),
+                .bool(peer.isVerified), presence.kind, presence.time, .string(peer.displayTitle),
+            ]))
         }
-        return .record(["ready": .bool(true), "items": .list(items)])
+        return .record([
+            "ready": .bool(true),
+            "items": .list(items),
+            "now": .int(Int(now)),
+            "offlineAccent": .bool(theme.colors.grayText == theme.colors.accent),
+        ])
     }
 }

@@ -1,5 +1,5 @@
 import Cocoa
-import InputTextView
+import InputDataUI
 import InputView
 import LoomCore
 import LoomTelegram
@@ -23,43 +23,29 @@ enum NewTodoLoomLibrary {
     }
 
     static func initialData(context: any AccountContextProtocol, mode: Mode, media: TelegramMediaTodo?, taskId: Int32? = nil, associatedMedia: [MediaId: Media] = [:]) -> LoomRecord {
-        let taskLimit = max(0, Int(context.appConfiguration.getGeneralValue("todo_items_max", orElse: 30)))
+        let taskLimit: Int32 = context.appConfiguration.getGeneralValue("todo_items_max", orElse: 30)
         let titleLimit: Int32 = context.appConfiguration.getGeneralValue("todo_title_length_max", orElse: 32)
         let taskTextLimit: Int32 = context.appConfiguration.getGeneralValue("todo_item_length_max", orElse: 64)
-        let existing: [TelegramMediaTodo.Item] = media?.items ?? []
-        var tasks: [Value] = existing.enumerated().map { i, item in
+        let tasks: [Value] = (media?.items ?? []).map { item in
             .record([
-                "id": .string("task.\(i + 1)"),
                 "text": .string(item.text),
-                "entities": LoomRichText.records(item.entities, associatedMedia: associatedMedia),
-                "enabled": .bool(mode != .append),
+                "entities": LoomInputRichText.records(item.entities, associatedMedia: associatedMedia),
                 "taskId": .int(Int(item.id))
             ])
-        }
-        var focus: Value = .null
-        if let taskId, let index = media?.items.firstIndex(where: { $0.id == taskId }) {
-            focus = .string("task.\(index + 1)")
-        }
-        if mode != .edit, tasks.count < taskLimit {
-            let id = "task.\(tasks.count + 1)"
-            tasks.append(.record(["id": .string(id), "text": .string(""), "entities": .list([]), "enabled": .bool(true), "taskId": .null]))
-            if mode == .append {
-                focus = .string(id)
-            }
         }
         return [
             "ready": .bool(true),
             "mode": .string(mode.rawValue),
-            "title": .string(media?.text ?? ""),
-            "titleEntities": LoomRichText.records(media?.textEntities ?? [], associatedMedia: associatedMedia),
+            "title": (media?.text).map(Value.string) ?? .null,
+            "titleEntities": LoomInputRichText.records(media?.textEntities ?? [], associatedMedia: associatedMedia),
             "tasks": .list(tasks),
             "titleLimit": .int(Int(titleLimit)),
             "taskTextLimit": .int(Int(taskTextLimit)),
-            "taskLimit": .int(taskLimit),
-            "othersCanComplete": .bool(media?.flags.contains(.othersCanComplete) ?? true),
-            "othersCanAdd": .bool(media?.flags.contains(.othersCanAppend) ?? true),
+            "taskLimit": .int(Int(taskLimit)),
+            "othersCanComplete": media.map { .bool($0.flags.contains(.othersCanComplete)) } ?? .null,
+            "othersCanAdd": media.map { .bool($0.flags.contains(.othersCanAppend)) } ?? .null,
             "premium": .bool(context.isPremium),
-            "focus": focus
+            "focusedTaskId": taskId.map { .int(Int($0)) } ?? .null
         ]
     }
 
@@ -143,13 +129,13 @@ private final class NewTodoSession {
               case let .record(fields) = draft,
               let title = fields["title"]?.asString,
               let tasks = fields["tasks"]?.asList,
-              LoomRichText.messageEntities(title, fields["titleEntities"]).isEmpty else {
+              LoomInputRichText.messageEntities(title, fields["titleEntities"]).isEmpty else {
             call.send(event, [.null])
             return
         }
         let options = tasks.compactMap { task -> String? in
             guard case let .record(fields) = task, let text = fields["text"]?.asString,
-                  LoomRichText.messageEntities(text, fields["entities"]).isEmpty else { return nil }
+                  LoomInputRichText.messageEntities(text, fields["entities"]).isEmpty else { return nil }
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let payload = PollAgentPayload(kind: "checklist", question: title.trimmingCharacters(in: .whitespacesAndNewlines), options: options, questionLimit: data["titleLimit"]?.asInt ?? 32, optionLimit: data["taskTextLimit"]?.asInt ?? 64)
@@ -213,7 +199,7 @@ private final class NewTodoSession {
                 usedIds.insert(id)
             }
             let value = rewrittenTasks.flatMap { $0.indices.contains(index) ? $0[index].asString : nil } ?? text
-            return .init(text: value, entities: LoomRichText.messageEntities(value, fields["entities"]), id: id)
+            return .init(text: value, entities: LoomInputRichText.messageEntities(value, fields["entities"]), id: id)
         }
 
         if case let .addOption(message) = source {
@@ -228,7 +214,7 @@ private final class NewTodoSession {
                 flags.insert(.othersCanAppend)
             }
         }
-        let media = TelegramMediaTodo(flags: flags, text: savedTitle, textEntities: LoomRichText.messageEntities(savedTitle, fields["titleEntities"]), items: items, completions: [])
+        let media = TelegramMediaTodo(flags: flags, text: savedTitle, textEntities: LoomInputRichText.messageEntities(savedTitle, fields["titleEntities"]), items: items, completions: [])
         switch source {
         case .create:
             chatInteraction.sendPollMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)

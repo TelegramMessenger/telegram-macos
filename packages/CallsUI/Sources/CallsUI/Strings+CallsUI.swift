@@ -65,6 +65,10 @@ enum L {
         static var voiceChatJoinLinkTitle: String { Localization.translate(key: "Chat.VoiceChat.JoinLink.Title", hash: 0xa39d30d9ee3b15c7) }
     }
 
+    enum chatList {
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
+    }
+
     enum displayMeAs {
         static var alone: String { Localization.translate(key: "DisplayMeAs.Alone", hash: 0xad79d10dfe1e29aa) }
         static var aloneDesc: String { Localization.translate(key: "DisplayMeAs.Alone.Desc", hash: 0x225e876053e086fd) }
@@ -121,6 +125,11 @@ enum L {
         static var or: String { Localization.translate(key: "Passcode.Or", hash: 0x16e80ffb22210cd0) }
     }
 
+    enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
+        static var reportStory: String { Localization.translate(key: "Peer.ReportStory", hash: 0xee11e438f93230e7) }
+    }
+
     enum recentCalls {
         static var delete: String { Localization.translate(key: "RecentCalls.Delete", hash: 0x32c4b41a8313a166) }
         static var deleteCalls: String { Localization.translate(key: "RecentCalls.DeleteCalls", hash: 0xcfbeb4bc2364c8db) }
@@ -148,6 +157,13 @@ enum L {
 
     enum stats {
         static func showMore(_ p1: Int) -> String { Localization.translate(key: "Stats.ShowMore_other", pluralHashes: .init(zeroHolder: 0xd7420be30009edac, zero: 0x1db5ad7ef556eaa3, one: 0x505683b3bc1de875, two: 0x12494df9691ba15c, few: 0x488ec1cf54809b0e, many: 0xcbbf1088906f660a, other: 0xafc04e20db3d6057), [p1]) }
+    }
+
+    enum timer {
+        static func days(_ p1: Int) -> String { Localization.translate(key: "Timer.Days_other", pluralHashes: .init(zeroHolder: 0xba543375b592a9fa, zero: 0x81ba2b6af3deb687, one: 0x677c14679222432d, two: 0x0ae4e4ff7d21c1b1, few: 0x1dc03c9b1412a19d, many: 0x414726f459958282, other: 0x5e02bc045439edb4), [p1]) }
+        static func months(_ p1: Int) -> String { Localization.translate(key: "Timer.Months_other", pluralHashes: .init(zeroHolder: 0xfa1d18c169255f03, zero: 0x3114e033f42a7ef1, one: 0x9b8ed332bb61cb4a, two: 0xce784e9968e9d4e4, few: 0xa0ecbe12faf77519, many: 0xd9706b35fd68f3c5, other: 0xbdf5813645e4fc1e), [p1]) }
+        static func weeks(_ p1: Int) -> String { Localization.translate(key: "Timer.Weeks_other", pluralHashes: .init(zeroHolder: 0x49245a0568a97151, zero: 0x497b5dfff7c8aa50, one: 0x1fdf7b0e78d2817b, two: 0xe157b51c829b016f, few: 0x7d0da76277328b93, many: 0x7b03888db4dcbcc5, other: 0x7be20bc51259c6bc), [p1]) }
+        static func years(_ p1: Int) -> String { Localization.translate(key: "Timer.Years_other", pluralHashes: .init(zeroHolder: 0x6e7a3fc1aa83d539, zero: 0x321cf298a8cdf2d2, one: 0x7ac6aeed3111aaaf, two: 0x3d94a802ceea1597, few: 0xebb0f0d4e89d9d7e, many: 0x5ebadda502c67554, other: 0xfc0b1d8b6ded4095), [p1]) }
     }
 
     enum uiControlActions {

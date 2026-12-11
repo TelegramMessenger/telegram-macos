@@ -1,11 +1,10 @@
 import XCTest
 import AppKit
-import LocalAnimations
 import LoomUI
 import SwiftSignalKit
 import TGUIKit
 import TelegramCallsCore
-import TelegramMedia
+import LottiePlayer
 @testable import GroupCallScreenUI
 
 final class GroupCallSpeakAnimationTests: XCTestCase {

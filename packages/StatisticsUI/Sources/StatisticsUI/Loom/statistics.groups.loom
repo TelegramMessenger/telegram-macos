@@ -87,7 +87,7 @@ component DatedHeader(text, dates) {
         Text(text).font(.caption).color(.listGray)
         Spacer()
         Text(dates).font(size: 12).color(.listGray).lineLimit(1).offset(y: 2)
-    }.padding(leading: 34, top: 4, bottom: 7, trailing: 34)
+    }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
 }
 
 component ChartSection(graph, chart) {

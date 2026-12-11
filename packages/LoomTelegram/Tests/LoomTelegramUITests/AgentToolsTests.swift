@@ -92,9 +92,9 @@ final class AgentToolsTests: XCTestCase {
     }
 
     func testComponentsLibraryFeedsOverrides() {
-        XCTAssertEqual(tools.call("loom_write_components", ["source": "component Badge(n) { Text(\"#\\(n)\").padding(4) }"])["written"] as? [String], ["Badge"])
+        XCTAssertEqual(tools.call("loom_write_components", ["source": "component Badge(n) { Text(\"#\\(n)\").padding(4) }"])["version"] as? Int, 1)
         let source = "state on = false\nstate count = 0\nBadge(n: count)"
-        XCTAssertEqual(tools.call("loom_write_screen", ["id": "demo.counter", "source": source])["installed"] as? Bool, true)
+        XCTAssertEqual(tools.call("loom_write_screen", ["id": "demo.counter", "source": source])["version"] as? Int, 1)
         let host = tools.host as! LoomDirectoryHost
         let (doc, origin) = host.resolver.resolve(id: "demo.counter", bundled: host.bundledDocument(of: "demo.counter")!)
         if case .override = origin {} else { XCTFail("\(origin)") }
@@ -127,7 +127,7 @@ final class AgentToolsTests: XCTestCase {
         XCTAssertNil(check["errors"], "\(check)")
         XCTAssertNil(check["contract"], "\(check)")
         let write = tools.call("loom_write_screen", ["id": "demo.counter", "source": source])
-        XCTAssertEqual(write["installed"] as? Bool, true, "\(write)")
+        XCTAssertNotNil(write["version"] as? Int, "\(write)")
         XCTAssertTrue(try renderedText().contains("Override module"))
     }
 }

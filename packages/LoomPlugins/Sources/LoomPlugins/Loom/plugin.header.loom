@@ -1,3 +1,5 @@
+meta background = "clear"
+
 state buttons = []
 
 HStack(spacing: 4) {
@@ -5,4 +7,4 @@ HStack(spacing: 4) {
         Button(button.title) { emit("pick", button.id) }
             .font(size: 12, weight: .semibold).lineLimit(1).padding(h: 6)
     }
-}.padding(h: 4, v: 3).fillWidth().fillHeight().background(.card).cornerRadius(18)
+}.padding(h: 4, v: 3).fillWidth().fillHeight()

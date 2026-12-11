@@ -1,4 +1,5 @@
 import Cocoa
+import LoomNativeShimmer
 import TGUIKit
 import ColorPalette
 private final class NativeStarsView: View {

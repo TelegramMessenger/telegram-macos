@@ -75,6 +75,12 @@ final class WidgetWalletTests: WalletUITestCase {
         XCTAssertThrowsError(try signature(["type": "binary", "bytes": "!"]))
         XCTAssertThrowsError(try signature(["type": "unsupported"]))
     }
+    func testWalletErrorsKeepTheirWidgetResult() {
+        XCTAssertEqual(walletWidgetRequestFailure(.authorizationCancelled), .rejected)
+        XCTAssertEqual(walletWidgetRequestFailure(.network), .failed)
+        XCTAssertEqual(walletWidgetRequestFailure(.invalidAddress), .badRequest)
+    }
+
     func testDoubleClickCannotApproveBeforeWindowDelayAndReopeningResetsIt() {
         var gate = WalletTonConnectInputGate()
         gate.appear(now: 100, delay: 0.75)

@@ -1,8 +1,8 @@
 import AppKit
-import HiddenChats
+import IdentifiedEquatable
 import InlineStickerLayer
+import HiddenChatHooks
 import InputDataUI
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -17,8 +17,8 @@ import TGUIKit
 
 public enum Star_ReactionsSource : Equatable {
 
-    public struct Callback : Equatable {
-        public static func == (lhs: Star_ReactionsSource.Callback, rhs: Star_ReactionsSource.Callback) -> Bool {
+    public struct Callback : ValueEquatable {
+        public func isValueEqual(to other: Star_ReactionsSource.Callback) -> Bool {
             return true
         }
 
@@ -166,7 +166,7 @@ public enum StarReactionsLoomLibrary {
         }
         libraries.implementSource("starReactions.identities") { _, _, update in
             let channels = context.engine.peers.channelsForPublicReaction(useLocalCache: false)
-            let disposable = (combineLatest(channels, HiddenChatsContext.context(for: context.account).visibility) |> deliverOnMainQueue).start(next: { channels, visibility in
+            let disposable = (combineLatest(channels, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> deliverOnMainQueue).start(next: { channels, visibility in
                 let visible = channels.filter { visibility.isVisible($0.id) }
                 images.update(visible.map { $0._asPeer() })
                 update(.list(visible.map { peerRecord($0.id, peer: $0._asPeer()) }))

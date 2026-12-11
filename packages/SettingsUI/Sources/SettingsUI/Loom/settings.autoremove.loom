@@ -10,12 +10,29 @@ import globalAutoremove
 import navigate
 import ui
 
-state timers = [] from globalAutoremove.timers()
-state current = -1 from globalAutoremove.current()
+state current = nil from globalAutoremove.current()
+
+let day = 86400
+let customDays = [1, 2, 3, 4, 5, 6, 7, 14, 21, 30, 90, 180, 365]
+
+func duration(seconds) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
+    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
+    : seconds < day ? l10n("Timer.Hours_other", floor(seconds / 3600))
+    : seconds < 7 * day ? l10n("Timer.Days_other", floor(seconds / day))
+    : seconds < 30 * day ? l10n("Timer.Weeks_other", floor(seconds / (7 * day)))
+    : seconds < 360 * day ? l10n("Timer.Months_other", floor(seconds / (30 * day)))
+    : l10n("Timer.Years_other", max(1, floor(seconds / (365 * day))))
+
+func timerValues(seconds) {
+    let presets = [0, day, 7 * day, 30 * day]
+    return current == nil ? [] : seconds == nil || contains(presets, seconds) ? presets : sort(presets + [seconds])
+}
+
+func customTimers() = map(customDays, days => ["title": duration(days * day), "id": str(days * day)])
 
 on open(id) { globalAutoremove.select(id) }
-on select(id) { ui.menu("customPicked", globalAutoremove.customTimers()) }
-on menu(id) { if id == "custom" { ui.menu("customPicked", globalAutoremove.customTimers()) } }
+on select(id) { ui.menu("customPicked", customTimers()) }
+on menu(id) { if id == "custom" { ui.menu("customPicked", customTimers()) } }
 on customPicked(id) { globalAutoremove.select(id) }
 on link(url) { globalAutoremove.applyToExisting() }
 on back() {
@@ -29,7 +46,7 @@ component TimerRow(value, title, selected) {
 
 component CustomTimeRow(title, id) {
     HStack(spacing: 0) { RowTitle(text: title, color: "accent"); Spacer() }
-        .padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }
+        .padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("select", id) }.onMenu { emit("menu", id) }
 }
 
 SettingsScreen {
@@ -38,11 +55,11 @@ SettingsScreen {
     SectionGap()
     Header(text: l10n("GlobalTimer.Block.Header"))
     Card {
-        for timer in timers key timer.value {
-            TimerRow(value: timer.value, title: timer.title, selected: timer.value == current)
+        for value in timerValues(current.seconds) key value {
+            TimerRow(value: value, title: value > 0 ? duration(value) : "", selected: value == current.seconds)
             RowSeparator()
         }
         CustomTimeRow(title: l10n("GlobalTimer.SetCustomTime"), id: "custom")
     }
-    if current > 0 { Footer(text: l10n("GlobalTimer.Block.Enabled.Info", globalAutoremove.title(current))) } else { Footer(text: l10n("GlobalTimer.Block.Info")) }
+    if current.seconds > 0 { Footer(text: l10n("GlobalTimer.Block.Enabled.Info", duration(current.seconds))) } else { Footer(text: l10n("GlobalTimer.Block.Info")) }
 }

@@ -9,9 +9,10 @@ meta returnKey = "primary"
 import diceStake
 import ui
 
-state data = ["balance": nil, "balanceLabel": "", "rolls": [], "presets": [], "minStake": nil, "maxStake": nil, "minLabel": "", "maxLabel": ""] from diceStake.state()
+state data = ["balance": nil, "balanceLabel": "", "parameters": nil, "presetLabels": [], "minStake": nil, "maxStake": nil, "minLabel": "", "maxLabel": ""] from diceStake.state()
 state previous = nil from diceStake.previousStake()
-state sticker = "" from diceStake.sticker()
+state stickerPick = nil from diceStake.sticker()
+state sticker = nil
 state stake = ""
 state sent = false
 
@@ -19,9 +20,34 @@ func amount() = diceStake.parse(stake)
 func belowMin(a) = a != nil && data.minStake != nil && a < data.minStake
 func aboveMax(a) = a != nil && data.maxStake != nil && a > data.maxStake
 
+func diceMultipliers(parameters) = parameters == nil ? [] : (count(parameters) < 7 ? [0, 300, 600, 1300, 1600, 2000, 20000] : parameters)
+
+func diceReturnLabel(multiplier) {
+    let value = multiplier / 1000
+    let whole = floor(value)
+    return "x" + (whole == value ? str(whole) : fixed(value, 1))
+}
+
+func streakSpans(text) {
+    let marker = indexOf(text, "🤡")
+    return marker < 0 ? [["text": text]] : [
+        ["text": substring(text, 0, marker)],
+        ["text": "🤡", "emoji": "diceStake:side:6"],
+        ["text": substring(text, marker + 1)]
+    ]
+}
+
 on change(name) {
     if name == "previous" && previous != nil {
         stake = previous
+    }
+    if name == "stickerPick" && stickerPick != nil {
+        let other = stickerPick.other
+        if stickerPick.sequence > 1 && stickerPick.face == sticker && other != nil {
+            sticker = other >= sticker ? other + 1 : other
+        } else {
+            sticker = stickerPick.face
+        }
     }
 }
 
@@ -55,52 +81,54 @@ on primary() {
     }
 }
 
-component DiceCell(roll) {
+component DiceCell(index, multiplier) {
+    let label = diceReturnLabel(multiplier)
     VStack(spacing: 6, alignment: .center) {
         HStack(spacing: 4) {
-            if roll.jackpot {
+            if index == 6 {
                 Image("diceStake:side:6").frame(width: 24, height: 24)
                 Image("diceStake:side:6").frame(width: 24, height: 24)
                 Image("diceStake:side:6").frame(width: 24, height: 24)
             } else {
-                Image("diceStake:side:\(roll.side)").frame(width: 30, height: 30)
+                Image("diceStake:side:\(index + 1)").frame(width: 30, height: 30)
             }
         }.accessibility(role: "none")
-        Text(roll.text).font(size: 13, weight: "medium").color(.text).lineLimit(1)
-    }.padding(v: 10).fillHeight().accessibility(roll.text, role: "staticText").id("roll." + roll.id)
+        Text(label).font(size: 13, weight: "medium").color(.text).lineLimit(1)
+    }.padding(v: 10).fillHeight().accessibility(label, role: "staticText").id("roll." + index)
 }
 
-component Results(rolls) {
+component Results(parameters) {
+    let multipliers = diceMultipliers(parameters)
     VStack(spacing: 0) {
         HStack(spacing: 0) {
-            for roll, i in slice(rolls, 0, 4) key roll.id {
+            for multiplier, i in slice(multipliers, 0, 4) key i {
                 if i > 0 { Rect().frame(width: 1).fillHeight().background(.separator) }
-                DiceCell(roll: roll).grow()
+                DiceCell(index: i, multiplier: multiplier).grow()
             }
         }.fillWidth()
         Rect().frame(height: 1).fillWidth().background(.separator)
         HStack(spacing: 0) {
-            for roll, i in slice(rolls, 4, 7) key roll.id {
+            for multiplier, i in slice(multipliers, 4, 7) key i + 4 {
                 if i > 0 { Rect().frame(width: 1).fillHeight().background(.separator) }
-                DiceCell(roll: roll).grow()
+                DiceCell(index: i + 4, multiplier: multiplier).grow()
             }
         }.fillWidth()
     }.background(.card).cornerRadius(10, curve: "continuous").border(.separator, 1).clip().fillWidth().id("results")
 }
 
-component Presets(rows) {
+component Presets(labels) {
     VStack(spacing: 5) {
-        for row in rows key row.id {
+        for row, i in chunk(labels, 3) key i {
             HStack(spacing: 5) {
-                for p in row.items key p.label {
+                for label in row key label {
                     Button {
                         Text {
-                            Span(p.label + " ")
+                            Span(label + " ")
                             Span("🤡").emoji("lottie:ton_logo")
                         }.font(size: 13, weight: "medium").color(.accent).lineLimit(1)
                     }.spacing(0).justify(.center).pixelCenter("round").frame(height: 30).grow().background("card@0.6").cornerRadius(4)
-                        .pressScale(1.03).pressOpacity(1).accessibility(p.label + " TON", role: "button").id("preset." + p.label)
-                        .onTap { emit("preset", p.label) }
+                        .pressScale(1.03).pressOpacity(1).accessibility(label + " TON", role: "button").id("preset." + label)
+                        .onTap { emit("preset", label) }
                 }
             }.fillWidth()
         }
@@ -112,8 +140,8 @@ FillScreen(bottom: 0) {
         ZStack(alignment: .top) {
             VStack(spacing: 0, alignment: .center) {
                 Spacer().frame(height: 10)
-                if sticker != "" {
-                    Image(sticker).frame(width: 100, height: 100).id("sticker")
+                if sticker != nil {
+                    Image("diceStake:file:\(sticker)").frame(width: 100, height: 100).id("sticker")
                 } else {
                     Media("lottie:dice_roll:once").frame(width: 100, height: 100).id("sticker")
                 }
@@ -123,7 +151,7 @@ FillScreen(bottom: 0) {
                     Text { Span(" BETA ").badge(.accent).color(.accentText).size(11).weight("bold") }.offset(y: -1)
                 }.pixelCenter("round").id("title")
                 Spacer().frame(height: 10)
-                Text(l10n("DiceRoll.EmojiStakeDescription")).font(.body).color(.listGray).textAlign(.center).padding(h: 20).fillWidth().id("info")
+                Text(l10n("DiceRoll.EmojiStakeDescription")).font(.body).color(.listGray).textAlign(.center).padding(h: pageInset).fillWidth().id("info")
                 Spacer().frame(height: 10)
             }.fillWidth()
             HStack(spacing: 0) {
@@ -141,20 +169,21 @@ FillScreen(bottom: 0) {
         }.fillWidth()
         SectionGap().frame(height: 10)
         VStack(spacing: 0, alignment: .leading) { Header(text: l10n("DiceRoll.ResultsAndReturns")) }.fillWidth()
-        VStack(spacing: 0) { Results(rolls: data.rolls) }.padding(h: 20).fillWidth()
-        Text(spans: diceStake.streakSpans(l10n("DiceRoll.StreakResetInfo", "🤡"))).font(.body).color(.listGray)
-            .padding(leading: 34, top: 4, bottom: 6, trailing: 34).fillWidth().id("streak")
+        VStack(spacing: 0) { Results(parameters: data.parameters) }.padding(h: pageInset).fillWidth()
+        Text(spans: streakSpans(l10n("DiceRoll.StreakResetInfo", "🤡"))).font(.body).color(.listGray)
+            .padding(leading: headerInset, top: 4, bottom: 6, trailing: 34).fillWidth().id("streak")
         SectionGap().frame(height: 20)
         Card(trailing: 0) {
             HStack(spacing: 10) {
                 Text { Span("🤡").emoji("lottie:ton_logo") }.color(.accent).accessibility(role: "none")
                 TextField(l10n("DiceRoll.EnterStakePlaceholder"), text: $stake).allow("[0-9.]").id("stake").fillWidth()
                     .onChange { emit("input", "stake", newValue) }.onTap { emit("primary") }
-                Text(diceStake.usd(stake)).font(size: 12).color(.secondary).lineLimit(1).id("usd")
+                let usd = diceStake.usd(stake)
+                Text(usd == nil ? nil : "~" + usd).font(size: 12).color(.secondary).lineLimit(1).id("usd")
             }.pixelCenter("round").padding(h: 10).frame(height: 40).fillWidth()
         }
         SectionGap().frame(height: 10)
-        VStack(spacing: 0) { Presets(rows: data.presets) }.padding(h: 20).fillWidth()
+        VStack(spacing: 0) { Presets(labels: data.presetLabels) }.padding(h: pageInset).fillWidth()
         SectionGap()
     }.fillWidth()
 }

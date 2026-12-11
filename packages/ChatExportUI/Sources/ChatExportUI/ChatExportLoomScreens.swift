@@ -9,6 +9,14 @@ public extension AppAction where Input == (PeerId, MessageHistoryAnchorIndex, In
     static var chatExportLoadHistoryPage: Self { .init("chatExport.loadHistoryPage") }
 }
 
+public extension AppAction where Input == Message, Output == (String, [MessageTextEntity]) {
+    static var chatExportServiceMessageText: Self { .init("chatExport.serviceMessageText") }
+}
+
+public extension AppAction where Input == (Message, TelegramMediaFile), Output == Signal<MediaResourceStatus, NoError> {
+    static var chatExportFileStatus: Self { .init("chatExport.fileStatus") }
+}
+
 public enum ChatExportLoomScreens {
     public static func register() {
         LoomScreenRegistry.register("chat.export", bundle: .module) { context, arguments in

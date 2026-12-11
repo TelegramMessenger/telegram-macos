@@ -1,11 +1,9 @@
-import AlertsUI
+import ModalAlerts
 import Cocoa
 import InputDataUI
 import LoomCore
 import LoomUI
 import Postbox
-import PremiumStatusUI
-import ShortPeerRow
 import TelegramContext
 import TelegramCore
 import TelegramUtils
@@ -16,20 +14,20 @@ public enum WebAppTermsHeaderLoomLibrary {
         let rawPeer = peer._asPeer()
         let sideInset: CGFloat = 20
         let statusSpacing: CGFloat = 4
-        let avatars = LoomPeerAvatars(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(18) })
+        let avatars = BrowserHooks.shared.makePeerAvatars(context.account, (context as? LoomUIContextProviding)?.loomImages, { _ in .avatar(18) })
         avatars.update([rawPeer])
         let layers: LoomHostedLayerFactory = { element in
-            LoomEmojiStatusLayer.make(element, avatars: avatars, context: context)
+            BrowserHooks.shared.makeEmojiStatusLayer(element, avatars, context)
         }
 
         let title = TelegramUtilsHooks.shared.peerTitle(rawPeer)
         let titleText = NSAttributedString.initialize(string: title, font: .medium(.header))
         let infoText = measuredInfo()
-        let statusSize = PremiumStatusControl.controlSize(rawPeer, false, left: false)
+        let statusSize = BrowserHooks.shared.premiumStatusControlSize(rawPeer, false, false)
 
         var state: [String: Value] = [
             "title": .string(title),
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
+            "avatar": .string(BrowserHooks.shared.peerAvatarName(peer.id)),
         ]
         if let statusSize {
             state["mark"] = .string("peerStatus:\(peer.id.toInt64())")

@@ -1,4 +1,5 @@
 import Cocoa
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import Postbox
@@ -9,7 +10,6 @@ import TelegramCore
 import TelegramTheme
 
 public extension AppAction where Input == (String, [PeerId]), Output == Signal<[PeerId], NoError> {
-    static var communitySelectChatToAdd: Self { .init("community.selectChatToAdd") }
     static var communitySelectAdmin: Self { .init("community.selectAdmin") }
 }
 
@@ -19,6 +19,22 @@ public extension AppAction where Input == EnginePeer, Output == Void {
 
 public extension AppAction where Input == (URL, (URL) -> Void, () -> Void), Output == Void {
     static var communityCropImage: Self { .init("community.cropImage") }
+}
+
+public extension AppAction where Input == (Message, Int, EnginePeer), Output == NSAttributedString {
+    static var communityChatListPreview: Self { .init("community.chatListPreview") }
+}
+
+public extension AppAction where Input == URL, Output == Signal<String?, NoError> {
+    static var communityPreparePhotoToTemp: Self { .init("community.preparePhotoToTemp") }
+}
+
+public extension AppAction where Input == URL, Output == Signal<NSImage?, NoError> {
+    static var communityDecodePhoto: Self { .init("community.decodePhoto") }
+}
+
+public extension AppAction where Input == (EngineMediaResource, [TelegramMediaImageRepresentation]), Output == Signal<[Int: Data], NoError> {
+    static var communityMapAvatarSizes: Self { .init("community.mapAvatarSizes") }
 }
 
 public func generateCommunityHiddenIcon(backgroundColor: NSColor, iconColor: NSColor) -> CGImage {
@@ -64,6 +80,12 @@ public enum CommunityLoomScreens {
                 return nil
             }
             return CommunityRequestsLoomLibrary.make(context: context, communityId: communityId)
+        }
+        AppActions.register(.featureShowCommunityView) { context, communityId in
+            showCommunityView(context, communityId: communityId)
+        }
+        AppActions.register(.featureCommunityViewSnapshot) { context, input in
+            CommunityViewLoomLibrary.snapshot(context: context, communityId: input.0, refresh: input.1)
         }
     }
 

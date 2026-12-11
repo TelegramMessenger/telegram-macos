@@ -11,9 +11,10 @@ final class ChatNavigateFlowTests: XCTestCase {
         "The Loom content draws only: clicks, long press (clear mentions / reactions), the scroll wheel and VoiceOver stay on the legacy button",
     ]
 
-    private func record(pressed: Bool, badge: String) -> Value {
-        .record(["icon": .string("icon"), "active": .string("active"), "pressed": .bool(pressed), "w": .double(24), "h": .double(24),
-                 "badge": .string(badge), "badgeWidth": .double(badge.isEmpty ? 0 : 20), "badgeHeight": .double(badge.isEmpty ? 0 : 20), "badgeX": .double(22)])
+    private func record(pressed: Bool, count: Int) -> Value {
+        let badge: Value = count > 0 ? .record(["text": .string(String(count)), "textW": .double(7), "textH": .double(13)]) : .null
+        return .record(["icon": .string("icon"), "active": .string("active"), "pressed": .bool(pressed), "w": .double(24), "h": .double(24),
+                 "count": .int(count), "badge": badge, "scale": .double(2)])
     }
 
     func testIconBadgeAndPress() throws {
@@ -21,9 +22,9 @@ final class ChatNavigateFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.navigate.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: chatInputLoomModules)
         let runtime = LoomRuntime(document: try Document(data: document.encoded()), initialState: [
-            "panel": record(pressed: false, badge: ""),
+            "panel": record(pressed: false, count: 0),
         ], libraries: libraries, trust: .app)
         _ = runtime.flush()
         let engine = LayoutEngine(measurer: FixedMeasurer())
@@ -40,7 +41,7 @@ final class ChatNavigateFlowTests: XCTestCase {
         runtime.root.forEachDescendant { if $0.style.onTap != nil { taps += 1 } }
         XCTAssertEqual(taps, 0, legacyBehaviors[2])
 
-        runtime.set("panel", record(pressed: true, badge: "7"))
+        runtime.set("panel", record(pressed: true, count: 7))
         _ = runtime.flush()
         engine.layout(runtime.root, in: CGSize(width: 64, height: 64))
         images = []

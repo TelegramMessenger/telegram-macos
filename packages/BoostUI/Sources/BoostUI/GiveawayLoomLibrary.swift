@@ -6,9 +6,10 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import SceneEffectHooks
+import FeatureNavigation
 import InputDataUI
 import Localization
-import SceneEffects
 import ShortPeerRow
 import LoomCore
 import LoomTelegram
@@ -79,7 +80,7 @@ enum GiveawayLoomLibrary {
             session.purchase(args[1], window: window(call, context)) { call.send(args[0].text, [.string($0)]) }
         }
         libraries.implementAction("giveaway.celebrate") { _, call in
-            PlayConfetti(for: window(call, context))
+            FeatureSceneEffectsHooks.playConfetti(for: window(call, context))
         }
         return (libraries, avatars)
     }
@@ -90,12 +91,11 @@ enum GiveawayLoomLibrary {
     }
 
     private final class SceneView: View {
-        let scene = PremiumStarSceneView(frame: NSMakeRect(0, 0, 340, 180))
+        let scene = FeatureSceneEffectsHooks.makePremiumStarSceneView(frame: NSMakeRect(0, 0, 340, 180))
 
         required init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
             addSubview(scene)
-            scene.updateLayout(size: scene.frame.size, transition: .immediate)
         }
 
         required init?(coder: NSCoder) {

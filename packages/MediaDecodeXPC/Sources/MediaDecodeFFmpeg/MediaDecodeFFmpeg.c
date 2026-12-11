@@ -82,6 +82,12 @@ struct MDDecoder {
     int poolWidth;
     int poolHeight;
     OSType poolFormat;
+    VTDecompressionSessionRef professionalSession;
+    CMVideoFormatDescriptionRef professionalFormat;
+    CVPixelBufferRef professionalImage;
+    int64_t professionalTimestamp;
+    int64_t professionalDuration;
+    bool professionalDrained;
 };
 
 static bool valid_dimensions(int width, int height) {
@@ -166,7 +172,7 @@ static enum AVPixelFormat hardware_format(AVCodecContext *codec, const enum AVPi
 }
 
 static void enter_execution(MDDecoder *decoder) {
-    if (decoder->enterExecution && (decoder->preparingHardware || (decoder->codec && decoder->codec->hw_device_ctx))) {
+    if (decoder->enterExecution && (decoder->preparingHardware || decoder->professionalSession || (decoder->codec && decoder->codec->hw_device_ctx))) {
         decoder->executionActive = true;
         decoder->enterExecution(decoder->executionContext);
     }
@@ -184,6 +190,175 @@ static void set_execution_callbacks(MDDecoder *decoder, void *context, MDExecuti
     decoder->executionContext = context;
     decoder->enterExecution = enter;
     decoder->leaveExecution = leave;
+}
+
+static CMVideoCodecType professional_codec_type(const AVCodecParameters *parameters) {
+    if (parameters->codec_id != AV_CODEC_ID_PRORES) return 0;
+    uint32_t tag = parameters->codec_tag;
+    CMVideoCodecType type = (CMVideoCodecType)((tag & 0xff) << 24 | ((tag >> 8) & 0xff) << 16 | ((tag >> 16) & 0xff) << 8 | ((tag >> 24) & 0xff));
+    switch (type) {
+        case kCMVideoCodecType_AppleProRes422Proxy:
+        case kCMVideoCodecType_AppleProRes422LT:
+        case kCMVideoCodecType_AppleProRes422:
+        case kCMVideoCodecType_AppleProRes422HQ:
+        case kCMVideoCodecType_AppleProRes4444:
+        case kCMVideoCodecType_AppleProRes4444XQ:
+            return type;
+        default:
+            return 0;
+    }
+}
+
+static bool decodes_professionally(const MDDecoder *decoder, const AVStream *stream) {
+    return decoder->video && !decoder->thumbnailInput && professional_codec_type(stream->codecpar) != 0;
+}
+
+static void professional_output(void *context, void *frameContext, OSStatus status, VTDecodeInfoFlags flags, CVImageBufferRef image, CMTime timestamp, CMTime duration) {
+    (void)frameContext;
+    (void)timestamp;
+    (void)duration;
+    MDDecoder *decoder = context;
+    if (decoder->professionalImage) CVPixelBufferRelease(decoder->professionalImage);
+    decoder->professionalImage = status == noErr && image && !(flags & kVTDecodeInfo_FrameDropped) && CFGetTypeID(image) == CVPixelBufferGetTypeID() ? CVPixelBufferRetain(image) : NULL;
+}
+
+static void close_professional(MDDecoder *decoder) {
+    if (decoder->professionalSession) {
+        VTDecompressionSessionInvalidate(decoder->professionalSession);
+        CFRelease(decoder->professionalSession);
+        decoder->professionalSession = NULL;
+    }
+    if (decoder->professionalFormat) CFRelease(decoder->professionalFormat);
+    decoder->professionalFormat = NULL;
+    if (decoder->professionalImage) CVPixelBufferRelease(decoder->professionalImage);
+    decoder->professionalImage = NULL;
+}
+
+static bool professional_high_definition(const AVCodecParameters *parameters) {
+    return parameters->width > 704 || parameters->height > 576;
+}
+
+static int professional_matrix(const AVCodecParameters *parameters) {
+    if (parameters->color_space == AVCOL_SPC_BT2020_NCL || parameters->color_space == AVCOL_SPC_BT2020_CL) return 3;
+    if (parameters->color_space == AVCOL_SPC_BT709) return 2;
+    if (parameters->color_space == AVCOL_SPC_UNSPECIFIED) return professional_high_definition(parameters) ? 2 : 1;
+    return 1;
+}
+
+static int professional_primaries(const AVCodecParameters *parameters) {
+    if (parameters->color_primaries == AVCOL_PRI_BT2020) return 3;
+    if (parameters->color_primaries == AVCOL_PRI_SMPTE170M) return 2;
+    if (parameters->color_primaries == AVCOL_PRI_UNSPECIFIED) return professional_high_definition(parameters) ? 1 : 2;
+    return 1;
+}
+
+static CFDictionaryRef professional_extensions(const AVCodecParameters *parameters) {
+    CFStringRef matrices[] = {kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_2020};
+    CFStringRef primaries[] = {kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferColorPrimaries_SMPTE_C, kCVImageBufferColorPrimaries_ITU_R_2020};
+    CFStringRef transfer = kCVImageBufferTransferFunction_ITU_R_709_2;
+    if (parameters->color_trc == AVCOL_TRC_SMPTE2084) transfer = kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ;
+    else if (parameters->color_trc == AVCOL_TRC_ARIB_STD_B67) transfer = kCVImageBufferTransferFunction_ITU_R_2100_HLG;
+    const AVPixFmtDescriptor *pixels = av_pix_fmt_desc_get(parameters->format);
+    int depth = pixels && (pixels->flags & AV_PIX_FMT_FLAG_ALPHA) ? 32 : 24;
+    CFNumberRef depthNumber = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &depth);
+    if (!depthNumber) return NULL;
+    const void *keys[] = {kCMFormatDescriptionExtension_YCbCrMatrix, kCMFormatDescriptionExtension_ColorPrimaries, kCMFormatDescriptionExtension_TransferFunction, kCMFormatDescriptionExtension_Depth};
+    const void *values[] = {matrices[professional_matrix(parameters) - 1], primaries[professional_primaries(parameters) - 1], transfer, depthNumber};
+    CFDictionaryRef extensions = CFDictionaryCreate(kCFAllocatorDefault, keys, values, 4, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFRelease(depthNumber);
+    return extensions;
+}
+
+static bool open_professional(MDDecoder *decoder, const AVStream *stream) {
+    const AVCodecParameters *parameters = stream->codecpar;
+    CMVideoCodecType type = professional_codec_type(parameters);
+    if (!type || !valid_dimensions(parameters->width, parameters->height)) return false;
+    CFDictionaryRef extensions = professional_extensions(parameters);
+    OSStatus described = extensions ? CMVideoFormatDescriptionCreate(kCFAllocatorDefault, type, parameters->width, parameters->height, extensions, &decoder->professionalFormat) : kCMFormatDescriptionError_AllocationFailed;
+    if (extensions) CFRelease(extensions);
+    if (described != noErr) return false;
+    const AVPixFmtDescriptor *pixels = av_pix_fmt_desc_get(parameters->format);
+    OSType output = pixels && (pixels->flags & AV_PIX_FMT_FLAG_ALPHA) ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
+    CFNumberRef format = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &output);
+    CFDictionaryRef surface = CFDictionaryCreate(kCFAllocatorDefault, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    const void *attributeKeys[] = {kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferIOSurfacePropertiesKey};
+    const void *attributeValues[] = {format, surface};
+    CFDictionaryRef attributes = format && surface ? CFDictionaryCreate(kCFAllocatorDefault, attributeKeys, attributeValues, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks) : NULL;
+    const void *specificationKeys[] = {kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder};
+    const void *specificationValues[] = {kCFBooleanTrue};
+    CFDictionaryRef specification = CFDictionaryCreate(kCFAllocatorDefault, specificationKeys, specificationValues, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    VTDecompressionOutputCallbackRecord callback = {professional_output, decoder};
+    OSStatus status = attributes && specification ? VTDecompressionSessionCreate(kCFAllocatorDefault, decoder->professionalFormat, specification, attributes, &callback, &decoder->professionalSession) : kVTParameterErr;
+    if (format) CFRelease(format);
+    if (surface) CFRelease(surface);
+    if (attributes) CFRelease(attributes);
+    if (specification) CFRelease(specification);
+    if (status != noErr || !decoder->professionalSession) {
+        decoder->professionalSession = NULL;
+        close_professional(decoder);
+        return false;
+    }
+    return true;
+}
+
+static int professional_send(MDDecoder *decoder, const AVPacket *packet) {
+    if (!packet) {
+        decoder->professionalDrained = true;
+        return 0;
+    }
+    if (packet->size <= 0 || (packet->flags & AV_PKT_FLAG_DISCARD)) return 0;
+    CMBlockBufferRef block = NULL;
+    if (CMBlockBufferCreateWithMemoryBlock(kCFAllocatorDefault, NULL, packet->size, kCFAllocatorDefault, NULL, 0, packet->size, kCMBlockBufferAssureMemoryNowFlag, &block) != kCMBlockBufferNoErr || !block) return AVERROR(ENOMEM);
+    if (CMBlockBufferReplaceDataBytes(packet->data, block, 0, packet->size) != kCMBlockBufferNoErr) {
+        CFRelease(block);
+        return AVERROR(ENOMEM);
+    }
+    size_t sampleSize = packet->size;
+    CMSampleBufferRef sample = NULL;
+    OSStatus status = CMSampleBufferCreateReady(kCFAllocatorDefault, block, decoder->professionalFormat, 1, 0, NULL, 1, &sampleSize, &sample);
+    CFRelease(block);
+    if (status != noErr || !sample) return AVERROR(ENOMEM);
+    decoder->professionalTimestamp = packet->pts != AV_NOPTS_VALUE ? packet->pts : packet->dts;
+    decoder->professionalDuration = packet->duration;
+    if (decoder->professionalImage) CVPixelBufferRelease(decoder->professionalImage);
+    decoder->professionalImage = NULL;
+    VTDecodeInfoFlags flags = 0;
+    status = VTDecompressionSessionDecodeFrame(decoder->professionalSession, sample, 0, NULL, &flags);
+    if (status == noErr) status = VTDecompressionSessionWaitForAsynchronousFrames(decoder->professionalSession);
+    CFRelease(sample);
+    return status == noErr ? 0 : AVERROR_INVALIDDATA;
+}
+
+static void release_professional_image(void *opaque, uint8_t *data) {
+    (void)data;
+    CVPixelBufferRelease((CVPixelBufferRef)opaque);
+}
+
+static int professional_receive(MDDecoder *decoder) {
+    if (!decoder->professionalImage) return decoder->professionalDrained ? AVERROR_EOF : AVERROR(EAGAIN);
+    CVPixelBufferRef image = decoder->professionalImage;
+    decoder->professionalImage = NULL;
+    av_frame_unref(decoder->frame);
+    AVBufferRef *reference = av_buffer_create((uint8_t *)image, 1, release_professional_image, image, AV_BUFFER_FLAG_READONLY);
+    if (!reference) {
+        CVPixelBufferRelease(image);
+        return AVERROR(ENOMEM);
+    }
+    const AVCodecParameters *parameters = decoder->format->streams[decoder->stream]->codecpar;
+    AVFrame *frame = decoder->frame;
+    frame->buf[0] = reference;
+    frame->data[3] = (uint8_t *)image;
+    frame->format = AV_PIX_FMT_VIDEOTOOLBOX;
+    frame->width = (int)CVPixelBufferGetWidth(image);
+    frame->height = (int)CVPixelBufferGetHeight(image);
+    frame->pts = decoder->professionalTimestamp;
+    frame->best_effort_timestamp = decoder->professionalTimestamp;
+    frame->duration = decoder->professionalDuration;
+    frame->colorspace = parameters->color_space;
+    frame->color_primaries = parameters->color_primaries;
+    frame->color_trc = parameters->color_trc;
+    frame->color_range = parameters->color_range;
+    return 0;
 }
 
 static void releaseOutputPool(MDDecoder *decoder) {
@@ -227,6 +402,7 @@ void MDDecoderClose(MDDecoder *decoder) {
     av_frame_free(&decoder->frame);
     av_packet_free(&decoder->packet);
     enter_execution(decoder);
+    close_professional(decoder);
     avcodec_free_context(&decoder->codec);
     leave_execution(decoder);
     avformat_close_input(&decoder->format);
@@ -284,7 +460,8 @@ static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardwar
     int64_t alignedHeight = ((stream->codecpar->height + 63) & ~63) + padding;
     MDWorkingEstimate estimate = working_estimate(decoder, stream);
     decoder->workingHardware = false;
-    if (decoder->reserveWorking && !reserve_working(decoder, estimate.software, estimate.output)) return false;
+    bool professional = decodes_professionally(decoder, stream);
+    if (decoder->reserveWorking && !reserve_working(decoder, professional ? estimate.hardware : estimate.software, estimate.output)) return false;
     const AVCodec *codec = select_decoder(stream->codecpar->codec_id, hardware, av1HardwareSupported);
     for (int attempt = 0; codec && attempt < 2; attempt++) {
         bool requiresHardware = codec->id == AV_CODEC_ID_AV1 && strcmp(codec->name, "av1") == 0;
@@ -315,8 +492,16 @@ static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardwar
                 leave_execution(decoder);
             }
         }
+        if (result >= 0 && professional) {
+            decoder->preparingHardware = true;
+            enter_execution(decoder);
+            bool opened = open_professional(decoder, stream);
+            leave_execution(decoder);
+            decoder->preparingHardware = false;
+            if (!opened) result = AVERROR(ENOSYS);
+        }
         if (result >= 0) {
-            decoder->softwareWorkingBytes = estimate.software;
+            decoder->softwareWorkingBytes = professional ? estimate.hardware : estimate.software;
             decoder->outputHeadroomBytes = estimate.output;
             const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(stream->codecpar->format);
             bool subsampled = !format || (format->log2_chroma_w > 0 && format->log2_chroma_h > 0);
@@ -974,7 +1159,7 @@ int32_t MDDecoderRead(MDDecoder *decoder, MDDecodedFrame *output) {
     AVStream *stream = decoder->format->streams[decoder->stream];
     for (int attempt = 0; attempt < 16384; attempt++) {
         enter_execution(decoder);
-        int result = decoder->pendingFrame ? 0 : avcodec_receive_frame(decoder->codec, decoder->frame);
+        int result = decoder->pendingFrame ? 0 : (decoder->professionalSession ? professional_receive(decoder) : avcodec_receive_frame(decoder->codec, decoder->frame));
 #if defined(MEDIA_DECODE_LAB_FAULTS)
         if (result == 0 && decoder->labFaultCountdown > 0 && --decoder->labFaultCountdown == 0) {
             if (decoder->labHang) { for (;;) pause(); }
@@ -1045,6 +1230,10 @@ int32_t MDDecoderRead(MDDecoder *decoder, MDDecodedFrame *output) {
                         output->colorMatrix = hd ? 2 : 1;
                         output->colorPrimaries = hd ? 1 : 2;
                     }
+                    if (decoder->professionalSession) {
+                        output->colorMatrix = professional_matrix(parameters);
+                        output->colorPrimaries = professional_primaries(parameters);
+                    }
                     output->fullRange = decoder->frame->color_range == AVCOL_RANGE_JPEG || decoder->frame->format == AV_PIX_FMT_YUVJ420P || decoder->frame->format == AV_PIX_FMT_YUVJ422P || decoder->frame->format == AV_PIX_FMT_YUVJ444P;
                 } else {
                     int audioStatus = convert_audio(decoder, decoder->frame, output);
@@ -1074,13 +1263,13 @@ int32_t MDDecoderRead(MDDecoder *decoder, MDDecodedFrame *output) {
         if (result == AVERROR_EOF) {
             decoder->draining = true;
             enter_execution(decoder);
-            result = avcodec_send_packet(decoder->codec, NULL);
+            result = decoder->professionalSession ? professional_send(decoder, NULL) : avcodec_send_packet(decoder->codec, NULL);
             leave_execution(decoder);
             if (result < 0) break;
         } else {
             if (result < 0 || decoder->packet->stream_index != decoder->stream || decoder->packet->size > 67108864) break;
             enter_execution(decoder);
-            result = avcodec_send_packet(decoder->codec, decoder->packet);
+            result = decoder->professionalSession ? professional_send(decoder, decoder->packet) : avcodec_send_packet(decoder->codec, decoder->packet);
             decoder->thumbnailPacketSent = result >= 0 && !(decoder->packet->flags & AV_PKT_FLAG_DISCARD);
             leave_execution(decoder);
             if (result < 0) break;
@@ -1123,6 +1312,9 @@ bool MDDecoderSeek(MDDecoder *decoder, int64_t value, int32_t timescale) {
     enter_execution(decoder);
     avcodec_flush_buffers(decoder->codec);
     leave_execution(decoder);
+    if (decoder->professionalImage) CVPixelBufferRelease(decoder->professionalImage);
+    decoder->professionalImage = NULL;
+    decoder->professionalDrained = false;
     av_packet_unref(decoder->packet);
     av_frame_unref(decoder->frame);
     av_frame_unref(decoder->softwareFrame);

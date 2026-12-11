@@ -8,6 +8,7 @@ let package = Package(
     products: [.library(name: "InputDataUI", targets: ["InputDataUI"])],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "SelectorValues", path: "../SelectorValues"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
@@ -21,6 +22,7 @@ let package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
+            .product(name: "SelectorValues", package: "SelectorValues"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomUI", package: "Loom"),
@@ -31,7 +33,6 @@ let package = Package(
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
-            .product(name: "AppAnalytics", package: "AppAnalytics"),
             .product(name: "rnoise", package: "rnoise"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
         ])

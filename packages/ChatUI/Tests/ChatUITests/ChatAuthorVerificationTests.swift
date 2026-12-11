@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 import Postbox
 import TelegramCore
-import PremiumStatusUI
+import PremiumStatusViews
 import TGUIKit
 import TelegramTheme
 import ThemeSettings

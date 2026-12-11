@@ -21,6 +21,8 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     override var compactReply: ChatCompactReply? { reply }
     let bubbleForward: TextViewLayout?
     private let bubbleForwardSource: ChatCompactForward.Source?
+    private var bubbleForwardAvailable = false
+    var bubbleForwardHasLink: Bool { bubbleForwardSource?.hasLink == true }
     private let listForwardSource: ChatCompactForward.Source?
     private(set) var listForward: ChatCompactForward.Header?
     override var forwardInset: CGFloat { listForwardSource != nil ? 10 : 0 }
@@ -103,7 +105,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     }
 
     var bubbleForwardFrame: CGRect? {
-        guard let bubbleForward else { return nil }
+        guard bubbleForwardAvailable, let bubbleForward, bubbleForward.layoutSize.width > 0, bubbleForward.layoutSize.height > 0 else { return nil }
         let padding = ChatLoomDrawnSticker.accessoryPadding
         let size = CGSize(width: bubbleForward.layoutSize.width + padding, height: bubbleForward.layoutSize.height + padding)
         let content = geometry.content
@@ -111,7 +113,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     }
 
     private var sideForwardReplyInset: CGFloat {
-        guard isBubbled, let bubbleForward else { return 0 }
+        guard isBubbled, bubbleForwardAvailable, let bubbleForward, bubbleForward.layoutSize.height > 0 else { return 0 }
         return bubbleForward.layoutSize.height + ChatHistoryMetrics.defaultContentInnerInset
     }
 
@@ -160,7 +162,8 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
             measureAuthor(isBubbled ? size.width : available)
             if let bubbleForward {
                 let forwardWidth = min(width - size.width - 85 - (entry.additionalData.monoforumState == .vertical ? 80 : 0), 250)
-                if bubbleForward.constrainedWidth != forwardWidth || bubbleForward.layoutSize == .zero {
+                bubbleForwardAvailable = forwardWidth > 0
+                if bubbleForwardAvailable, bubbleForward.constrainedWidth != forwardWidth || bubbleForward.layoutSize == .zero {
                     bubbleForward.measure(width: forwardWidth)
                 }
             }

@@ -1,7 +1,6 @@
-import AlertsUI
+import BasicAlerts
 import AudioPlayerCore
 import ChatHistoryModel
-import ChatUI
 import Cocoa
 import InAppSettings
 import InputDataUI
@@ -9,7 +8,6 @@ import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
-import MessageUtils
 import Postbox
 import ShortPeerRow
 import SwiftSignalKit
@@ -36,18 +34,18 @@ enum ChannelEventLogLoomLibrary {
     }
 
     private final class State {
-        let rows: LoomChatRows
+        let rows: ChatEventLogRowsHandle
         let reveals = ValuePromise(Reveals(), ignoreRepeated: true)
         let filterRequest = MetaDisposable()
         var query = ""
         var requestID = 0
         var focusTargets: [Int: ChatFocusTarget] = [:]
         var audio: APController?
-        var history: ChatEventLogHistory?
+        var history: ChatEventLogHistoryHandle?
         var olderCursor: Int?
         var scrollsToLatestOnNext = false
 
-        init(rows: LoomChatRows) {
+        init(rows: ChatEventLogRowsHandle) {
             self.rows = rows
         }
 
@@ -56,15 +54,22 @@ enum ChannelEventLogLoomLibrary {
         }
     }
 
-    static func make(context: any AccountContextProtocol, peer: EnginePeer) -> (libraries: LoomLibraries, rows: LoomChatRows, media: LoomNativeControlFactory, state: [String: Value]) {
+    private static func fallbackRows() -> ChatEventLogRowsHandle {
+        let media: LoomNativeControlFactory = { _, _ in nil }
+        let measure: LoomNativeControlMeasure = { _, _ in nil }
+        return ChatEventLogRowsHandle(setView: { _ in }, updateRows: { _, _ in [] }, media: media, measure: measure)
+    }
+
+    static func make(context: any AccountContextProtocol, peer: EnginePeer) -> (libraries: LoomLibraries, rows: ChatEventLogRowsHandle, media: LoomNativeControlFactory, state: [String: Value]) {
         let peerId = peer.id
         let isGroup = !peer._asPeer().isChannel
         let eventLog = context.engine.peers.channelAdminEventLog(peerId: peerId)
-        let interaction = ChatInteraction(chatLocation: .peer(peerId), context: context, isLogInteraction: true)
-        interaction.update { $0.updatedPeer { _ in peer._asPeer() } }
-        let state = State(rows: LoomChatRows(interaction: interaction))
-        if ChatEventLogHistory.isEnabled(for: interaction) {
-            state.history = ChatEventLogHistory(context: context, interaction: interaction, insets: NSEdgeInsets(top: 74, left: 0, bottom: 60, right: 0))
+        let interaction = AppActions.perform(.chatMakeEventLogInteraction, context, (peerId, peer._asPeer())) ?? ChatEventLogInteractionHandle.fallback(context: context, peerId: peerId, peer: peer._asPeer())
+        let rows = (AppActions.perform(.chatMakeEventLogRows, context, interaction) ?? nil) ?? fallbackRows()
+        let state = State(rows: rows)
+        if AppActions.perform(.chatIsEventLogHistoryEnabled, context, interaction) == true {
+            let request = ChatEventLogHistoryRequest(interaction: interaction, insets: NSEdgeInsets(top: 74, left: 0, bottom: 60, right: 0))
+            state.history = AppActions.perform(.chatMakeEventLogHistory, context, request) ?? nil
             state.history?.nearTop = { [weak state] in
                 if state?.olderCursor != nil { eventLog.loadMoreEntries() }
             }
@@ -74,7 +79,7 @@ enum ChannelEventLogLoomLibrary {
 
 
         libraries.implementSource("recentActions.history") { _, call, update in
-            state.rows.view = call.origin as? LoomView
+            state.rows.setView(call.origin as? LoomView)
             interaction.executeReplymarkup = { id in
                 call.send("toggleDeletion", [.string(messageKey(id))])
             }
@@ -97,7 +102,7 @@ enum ChannelEventLogLoomLibrary {
                 call.send("focusMessage", [.int(state.requestID)])
             }
             interaction.inlineAudioPlayer = { [weak state] controller in
-                state?.audio = controller
+                state?.audio = controller as? APController
                 call.send("playAudio", [])
             }
             var presentation: TelegramPresentationTheme?
@@ -116,7 +121,7 @@ enum ChannelEventLogLoomLibrary {
                     history.update(rows, invalidate: invalidate)
                     ids = rows.indices.map { .int($0) }
                 } else {
-                    ids = state.rows.updateRows(rows, invalidate: invalidate)
+                    ids = state.rows.updateRows(rows, invalidate: invalidate).map(Value.int)
                 }
                 let status: String
                 switch result.2 {
@@ -206,12 +211,12 @@ enum ChannelEventLogLoomLibrary {
             guard let audio = ChannelAdminUIHooks.shared.getAudioPlayer(context), let header = navigation(call)?.header, header.needShown else { return }
             header.view.update(with: ChannelAdminUIHooks.shared.makeInlineAudioPlayerContextObject(audio, context))
         }
-        let rows = state.rows
+        let rowsMedia = (rows.media as? LoomNativeControlFactory) ?? { _, _ in nil }
         let media: LoomNativeControlFactory = { [weak state] element, changed in
             if element.style.image == historySource, let history = state?.history {
                 return HistoryControl(history)
             }
-            return rows.media(element, changed)
+            return rowsMedia(element, changed)
         }
         var initial = initialState(peer: peer)
         initial["drawn"] = .bool(drawn)
@@ -222,9 +227,9 @@ enum ChannelEventLogLoomLibrary {
 
     private final class HistoryControl: LoomNativeControl {
         let view: NSView
-        private let history: ChatEventLogHistory
+        private let history: ChatEventLogHistoryHandle
 
-        init(_ history: ChatEventLogHistory) {
+        init(_ history: ChatEventLogHistoryHandle) {
             self.history = history
             self.view = history.view
         }
@@ -276,8 +281,8 @@ enum ChannelEventLogLoomLibrary {
         (call.origin as? NSView).flatMap { LoomScreenController.owner(of: $0)?.navigationController }
     }
 
-    private static func pushMessage<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId, focus: ChatFocusTarget, navigation: NavigationViewController) {
-        navigation.push(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: focus))
+    private static func pushMessage(_ context: any AccountContextProtocol, peerId: PeerId, focus: ChatFocusTarget, navigation: NavigationViewController) {
+        AppActions.perform(.chatPushAdditionController, context, (navigation, peerId, focus))
     }
 
     private static func selection(_ value: Value, isChannel: Bool) -> ChannelEventFilterState {
@@ -289,7 +294,7 @@ enum ChannelEventLogLoomLibrary {
         "\(id.peerId.toInt64()):\(id.namespace):\(id.id)"
     }
 
-    static func makeRows(_ entries: [ChannelAdminEventLogEntry], reveals: Reveals, isGroup: Bool, interaction: ChatInteraction, query: String, compact: Bool) -> [LoomChatRows.Row] {
+    static func makeRows(_ entries: [ChannelAdminEventLogEntry], reveals: Reveals, isGroup: Bool, interaction: ChatEventLogInteractionHandle, query: String, compact: Bool) -> [ChatEventLogRow] {
         var groups: [[ChannelAdminEventLogEntry]] = []
         var deleting: [ChannelAdminEventLogEntry] = []
         for entry in entries.reversed() {
@@ -309,7 +314,7 @@ enum ChannelEventLogLoomLibrary {
         }
         if !deleting.isEmpty { groups.append(deleting) }
 
-        var rows: [LoomChatRows.Row] = []
+        var rows: [ChatEventLogRow] = []
         for group in groups.reversed() {
             guard let entry = group.first, let last = group.last else { continue }
             let deletionID: MessageId?

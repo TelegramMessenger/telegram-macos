@@ -1,5 +1,4 @@
 import Cocoa
-import ComponentsUI
 import CoreText
 import LoomUI
 import TGUIKit
@@ -98,9 +97,7 @@ final class ChatCompactTextFlight {
             layer.contents = mark.image
             stamp.layer?.addSublayer(layer)
         }
-        if let clock = layout.chrome.clock {
-            let view = SendingClockProgress(frame: localStampFrame(clock.frame))
-            view.set(frame: clock.face, hour: clock.hour, minute: clock.minute)
+        if let clock = layout.chrome.clock, let view = ChatComponentsHooks.makeSendingClockProgress(localStampFrame(clock.frame), clock.face, clock.hour, clock.minute) {
             stamp.addSubview(view)
         }
     }

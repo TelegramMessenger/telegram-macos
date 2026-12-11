@@ -8,6 +8,11 @@ import editImageControls
 
 state data = [:] from editImageControls.state()
 
+func allowsAspect() = data.settingsKind == "plain"
+func hasAspect() = data.dimension != nil && data.dimension != "none"
+func hasDrawing() = data.paintingCount > 0 || data.entityCount > 0
+func aspectTitle(id) = id == "original" ? l10n("SelectAreaControl.Dimension.Original") : (id == "square" ? l10n("SelectAreaControl.Dimension.Square") : id)
+
 on cancel() {
     ui.done(nil)
 }
@@ -29,23 +34,23 @@ on draw() {
 }
 
 on cutout() {
-    if data.allowsCutout {
+    if data.hasCutoutHandler {
         editImageControls.cutout()
     }
 }
 
 on aspect() {
-    if data.allowsAspect {
-        if data.aspectSelected {
+    if allowsAspect() {
+        if hasAspect() {
             editImageControls.setAspect(nil)
         } else {
-            ui.menu("aspectPicked", data.aspects)
+            ui.menu("aspectPicked", map(data.aspects, id => aspectTitle(id)))
         }
     }
 }
 
 on aspectPicked(index) {
-    if data.allowsAspect && index >= 0 && index < count(data.aspects) {
+    if allowsAspect() && index >= 0 && index < count(data.aspects) {
         editImageControls.setAspect(index)
     }
 }
@@ -63,15 +68,15 @@ HStack(spacing: 0) {
         .onTap { emit("cancel") }
 
     HStack(spacing: 0) {
-        EditorTool(id: "rotate", label: "VoiceOver.Common.Rotate", selected: data.rotated)
+        EditorTool(id: "rotate", label: "VoiceOver.Common.Rotate", selected: data.orientation != nil)
             .onTap { emit("rotate") }
         EditorTool(id: "flip", label: "VoiceOver.Common.Flip", selected: data.flipped)
             .onTap { emit("flip") }
-        EditorTool(id: "draw", label: "VoiceOver.Common.Draw", selected: data.drawn)
+        EditorTool(id: "draw", label: "VoiceOver.Common.Draw", selected: hasDrawing())
             .onTap { emit("draw") }
-        EditorTool(id: "aspect", label: "VoiceOver.Common.AspectRatio", selected: data.aspectSelected)
+        EditorTool(id: "aspect", label: "VoiceOver.Common.AspectRatio", selected: hasAspect())
             .onTap { emit("aspect") }
-        if data.allowsCutout {
+        if data.hasCutoutHandler {
             EditorTool(id: "cutout", label: "EditImage.Controls.CutOutObject")
                 .onTap { emit("cutout") }
         }

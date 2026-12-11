@@ -117,7 +117,8 @@ final class ImageSourceTests: XCTestCase {
         ])
         func show(_ artwork: Value, surface: Value) {
             publish?(.record([
-                "ids": .list([.int(-1)]), "loaded": .bool(true), "profile": .bool(true), "mode": .int(-1),
+                "tabCandidates": .list([.record(["id": .int(-1), "exists": .bool(true), "loaded": .bool(true)])]),
+                "profile": .bool(true), "mode": .int(-1),
                 "hasMessageSelection": .bool(true), "selected": .int(1), "canDelete": .bool(true), "canForward": .bool(true),
                 "selectionIcons": artwork, "surface": surface,
             ]))

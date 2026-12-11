@@ -4,11 +4,12 @@ import ui
 meta background = "clear"
 meta acceptsFocus = false
 
-state data = ["selecting": false, "archived": false, "hasItems": false] from storyMedia.bar()
+state data = ["selecting": false, "archived": false, "itemCount": 0] from storyMedia.bar()
 
 func archiveItem() = ["title": l10n("StoryMedia.Context.Archive"), "id": "archive", "icon": "menu_archive"]
 func selectItem() = ["title": l10n(data.selecting ? "StoryMedia.Done" : "StoryMedia.Select"), "id": "select", "icon": "menu_select_multiple"]
-func moreMenu() = data.archived ? (data.hasItems ? [selectItem()] : []) : (data.hasItems ? [archiveItem(), selectItem()] : [archiveItem()])
+func hasItems() = data.itemCount == nil || data.itemCount > 0
+func moreMenu() = data.archived ? (hasItems() ? [selectItem()] : []) : (hasItems() ? [archiveItem(), selectItem()] : [archiveItem()])
 
 on more(id) {
     if id == "archive" {

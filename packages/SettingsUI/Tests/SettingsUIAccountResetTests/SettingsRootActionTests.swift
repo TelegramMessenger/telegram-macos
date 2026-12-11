@@ -1,3 +1,4 @@
+import LoomCore
 import XCTest
 import Postbox
 import TelegramCore
@@ -9,7 +10,7 @@ final class SettingsRootActionTests: XCTestCase {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private func source(premium: Bool = true, dictator: String? = "on", wallet: Bool = true, user: TelegramUser? = nil, isPremium: Bool = false, protectsAccount: Bool = false, addAccountTargets: [AccountWithInfo]? = nil, proxyStatus: (enabled: Bool, online: Bool)? = nil, updateText: String? = nil, passport: TelegramUser? = nil, stars: StarsAmount? = nil, ton: StarsAmount? = nil) -> SettingsRootSource {
+    private func source(premium: Bool = true, dictator: Value? = ["installed": true], wallet: Bool = true, user: TelegramUser? = nil, isPremium: Bool = false, protectsAccount: Bool = false, addAccountTargets: [AccountWithInfo]? = nil, proxyStatus: (enabled: Bool, online: Bool)? = nil, update: Value? = nil, passport: TelegramUser? = nil, stars: StarsAmount? = nil, ton: StarsAmount? = nil) -> SettingsRootSource {
         SettingsRootSource(
             user: user,
             story: nil,
@@ -28,12 +29,12 @@ final class SettingsRootActionTests: XCTestCase {
             lockdown: false,
             sessions: 3,
             language: "English",
-            updateText: updateText,
+            update: update,
             passport: passport,
             showsPremium: premium,
             stars: stars,
             ton: ton,
-            dictatorStatus: dictator
+            dictator: dictator
         )
     }
 
@@ -67,7 +68,7 @@ final class SettingsRootActionTests: XCTestCase {
 
     func testDataBackedRowsResolveToTheirActions() {
         let user = user()
-        let source = source(user: user, isPremium: true, protectsAccount: true, addAccountTargets: [], proxyStatus: (true, true), updateText: "1.0", passport: user, stars: StarsAmount(value: 5, nanos: 0), ton: StarsAmount(value: 1, nanos: 0))
+        let source = source(user: user, isPremium: true, protectsAccount: true, addAccountTargets: [], proxyStatus: (true, true), update: ["status": "version", "displayVersion": "1", "buildVersion": "0"], passport: user, stars: StarsAmount(value: 5, nanos: 0), ton: StarsAmount(value: 1, nanos: 0))
         for id in ["info", "setStatus", "setProfileColor", "set2Fa", "addAccount", "proxy", "update", "passport", "stars", "ton"] {
             let expected = id == "info" ? "editAccount" : id
             XCTAssertEqual(SettingsRootAction.resolve(id, source: source)?.name, expected, id)

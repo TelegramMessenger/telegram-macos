@@ -293,7 +293,7 @@ final class LoomDeveloperKindsTests: XCTestCase {
         XCTAssertTrue((read["source"] as? String)?.contains("Agent") == true)
 
         let applied = tools.call("loom_edit_screen", ["id": "demo.counter", "edits": [["old": "Agent", "new": "Applied by agent"]], "apply": true])
-        XCTAssertEqual(applied["installed"] as? Bool, true, "\(applied)")
+        XCTAssertEqual(applied["version"] as? Int, 1, "\(applied)")
         XCTAssertEqual(try liveTitle("demo.counter"), "Applied by agent")
     }
 }

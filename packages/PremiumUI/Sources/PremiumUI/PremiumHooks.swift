@@ -1,6 +1,5 @@
 import Cocoa
 import TGUIKit
-import TelegramMedia
 import Postbox
 import TelegramCore
 import SwiftSignalKit

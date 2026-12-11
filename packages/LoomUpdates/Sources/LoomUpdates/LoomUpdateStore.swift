@@ -115,18 +115,10 @@ public final class LoomUpdateStore {
 
     static let indexRecord = "index.json"
 
-    public var status: String {
+    public var status: (flavour: String, appBuild: String, revision: Int64, screenCount: Int, rejected: [String: String]) {
         lock.lock()
-        let revision = self.revision
-        let count = served.count
-        let rejected = self.rejected
-        lock.unlock()
-        var parts = ["\(configuration.flavour) \(configuration.appBuild)"]
-        parts.append(revision > 0 ? "r\(revision), \(count) screen\(count == 1 ? "" : "s")" : "app screens")
-        if !rejected.isEmpty {
-            parts.append("rejected " + rejected.keys.sorted().prefix(4).map { "\($0) (\(rejected[$0] ?? ""))" }.joined(separator: ", "))
-        }
-        return parts.joined(separator: " · ")
+        defer { lock.unlock() }
+        return (configuration.flavour, configuration.appBuild, revision, served.count, rejected)
     }
 
     public func activate(on queue: DispatchQueue = DispatchQueue.global(qos: .userInitiated)) {

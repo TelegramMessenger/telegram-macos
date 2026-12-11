@@ -91,8 +91,7 @@ enum SelectGiftsLoomLibrary {
                 let key = Self.key(reference)
                 seen[key] = gift
                 guard case var .record(card) = cards.record(.initialize(gift, context: context, selected: false), key: key) else { continue }
-                card["toggle"] = .null
-                card["inCollection"] = .bool(gift.collectionIds?.contains(collectionId) == true)
+                card["collectionIds"] = gift.collectionIds.map { .list($0.map { .int(Int($0)) }) } ?? .null
                 rows.append(.record(card))
             }
             var filter: [String: Value] = [:]
@@ -102,6 +101,7 @@ enum SelectGiftsLoomLibrary {
             return [
                 "ready": .bool(true),
                 "gifts": .list(rows),
+                "collectionId": .int(Int(collectionId)),
                 "sorting": .string(state.sorting == .value ? "value" : "date"),
                 "filter": .record(filter),
                 "limit": .int(limit),

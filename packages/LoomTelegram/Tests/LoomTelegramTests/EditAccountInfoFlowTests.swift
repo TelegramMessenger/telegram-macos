@@ -74,13 +74,15 @@ final class EditAccountInfoFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func load(_ fields: [String: Value] = [:], canAdd: Bool = true) {
+        func load(_ fields: [String: Value] = [:], cached: [String: Value]? = [:], canAdd: Bool = true) {
+            let cachedDefaults: [String: Value] = ["about": .string("Writer")]
             let defaults: [String: Value] = [
-                "firstName": .string("Ada"), "lastName": .string("Lovelace"), "about": .string("Writer"),
-                "aboutKnown": .bool(true), "aboutLimit": .int(70), "premium": .bool(false),
-                "birthday": .string(""), "birthdayPrivacy": .string(""), "username": .string("@ada"),
-                "phone": .string("+1 555 0100"), "nameColor": .string("swatch"), "nameColorWidth": .int(24),
-                "channel": .string(""), "hasBusinessHours": .bool(false), "hasBusinessLocation": .bool(false),
+                "firstName": .string("Ada"), "lastName": .string("Lovelace"),
+                "cachedProfile": cached.map { .record(cachedDefaults.merging($0) { _, new in new }) } ?? .null,
+                "defaultAboutLimit": .int(70), "premiumAboutLimit": .int(140), "premium": .bool(false),
+                "birthdayPrivacy": .null, "username": .string("ada"), "usernames": .list([]),
+                "phone": .string("15550100"), "formattedPhone": .string("+1 555 0100"),
+                "nameColor": .string("swatch"), "nameColorWidth": .int(24), "channel": .null,
                 "avatar": .string("peer:1"), "uploadProgress": .null, "uploadImage": .null,
             ]
             log.profile?(.record(defaults.merging(fields) { _, new in new }))
@@ -125,7 +127,7 @@ final class EditAccountInfoFlowTests: XCTestCase {
         XCTAssertNil(h.element("birthday_remove"))
         XCTAssertNil(h.element("business_hours"))
         XCTAssertNil(h.element("business_location"))
-        h.load(["birthday": .string("12 May"), "hasBusinessLocation": .bool(true)], canAdd: false)
+        h.load(cached: ["formattedBirthday": .string("12 May"), "businessLocationAddress": .string("")], canAdd: false)
         XCTAssertNil(h.element("add_account"))
         XCTAssertNotNil(h.element("birthday_remove"))
         XCTAssertNil(h.element("business_hours"))
@@ -137,7 +139,8 @@ final class EditAccountInfoFlowTests: XCTestCase {
 
     func testNavigationRowsAndBirthdayPrivacyLink() throws {
         let h = try Harness(focus: "username")
-        h.load(["hasBusinessHours": .bool(true), "hasBusinessLocation": .bool(true), "birthdayPrivacy": .string("EditAccount.Birthday.Info.OnlyContacts")])
+        h.load(["birthdayPrivacy": .string("enableContacts")],
+               cached: ["businessHoursTimeZoneId": .string("UTC"), "businessLocationAddress": .string("")])
         h.event("appear")
         let destinations = ["username", "name_color", "personal_channel", "chat_automation", "business_hours", "business_location", "logout"]
         for id in destinations { try h.tap(id) }
@@ -161,13 +164,13 @@ final class EditAccountInfoFlowTests: XCTestCase {
 
     func testClearedBioSurvivesSourceUpdatesAndSavesAsEmptyString() throws {
         let h = try Harness()
-        h.load(["aboutKnown": .bool(false), "about": .string("")])
+        h.load(cached: nil)
         h.load()
         XCTAssertEqual(h.runtime.value(of: "about"), .string("Writer"))
-        h.load(["aboutKnown": .bool(false), "about": .string("")])
+        h.load(cached: nil)
         XCTAssertEqual(h.runtime.value(of: "about"), .string("Writer"))
         h.type("about", id: "about", "")
-        h.load(["birthday": .string("12 May")])
+        h.load(cached: ["formattedBirthday": .string("12 May")])
         XCTAssertEqual(h.runtime.value(of: "about"), .string(""))
         h.event("done")
         h.event("done")
@@ -200,7 +203,7 @@ final class EditAccountInfoFlowTests: XCTestCase {
 
     func testBioLimitsForInputAndSubmission() throws {
         let h = try Harness()
-        h.load(["aboutLimit": .int(32)])
+        h.load(["defaultAboutLimit": .int(32)])
         let overLimit = String(repeating: "x", count: 31) + "🙂"
         h.type("about", id: "about", overLimit)
         XCTAssertEqual(h.runtime.value(of: "about"), .string(overLimit))
@@ -217,7 +220,7 @@ final class EditAccountInfoFlowTests: XCTestCase {
 
     func testBirthdayPickSaveRemoveAndFailure() throws {
         let h = try Harness()
-        h.load(["birthday": .string("12 May")])
+        h.load(cached: ["formattedBirthday": .string("12 May")])
         try h.tap("birthday")
         h.event("birthdayPicked", [.int(12345)])
         try h.tap("birthday_remove")
@@ -237,7 +240,7 @@ final class EditAccountInfoFlowTests: XCTestCase {
 
     func testBirthdayFailureRemovalAndBusyGuards() throws {
         let h = try Harness()
-        h.load(["birthday": .string("12 May")])
+        h.load(cached: ["formattedBirthday": .string("12 May")])
         h.event("birthdayPicked", [.int(1)])
         try h.tap("birthday")
         try h.tap("birthday_remove")
@@ -260,7 +263,7 @@ final class EditAccountInfoFlowTests: XCTestCase {
         let h = try Harness()
         h.event("done")
         XCTAssertTrue(h.calls.isEmpty)
-        h.load(["premium": .bool(true), "aboutLimit": .int(32)])
+        h.load(["premium": .bool(true), "premiumAboutLimit": .int(32)])
         let overLimit = String(repeating: "x", count: 33)
         h.type("about", id: "about", overLimit)
         XCTAssertEqual(h.runtime.value(of: "about"), .string(overLimit))

@@ -6,8 +6,8 @@ case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS:-} " in
 esac
 source="$BUILT_PRODUCTS_DIR/Sparkle.framework"
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$source/Resources/Info.plist")
-if [ "$version" != 2.9.6 ] || [ ! -x "$source/Versions/B/Autoupdate" ] || [ ! -x "$source/Versions/B/Updater.app/Contents/MacOS/Updater" ]; then
-    echo 'error: Expected the Telegram Sparkle 2.9.6 framework with Autoupdate and Updater.app' >&2
+if [ "$version" != 2.10.1 ] || [ ! -x "$source/Versions/B/Autoupdate" ] || [ ! -x "$source/Versions/B/Updater.app/Contents/MacOS/Updater" ]; then
+    echo 'error: Expected the Telegram Sparkle 2.10.1 framework with Autoupdate and Updater.app' >&2
     exit 1
 fi
 if [ -d "$source/Versions/A" ] || [ -d "$source/Versions/B/XPCServices" ]; then

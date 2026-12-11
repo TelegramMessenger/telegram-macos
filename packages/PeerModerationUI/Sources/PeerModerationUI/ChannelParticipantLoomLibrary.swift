@@ -1,7 +1,5 @@
 import Cocoa
 import AppAnalytics
-import ChatHistoryModel
-import ChatUI
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -70,7 +68,7 @@ enum ChannelParticipantLoomLibrary {
             }))
         }
 
-        let rankType: AdminBadgeType
+        let rankType: PeerModerationTagRankType
         if case .creator = participant.participant {
             rankType = .owner
         } else {
@@ -98,10 +96,10 @@ private final class TagPreviewMedia {
     static let prefix = "member-tag:"
     private weak var context: (any AccountContextProtocol)?
     private let peer: Peer
-    private let rankType: AdminBadgeType
+    private let rankType: PeerModerationTagRankType
     private var cachedMessage: TagPreviewMessage?
 
-    init(context: any AccountContextProtocol, peer: Peer, rankType: AdminBadgeType) {
+    init(context: any AccountContextProtocol, peer: Peer, rankType: PeerModerationTagRankType) {
         self.context = context
         self.peer = peer
         self.rankType = rankType
@@ -155,7 +153,7 @@ private final class TagPreviewControl: LoomNativeControl {
         }
         self.message = message
         chatView.updateLayout(size: frame.size, transition: .immediate)
-        ChatMessagePreview.updateBackground(chatView, animated: false, rotated: true)
+        PeerModerationHooks.shared.updateTagPreviewBackground(chatView, true)
         let presentation = message.presentation
         background.backgroundMode = presentation.bubbled ? presentation.backgroundMode : .color(color: presentation.colors.chatBackground)
         background.setAccessibilityLabel(item.accessibilityLabel ?? L.channelParticipant.previewMessage)

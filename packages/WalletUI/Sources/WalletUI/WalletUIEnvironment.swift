@@ -22,6 +22,12 @@ public enum WalletUIMenuImage {
     case menu_hide
 }
 
+public protocol WalletCollectibleRibbonHost: AnyObject {
+    var view: NSView { get }
+    func update(text: String, outerColor: NSColor?, isDark: Bool)
+    func cardFrame(in bounds: NSSize) -> NSRect
+}
+
 public protocol WalletUIEnvironment: AnyObject {
     var restrictsCollectibleTrading: Bool { get }
     func shortTimestamp(hours: Int32, minutes: Int32) -> String
@@ -46,10 +52,12 @@ public protocol WalletUIEnvironment: AnyObject {
     func webFilePhoto(photo: TelegramMediaWebFile, scale: CGFloat, useActualDimensions: Bool) -> Signal<ImageDataTransformation, NoError>
     func ownerAvatar(_ peer: Peer, size: NSSize, font: NSFont) -> Signal<CGImage?, NoError>
     func setCollectibleAnimation(in view: Control, contents: Data?, key: String, size: NSSize)
+    func makeCollectibleRibbon() -> (any WalletCollectibleRibbonHost)?
 }
 
 extension WalletUIEnvironment {
     public var restrictsCollectibleTrading: Bool { false }
+    public func makeCollectibleRibbon() -> (any WalletCollectibleRibbonHost)? { nil }
 
     func alert(for window: Window, header: String? = "Telegram", info: String?, ok: String = L.modal.ok, onClose: (() -> Void)? = nil) {
         presentAlert(window: window, header: header, text: info, ok: ok, onClose: onClose)

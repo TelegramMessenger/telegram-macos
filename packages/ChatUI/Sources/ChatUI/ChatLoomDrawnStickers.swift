@@ -368,10 +368,11 @@ struct ChatLoomDrawnSticker {
         var media: [Value] = []
         var still: Value = .null
         if let item = staticItem, let file = item.staticSticker {
-            let size = file.dimensions?.size.aspectFitted(content.size) ?? content.size
+            let raw = file.dimensions?.size
+            let size = (raw.flatMap { $0.width > 0 && $0.height > 0 ? $0.aspectFitted(content.size) : nil }) ?? content.size
             let frame = CGRect(x: content.minX + round((content.width - size.width) / 2),
                                y: content.minY + round((content.height - size.height) / 2), width: size.width, height: size.height)
-            guard let name = images.sticker(file, account: item.context.account, size: size) else { return .imagesRejected }
+            guard let name = images.sticker(file, account: item.context.account, size: size, message: item.message) else { return .imagesRejected }
             still = ChatLoomDrawnRecord.media(name, frame: frame)
         } else if hostsMedia {
             media.append(ChatLoomDrawnRecord.media("\(Self.mediaSourcePrefix)\(key)", frame: content))

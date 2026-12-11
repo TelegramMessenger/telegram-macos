@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import Postbox
 import TelegramCore
 import TGUIKit
@@ -14,8 +15,9 @@ import ChatHistoryModel
 import MessageUtils
 import ShortPeerRow
 import TelegramCallsCore
-import MediaRecorderUI
-import StarsUI
+import MediaRecorder
+import FeatureNavigation
+import InputDataUI
 import InputView
 
 public final class ChatPinnedMessage: Equatable {
@@ -270,6 +272,38 @@ public struct ChatBotManagerData : Equatable {
     }
 }
 
+
+public enum ChatAttachmentPicker {
+    case files
+    case media
+    case photos
+    case videos
+    case photosAndVideos
+    case music
+    case polls
+    case location
+
+    var rights: [TelegramChatBannedRightsFlags] {
+        switch self {
+        case .files:
+            return [.banSendFiles]
+        case .media:
+            return [.banSendPhotos, .banSendVideos, .banSendFiles, .banSendMusic, .banSendGifs, .banSendStickers]
+        case .photos:
+            return [.banSendPhotos]
+        case .videos:
+            return [.banSendVideos]
+        case .photosAndVideos:
+            return [.banSendPhotos, .banSendVideos]
+        case .music:
+            return [.banSendMusic]
+        case .polls:
+            return [.banSendPolls]
+        case .location:
+            return [.banSendText]
+        }
+    }
+}
 
 public final class ChatPresentationInterfaceState: Equatable {
     
@@ -616,6 +650,83 @@ public final class ChatPresentationInterfaceState: Equatable {
         return selectionState != nil
     }
 
+    public var textRestriction: String? {
+        if interfaceState.editState != nil {
+            return nil
+        }
+        return permissionText(from: peer, for: .banSendText, cachedData: cachedData)
+    }
+
+    public var textRestrictionBoosts: Int32? {
+        guard textRestriction != nil,
+              let channel = peer as? TelegramChannel, case .group = channel.info,
+              let cachedData = cachedData as? CachedChannelData,
+              let required = cachedData.boostsToUnrestrict, required > 0,
+              required > (cachedData.appliedBoosts ?? 0),
+              channel.hasBannedPermission(.banSendText, ignoreDefault: true) == nil else {
+            return nil
+        }
+        return required
+    }
+
+    public var inputForSending: ChatTextInputState {
+        return textRestriction == nil ? effectiveInput : ChatTextInputState()
+    }
+
+    public func canAttach(_ picker: ChatAttachmentPicker) -> Bool {
+        switch state {
+        case .normal, .editing:
+            return picker.rights.contains {
+                permissionText(from: peer, for: $0, cachedData: cachedData) == nil
+            }
+        default:
+            return false
+        }
+    }
+
+    public func attachRestrictionText(_ picker: ChatAttachmentPicker) -> String? {
+        switch state {
+        case .normal, .editing:
+            return picker.rights.lazy.compactMap { permissionText(from: self.peer, for: $0, cachedData: self.cachedData) }.first
+        default:
+            return nil
+        }
+    }
+
+    public var allowedSendingKinds: [String] {
+        let kinds: [(TelegramChatBannedRightsFlags, String)] = [
+            (.banSendText, "text"),
+            (.banSendPhotos, "photo"),
+            (.banSendVideos, "video"),
+            (.banSendVoice, "voice"),
+            (.banSendInstantVideos, "round"),
+            (.banSendFiles, "file"),
+            (.banSendMusic, "music"),
+            (.banSendStickers, "sticker"),
+        ]
+        return kinds.filter { permissionText(from: peer, for: $0.0, cachedData: cachedData) == nil }.map(\.1)
+    }
+
+    private var sendingRestrictionState: ChatState? {
+        if let channel = peer as? TelegramChannel, case .group = channel.info, channel.participationStatus == .member, !channel.flags.contains(.isGigagroup) {
+            if channel.canSendSomething(ignoreDefault: canBypassChatRestrictions(cachedData)) {
+                return nil
+            }
+            if channel.canSendSomething(ignoreDefault: true),
+               let cachedData = cachedData as? CachedChannelData,
+               let required = cachedData.boostsToUnrestrict, required > 0,
+               required > (cachedData.appliedBoosts ?? 0) {
+                return .action(L.boostGroup.chatInputAction, { chatInteraction in
+                    chatInteraction.boostToUnrestrict(.unblockText(required))
+                }, right: nil, left: nil)
+            }
+            return .restricted(permissionText(from: channel, for: .banSendText, cachedData: cachedData) ?? L.channel.persmissionDeniedSendMessagesDefaultRestrictedText)
+        } else if let group = peer as? TelegramGroup, group.membership == .Member, !group.hasPermission(.sendSomething) {
+            return .restricted(permissionText(from: group, for: .banSendText) ?? L.channel.persmissionDeniedSendMessagesDefaultRestrictedText)
+        }
+        return nil
+    }
+
     public var state:ChatState {
         if self.selectionState == nil {
             let hasInteractiveStart: Bool
@@ -815,7 +926,7 @@ public final class ChatPresentationInterfaceState: Equatable {
                     } else if peer.participationStatus == .kicked {
                         return .restricted(L.chat.commentsKicked)
                     } else if peer.participationStatus == .member {
-                        return .normal
+                        return sendingRestrictionState ?? .normal
                     }
                     
                 case .history:
@@ -859,7 +970,7 @@ public final class ChatPresentationInterfaceState: Equatable {
                 }
                 if let cachedData = cachedData as? CachedChannelData, cachedData.flags.contains(.starGiftsAvailable) {
                     gift = .init(icon: .channel_gift, action: { chatInteraction, control in
-                        if let gifting = GiftingController(context: chatInteraction.context, peerId: peer.id, isBirthday: false) {
+                        if let gifting = AppActions.perform(.featureMakeGiftingModal, chatInteraction.context, (peer.id, false)) ?? nil {
                             showModal(with: gifting, for: chatInteraction.context.window, morphSource: { [weak control] in control })
                         }
                     })
@@ -922,24 +1033,8 @@ public final class ChatPresentationInterfaceState: Equatable {
                 }, right: nil, left: nil)
             }
             
-            //, !peer.hasPermission(.sendSomething)
-            
-            if let peer = peer as? TelegramChannel {
-                if let text = permissionText(from: peer, for: .banSendText) {
-                    
-                    let isPersonalRestriction = peer.hasBannedPermission(.banSendText)?.1 ?? false
-                    
-                    if let cachedData = cachedData as? CachedChannelData, let boostsToRestrict = cachedData.boostsToUnrestrict, !isPersonalRestriction {
-                        let appliedBoosts = cachedData.appliedBoosts ?? 0
-                        if boostsToRestrict > appliedBoosts {
-                            return .action(L.boostGroup.chatInputAction, { chatInteraction in
-                                chatInteraction.boostToUnrestrict(.unblockText(boostsToRestrict))
-                            }, right: nil, left: nil)
-                        }
-                    } else {
-                        return .restricted(text)
-                    }
-                }
+            if let restriction = sendingRestrictionState {
+                return restriction
             }
             
             if let blocked = isBlocked, blocked {
@@ -991,9 +1086,9 @@ public final class ChatPresentationInterfaceState: Equatable {
                     forwardMessages.append(message)
                 }
             }
-            if forwardMessages.count > 1 || (!effectiveInput.inputText.isEmpty && forwardMessages.count == 1) {
+            if forwardMessages.count > 1 || (!inputForSending.inputText.isEmpty && forwardMessages.count == 1) {
                 return true
-            } else if effectiveInput.inputText.length > 4096 {
+            } else if inputForSending.inputText.length > 4096 {
                 return true
             }
         }
@@ -1004,7 +1099,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         if let slowMode = self.slowMode, slowMode.hasLocked {
             return slowMode.errorText
         } else if slowModeMultipleLocked {
-            if effectiveInput.inputText.length > 4096 {
+            if inputForSending.inputText.length > 4096 {
                 return L.slowMode.tooLongError
             }
             return L.slowMode.forwardCommentError
@@ -1025,7 +1120,7 @@ public final class ChatPresentationInterfaceState: Equatable {
                     return false
                 }
             }
-            return (!effectiveInput.inputText.isEmpty || !interfaceState.forwardMessageIds.isEmpty)
+            return (!inputForSending.inputText.isEmpty || !interfaceState.forwardMessageIds.isEmpty)
         } else if let editState = interfaceState.editState {
             if editState.message.media.count == 0 {
                 return !effectiveInput.inputText.isEmpty

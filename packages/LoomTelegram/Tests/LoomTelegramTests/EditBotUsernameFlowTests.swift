@@ -29,9 +29,9 @@ final class EditBotUsernameFlowTests: XCTestCase {
         var calls: [Call] = []
     }
 
-    private let primary: Value = ["id": "primary_bot", "username": "primary_bot", "active": true, "editable": true]
-    private let second: Value = ["id": "second_bot", "username": "second_bot", "active": true, "editable": false]
-    private let inactive: Value = ["id": "inactive_bot", "username": "inactive_bot", "active": false, "editable": false]
+    private let primary: Value = ["username": "primary_bot", "active": true, "editable": true]
+    private let second: Value = ["username": "second_bot", "active": true, "editable": false]
+    private let inactive: Value = ["username": "inactive_bot", "active": false, "editable": false]
 
     private func screen(_ stub: Stub, items: [Value]? = nil) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
@@ -41,7 +41,7 @@ final class EditBotUsernameFlowTests: XCTestCase {
         libraries.implementSource("usernames.list") { _, _, update in
             stub.update = update
             if let items {
-                update(["ready": true, "username": "fallback_bot", "items": .list(items)])
+                update(["username": "fallback_bot", "items": .list(items)])
             }
             return { stub.update = nil }
         }
@@ -90,7 +90,7 @@ final class EditBotUsernameFlowTests: XCTestCase {
         let stub = Stub()
         let runtime = try screen(stub)
         XCTAssertTrue(elements(runtime.root).allSatisfy { $0.style.id != "username" })
-        try XCTUnwrap(stub.update)(["ready": true, "username": "fallback_bot", "items": []])
+        try XCTUnwrap(stub.update)(["username": "fallback_bot", "items": []])
         _ = runtime.flush()
         let rows = elements(runtime.root)
         XCTAssertTrue(rows.contains { $0.style.text == "fallback_bot" })
@@ -123,14 +123,14 @@ final class EditBotUsernameFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("toggleConfirmed"))
         _ = runtime.flush()
         XCTAssertEqual(stub.calls.last, .setActive(["inactive_bot", true]))
-        let activated: Value = ["id": "inactive_bot", "username": "inactive_bot", "active": true, "editable": false]
+        let activated: Value = ["username": "inactive_bot", "active": true, "editable": false]
         XCTAssertEqual(runtime.value(of: "items"), .list([primary, second, activated]))
 
         try tap("external_primary_bot", in: runtime)
         XCTAssertTrue(runtime.handle("toggleConfirmed"))
         _ = runtime.flush()
         XCTAssertEqual(stub.calls.last, .setActive(["primary_bot", false]))
-        let deactivated: Value = ["id": "primary_bot", "username": "primary_bot", "active": false, "editable": true]
+        let deactivated: Value = ["username": "primary_bot", "active": false, "editable": true]
         XCTAssertEqual(runtime.value(of: "items"), .list([deactivated, second, activated]))
     }
 
@@ -160,7 +160,7 @@ final class EditBotUsernameFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "items"), .list([primary, second, inactive]))
 
-        try XCTUnwrap(stub.update)(["ready": true, "username": "fallback_bot", "items": .list([second, inactive])])
+        try XCTUnwrap(stub.update)(["username": "fallback_bot", "items": .list([second, inactive])])
         XCTAssertTrue(runtime.handle("usernamesMutationFailed", [.list([second, primary, inactive]), .list([primary, second, inactive])]))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "items"), .list([second, inactive]))

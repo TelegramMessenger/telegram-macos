@@ -2,10 +2,24 @@ import AppKit
 import InputDataUI
 import LoomCore
 import LoomUI
-import PremiumUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramTheme
+
+private enum StarGiftPromoPhone {
+    static var image: CGImage {
+        return TelegramThemeHooks.shared.image(.iconPremiumIphone).precomposed()
+    }
+
+    static let imageMetrics: (pixelWidth: Int, pixelHeight: Int, scale: CGFloat) = {
+        let image = StarGiftPromoPhone.image
+        return (image.width, image.height, image.scale)
+    }()
+
+    static let size = NSSize(width: CGFloat(imageMetrics.pixelWidth) / imageMetrics.scale,
+                             height: CGFloat(imageMetrics.pixelHeight) / imageMetrics.scale)
+}
 
 public enum StarGiftLearnAboutLoomLibrary {
     static let phoneImage = "giftPromo:phone"
@@ -22,25 +36,31 @@ public enum StarGiftLearnAboutLoomLibrary {
     }
 
     static var state: [String: Value] {
-        let size = PremiumDemoPhone.size
-        return ["phone": .record(["pw": .double(Double(size.width)), "ph": .double(Double(size.height))])]
+        let metrics = StarGiftPromoPhone.imageMetrics
+        return ["phone": .record([
+            "pixelWidth": .int(metrics.pixelWidth),
+            "pixelHeight": .int(metrics.pixelHeight),
+            "scale": .double(Double(metrics.scale)),
+        ])]
     }
 }
 
 private final class StarGiftPromoHero: LoomNativeControl {
     static let name = "giftPromo:hero"
 
-    private let slide: PremiumFeatureSlideView
+    private let slide: NSView
     private let disposable = MetaDisposable()
 
     var view: NSView { slide }
 
     init(context: (any AccountContextProtocol)?) {
-        slide = PremiumFeatureSlideView(position: .top, decoration: "badgeStars", phone: PremiumDemoPhone.size)
-        guard let context else { return }
+        let built = StarsHooks.installed?.makeGiftPromoSlideView(StarGiftPromoPhone.size)
+        slide = built?.view ?? NSView(frame: .zero)
+        let setup = built?.setup
+        guard let context, let setup else { return }
         let promo = context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.PremiumPromo()) |> deliverOnMainQueue
-        disposable.set(promo.start(next: { [weak slide] configuration in
-            slide?.setup(context: context, video: configuration.videos["gifts"])
+        disposable.set(promo.start(next: { configuration in
+            setup(context, configuration.videos["gifts"])
         }))
     }
 
@@ -72,7 +92,7 @@ private final class StarGiftPromoImages: LoomImageSource {
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if owns(name) {
-            update(PremiumDemoPhone.image, false)
+            update(StarGiftPromoPhone.image, false)
             return nil
         }
         return fallback?.loadImage(name, size: size, scale: scale, update: update)
@@ -80,7 +100,7 @@ private final class StarGiftPromoImages: LoomImageSource {
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
         if owns(name) {
-            update(PremiumDemoPhone.image, false)
+            update(StarGiftPromoPhone.image, false)
             return nil
         }
         guard let fallback else { return nil }

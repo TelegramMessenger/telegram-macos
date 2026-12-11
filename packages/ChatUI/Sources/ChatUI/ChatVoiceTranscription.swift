@@ -11,7 +11,7 @@ import SystemPermissions
 import TelegramTheme
 import OnDeviceSpeech
 import ChatHistoryModel
-import MediaRecorderUI
+import MediaRecorder
 import TelegramCore
 import TelegramContext
 

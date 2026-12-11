@@ -34,11 +34,11 @@ final class SharedFolderClosureFlowTests: XCTestCase {
     }
 
     private func peer(_ id: String, joined: Bool = false, kind: String = "group") -> Value {
-        .record(["id": .string(id), "title": .string("Chat " + id), "avatar": .string("peer:" + id), "joined": .bool(joined), "kind": .string(kind)])
+        .record(["id": .string(id), "title": .string("Chat " + id), "joined": .bool(joined), "isChannel": .bool(kind == "channel"), "isForum": .bool(kind == "forum")])
     }
 
     private func link(_ id: String, title: String = "", revoked: Bool = false) -> Value {
-        .record(["id": .string(id), "title": .string(title), "url": .string("https://t.me/addlist/" + id), "chatCount": .int(2), "revoked": .bool(revoked)])
+        .record(["id": .string(id), "title": .string(title), "url": .string("https://t.me/addlist/" + id), "peerIds": .list([.int(1), .int(2)]), "revoked": .bool(revoked)])
     }
 
     private func screen(_ calls: Calls, mode: String = "join", existing: Bool = false, peers: [Value] = [], defaults: Value = .null, hasSharedLinks: Bool = false, links: [Value] = []) throws -> LoomRuntime {
@@ -76,7 +76,7 @@ final class SharedFolderClosureFlowTests: XCTestCase {
             "name": .string("Work"),
             "nameSpans": .list([.record(["text": .string("Work")])]),
             "mode": .string(mode),
-            "existing": .bool(existing),
+            "localFilterId": existing ? .int(10) : .null,
             "hasSharedLinks": .bool(hasSharedLinks),
             "defaultSelection": defaults,
             "peers": .list(peers),

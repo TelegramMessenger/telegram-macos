@@ -10,9 +10,8 @@ let package = Package(
     dependencies: [
         .package(path: "../../packages/Loom"),
         .package(path: "../../packages/LoomTelegram"),
-        .package(path: "../../packages/TGUIKit"),
-        .package(path: "../../packages/LoomNative"),
-        .package(path: "../../packages/ColorPalette"),
+        .package(path: "../../packages/SharedCore"),
+        .package(path: "../../packages/LoomNativeShimmer"),
     ],
     targets: [
         .executableTarget(name: "ComponentLab", dependencies: [
@@ -20,11 +19,10 @@ let package = Package(
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
-            .product(name: "LoomNative", package: "LoomNative"),
-            "TGUIKit",
-            "ColorPalette",
+            .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "LoomNativeShimmer", package: "LoomNativeShimmer"),
             "RevealOptions",
         ]),
-        .target(name: "RevealOptions", dependencies: ["TGUIKit"], path: "Sources/RevealOptions"),
+        .target(name: "RevealOptions", dependencies: [.product(name: "SharedCore", package: "SharedCore")], path: "Sources/RevealOptions"),
     ]
 )

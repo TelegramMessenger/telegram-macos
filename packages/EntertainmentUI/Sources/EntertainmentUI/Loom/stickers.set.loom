@@ -58,9 +58,9 @@ func stickerFiles(pack) = pack.own ? pack.files : sortBy(pack.files, file => fil
 func moved(files, original, destination) = original < destination
     ? slice(files, 0, original) + slice(files, original + 1, destination + 1) + [files[original]] + slice(files, destination + 1, count(files))
     : slice(files, 0, destination) + [files[original]] + slice(files, destination, original) + slice(files, original + 1, count(files))
-func addTitle(pack, remaining) = upper(emoji
-    ? l10n("EmojiPack.Sets.Add_other", count(packs) == 1 ? count(pack.files) : remaining)
-    : count(packs) == 1 ? l10n("StickerPack.Add1_other", count(pack.files)) : l10n("StickerPack.Sets.Add1_other", remaining))
+func addTitle(pack, remaining) = upper(count(packs) == 1
+    ? (emoji ? l10n("EmojiPack.Add1_other", count(pack.files)) : l10n("StickerPack.Add1_other", count(pack.files)))
+    : (emoji ? l10n("EmojiPack.Sets.Add_other", remaining) : l10n("StickerPack.Sets.Add1_other", remaining)))
 func primaryTitle(pack, remaining) = mode != "install" ? l10n(groupTitle())
     : ownPack(pack) && installed(pack) ? editing ? upper(l10n("Modal.Done")) : l10n("StickerPack.PreviewModalController.EditStickers")
     : remaining > 0 ? addTitle(pack, remaining) : ""
@@ -398,11 +398,11 @@ component PremiumPreview(file) {
             }.frame(height: max(file.effectHeight, file.previewHeight)).pixelCenter()
             Spacer()
             Text(l10n("Stickers.Preview.Premium")).font(size: 13).color(.secondary).textAlign(.center)
-                .padding(h: 20, bottom: 10)
+                .padding(h: pageInset, bottom: 10)
             Button {
                 Text(l10n("Stickers.Premium.Unlock")).font(size: 13, weight: .medium).color(.white)
                 Media("lottie:premium_unlock").frame(width: 24, height: 24).color(.white)
-            }.spacing(10).padding(h: 20).frame(height: 40).cornerRadius(20)
+            }.spacing(10).padding(h: pageInset).frame(height: 40).cornerRadius(20)
                 .gradient(colors: ["#6b93ff", "#976fff", "#e46ace"], angle: 0)
                 .pressScale(1.03).id("unlockPremium").onTap { stickerPreview.premium("stickers"); emit("closePremium") }
         }.padding(top: 50, bottom: 20).fillWidth().fillHeight()

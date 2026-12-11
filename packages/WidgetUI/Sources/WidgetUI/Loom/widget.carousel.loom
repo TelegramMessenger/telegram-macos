@@ -6,13 +6,14 @@ meta background = "clear"
 meta ready = "firstReady"
 meta structuralAnimation = 0
 
-state leadingCards = []
+state leadingCardCount = 0
 state includesAppIcon = false
 state initialSelection = 0
 state selected = 0
 state firstReady = false from widgetCarousel.firstReady(cards()[initialSelection])
 
-func cards() = leadingCards + ["widgetCarousel:appearance"]
+func cards() = map(range(leadingCardCount), index => "widgetCarousel:leading:" + str(index))
+    + ["widgetCarousel:appearance"]
     + (includesAppIcon ? ["widgetCarousel:appIcon"] : [])
     + ["widgetCarousel:stickers", "widgetCarousel:recentPeers"]
 

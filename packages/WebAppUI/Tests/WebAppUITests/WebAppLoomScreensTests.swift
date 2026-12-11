@@ -1,6 +1,8 @@
 import XCTest
+import FeatureNavigation
 import InputDataUI
 import LoomCore
+import TelegramContext
 @testable import WebAppUI
 
 final class WebAppLoomScreensTests: XCTestCase {
@@ -12,6 +14,9 @@ final class WebAppLoomScreensTests: XCTestCase {
 
     override func tearDown() {
         screenIds.forEach(LoomScreenRegistry.unregister)
+        AppActions.unregister(.featureOpenMainMiniApp)
+        AppActions.unregister(.featureHasOpenMiniApps)
+        AppActions.unregister(.featureBringMiniAppsToFront)
         super.tearDown()
     }
 
@@ -28,5 +33,8 @@ final class WebAppLoomScreensTests: XCTestCase {
             XCTAssertEqual(bundledId, id)
             XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
         }
+        XCTAssertTrue(AppActions.isRegistered(.featureOpenMainMiniApp))
+        XCTAssertTrue(AppActions.isRegistered(.featureHasOpenMiniApps))
+        XCTAssertTrue(AppActions.isRegistered(.featureBringMiniAppsToFront))
     }
 }

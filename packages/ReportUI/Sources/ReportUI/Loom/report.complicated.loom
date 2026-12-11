@@ -46,7 +46,7 @@ on primary() {
 on submit(id) { emit("primary") }
 
 component PlainHeader(text) {
-    Text(text).font(.caption).color(.listGray).padding(leading: 34, top: 4, bottom: 8, trailing: 20)
+    Text(text).font(.caption).color(.listGray).padding(leading: headerInset, top: 4, bottom: 8, trailing: pageInset)
 }
 
 Screen {
@@ -59,7 +59,7 @@ Screen {
         SectionGap()
         TextButton(title: l10n("Report.Complicated.SendReport"), size: 13, weight: "medium", color: "accentText", height: 40, scale: 1.03)
             .fillWidth().glass(radius: 20, tint: .accent).id("send").onTap { emit("primary") }
-            .margin(h: 20, v: 10)
+            .margin(h: pageInset, v: 10)
     } else {
         SectionGap().frame(height: 10)
         PlainHeader(text: upper(heading))

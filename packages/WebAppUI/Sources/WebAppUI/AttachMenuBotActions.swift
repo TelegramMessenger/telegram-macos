@@ -13,17 +13,11 @@ import FoundationUtils
 import ObjcUtils
 import KeyboardKey
 import TelegramIconsTheme
-import TelegramMedia
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import AlertsUI
-import LocalAnimations
-import FilePanels
-import TelegramLinks
-import PremiumStatusUI
-import SystemPermissions
+import ModalAlerts
 import Svg
 import LocalAuthentication
 

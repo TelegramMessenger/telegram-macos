@@ -11,7 +11,8 @@ import editAccountInfo
 import account
 import ui
 
-state data = nil from editAccountInfo.state()
+state profile = nil from editAccountInfo.state()
+state data = nil
 state canAdd = false from account.canAdd()
 state focus = ""
 state firstName = ""
@@ -24,22 +25,70 @@ state canSave = false
 state submitted = nil
 state savingBirthday = false
 
+func profileUsername(profile) {
+    let username = first(profile.usernames, entry => entry.isActive).username ?? profile.username
+    return username == nil ? "" : "@" + username
+}
+
+func birthdayPrivacyKey(privacy) = privacy == "enableEveryone" ? "EditAccount.Birthday.Info.Everyone"
+    : privacy == "enableContacts" ? "EditAccount.Birthday.Info.OnlyContacts"
+    : privacy == "disableEveryone" ? "EditAccount.Birthday.Info.Nobody" : ""
+
+func personalChannelUserTitle(user) {
+    let separator = user.firstName != nil && user.lastName != nil ? " " : ""
+    let name = (user.firstName ?? "") + separator + (user.lastName ?? "")
+    let phone = user.phone ?? ""
+    return user.anonymous ? l10n("ChatList.AuthorHidden")
+        : user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser")
+        : name != "" ? name : phone != "" ? phone : " "
+}
+
+func personalChannelTitle(channel) {
+    let title = channel.title ?? ""
+    return channel == nil ? "" : channel.user != nil ? personalChannelUserTitle(channel.user) : title == "" ? " " : title
+}
+
+func profileFields(profile) = profile == nil ? nil : [
+    "firstName": profile.firstName ?? "",
+    "lastName": profile.lastName ?? "",
+    "about": profile.cachedProfile.about ?? "",
+    "aboutKnown": profile.cachedProfile != nil,
+    "aboutLimit": profile.premium ? profile.premiumAboutLimit : profile.defaultAboutLimit,
+    "premium": profile.premium,
+    "birthday": profile.cachedProfile.formattedBirthday ?? "",
+    "birthdayPrivacy": birthdayPrivacyKey(profile.birthdayPrivacy),
+    "username": profileUsername(profile),
+    "phone": profile.formattedPhone ?? profile.phone ?? "",
+    "channel": profile.channel,
+    "hasBusinessHours": profile.cachedProfile.businessHoursTimeZoneId != nil,
+    "hasBusinessLocation": profile.cachedProfile.businessLocationAddress != nil,
+    "avatar": profile.avatar,
+    "nameColor": profile.nameColor,
+    "nameColorWidth": profile.nameColorWidth ?? 24,
+    "uploadProgress": profile.uploadProgress,
+    "uploadImage": profile.uploadImage,
+]
+
 on appear() {
     if focus != "" { ui.reveal(focus) }
 }
 
 on change(name) {
-    if name == "data" {
-        canSave = data != nil && submitted == nil
-        if data != nil {
-            if !initialized {
-                firstName = data.firstName
-                lastName = data.lastName
-                initialized = true
-            }
-            if !aboutEdited && data.aboutKnown {
-                about = data.about
-                acceptedAbout = data.about
+    if name == "profile" {
+        let fields = profileFields(profile)
+        if fields != data {
+            data = fields
+            canSave = data != nil && submitted == nil
+            if data != nil {
+                if !initialized {
+                    firstName = data.firstName
+                    lastName = data.lastName
+                    initialized = true
+                }
+                if !aboutEdited && data.aboutKnown {
+                    about = data.about
+                    acceptedAbout = data.about
+                }
             }
         }
     }
@@ -155,6 +204,7 @@ component ProfileValueRow(id, title, value, arrow) {
 
 SettingsScreen {
     if data != nil {
+        let channelTitle = personalChannelTitle(data.channel)
         SectionGap()
         ProfileIdentityCard(firstName: $firstName, lastName: $lastName, firstId: "first_name", lastId: "last_name", id: "info") {
             EditablePhoto(image: data.avatar, size: 60, progress: data.uploadProgress, upload: data.uploadImage ?? "",
@@ -193,7 +243,7 @@ SettingsScreen {
                 Image(data.nameColor).frame(width: data.nameColorWidth, height: 24)
             }
             RowSeparator()
-            ProfileValueRow(id: "personal_channel", title: l10n("EditAccount.PersonalChannel"), value: data.channel == "" ? l10n("EditAccount.PersonalChannel.Add") : data.channel, arrow: true)
+            ProfileValueRow(id: "personal_channel", title: l10n("EditAccount.PersonalChannel"), value: channelTitle == "" ? l10n("EditAccount.PersonalChannel.Add") : channelTitle, arrow: true)
             RowSeparator()
             LinkRow(title: l10n("EditAccountInfo.ChatAutomation"), id: "chat_automation")
         }

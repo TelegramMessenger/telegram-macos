@@ -395,7 +395,7 @@ final class PeerCallLoomVideoTests: XCTestCase {
         let incoming = video(1280, 720)
         let outgoing = video(1280, 720)
         let (view, _) = screen(incoming: incoming, outgoing: outgoing)
-        view.setCaptionText("Alice: this is a rather long caption that has to wrap around the picture in picture preview")
+        view.setCaptions([PeerCallCaption(id: 1, speaker: 1, name: "Alice", text: "this is a rather long caption that has to wrap around the picture in picture preview")])
         let loomView = try XCTUnwrap(view.loomSurface?.loomView)
         loomView.updateNow()
         let caption = loomView.rect(of: try XCTUnwrap(loomView.element(withId: "callCaptions"), Self.behaviors[13]))
@@ -404,6 +404,19 @@ final class PeerCallLoomVideoTests: XCTestCase {
         XCTAssertTrue(caption.intersection(preview.insetBy(dx: -10, dy: -10)).isEmpty, Self.behaviors[13])
         XCTAssertLessThanOrEqual(caption.maxX, 720 - 18, Self.behaviors[13])
         XCTAssertGreaterThanOrEqual(caption.minX, 18, Self.behaviors[13])
+    }
+
+    func testCaptionsShowTheNewestRowWithAnAvatarWhenTheBandIsTight() throws {
+        let (view, _) = screen(incoming: nil, outgoing: nil)
+        view.setCaptions([
+            PeerCallCaption(id: 1, speaker: 1, name: "Alice", text: "first"),
+            PeerCallCaption(id: 2, speaker: 0, name: "You", text: "second")
+        ])
+        let loomView = try XCTUnwrap(view.loomSurface?.loomView)
+        loomView.updateNow()
+        XCTAssertNotNil(loomView.element(withId: "callCaption_2"))
+        XCTAssertNil(loomView.element(withId: "callCaption_1"))
+        XCTAssertNotNil(loomView.element(withId: "captionAvatar_2"))
     }
 
     func testConferenceStartsTopRight() throws {

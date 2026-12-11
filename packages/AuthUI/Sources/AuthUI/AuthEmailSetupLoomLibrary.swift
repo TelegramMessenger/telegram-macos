@@ -1,4 +1,3 @@
-import Cocoa
 import SwiftSignalKit
 import TelegramCore
 import LoomCore
@@ -36,11 +35,12 @@ public final class Auth_EmailSetupSession {
         inputs.takeError = takeError
         let kind: String
         switch error {
-        case .limitExceeded: kind = "flood"
-        case .invalidEmail: kind = "invalid"
-        case .emailNotAllowed: kind = "notAllowed"
-        case .codeExpired: kind = "expired"
-        case .generic, .timeout: kind = "generic"
+        case .limitExceeded: kind = "limitExceeded"
+        case .invalidEmail: kind = "invalidEmail"
+        case .emailNotAllowed: kind = "emailNotAllowed"
+        case .codeExpired: kind = "codeExpired"
+        case .generic: kind = "generic"
+        case .timeout: kind = "timeout"
         case nil: kind = ""
         }
         if error != nil {

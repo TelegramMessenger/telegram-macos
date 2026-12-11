@@ -133,6 +133,7 @@ final class InstantPageStack {
 
     let reader = ValuePromise<Value>(ignoreRepeated: true)
     let pages = ValuePromise<Value>(ignoreRepeated: true)
+    let find = InstantPageFind(projection: InstantPageLoomLibrary.findProjection)
     var onCurrentChanged: ((InstantPageStackArticle) -> Void)?
     var pageSizeProvider: (() -> NSSize)?
     var isRenderIdle: () -> Bool = { true }
@@ -297,6 +298,7 @@ final class InstantPageStack {
         fullScreen.set(nil)
         observedArticle?.stackObserveScroll(nil)
         observedArticle = nil
+        find.close()
     }
 
     func offer(_ page: InstantPageArticle, open: (String) -> Void) {
@@ -471,6 +473,9 @@ final class InstantPageStack {
 
     private func observeActivePage() {
         guard let page = current?.article else { return }
+        if observedArticle !== page {
+            find.close()
+        }
         observedArticle?.stackObserveScroll(nil)
         observedArticle = page
         let title = page.stackWindowTitle

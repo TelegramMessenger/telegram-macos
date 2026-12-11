@@ -1,0 +1,86 @@
+title "News.Settings.HiddenChannels"
+
+import newsSettings
+import ui
+
+state query = ""
+state attempt = 0
+state request = ["query": "", "offset": "", "attempt": 0]
+state page = nil from newsSettings.hiddenChannels(request)
+state items = []
+state nextOffset = nil
+state loading = true
+state failed = false
+state removing = []
+state limitNotice = false
+
+func load(more) {
+    attempt += 1
+    loading = true
+    request = ["query": trim(query), "offset": more ? nextOffset : "", "attempt": attempt]
+}
+
+on change(slot) {
+    if slot == "query" {
+        items = []
+        nextOffset = nil
+        load(false)
+    } else if slot == "page" && page != nil && page.attempt == request.attempt {
+        loading = false
+        failed = page.failed
+        items = request.offset == "" ? page.items : items + page.items
+        nextOffset = page.nextOffset
+    }
+}
+
+on open(id) {
+    if id == "more" && nextOffset != nil && !loading {
+        load(true)
+    }
+}
+
+on unhide(peerId) {
+    removing = removing + [peerId]
+    newsSettings.setChannelHidden(peerId, false)
+}
+
+on hiddenResult(peerId, hidden, error) {
+    removing = filter(removing, p => p != peerId)
+    if error == nil && !hidden {
+        items = filter(items, i => i.peerId != peerId)
+    } else if error != nil {
+        ui.info(l10n("News.Settings.HideLimit"))
+    }
+}
+
+Screen {
+    SectionGap()
+    Card { SearchRow(text: $query, id: "search", placeholder: l10n("SearchField.Search")) }
+    SectionGap()
+    if count(items) == 0 && !loading {
+        Text(failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty")).font(.row).color(.secondary).textAlign(.center).padding(h: 30, v: 24).fillWidth().id("hiddenEmpty")
+    } else {
+        Card {
+            for c in slice(items, 0, 300) key c.peerId {
+                HStack(spacing: 10, alignment: .center) {
+                    Image(c.avatar).frame(width: 36, height: 36)
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text(c.title).font(.row).color(.text).lineLimit(1)
+                        if c.status != "" {
+                            Text(c.status).font(.body).color(.secondary).lineLimit(1)
+                        }
+                    }.fillWidth()
+                    TextButton(title: l10n("News.Settings.Unhide"), weight: "medium", padH: 10, padV: 6, scale: 1.03, enabled: !contains(removing, c.peerId))
+                        .id("unhide_\(c.peerId)")
+                        .onTap { emit("unhide", c.peerId) }
+                }.padding(h: rowInset, v: 7).frame(minHeight: 50).fillWidth().id("hidden_\(c.peerId)")
+            }
+            if loading {
+                LoadingRow()
+            } else if nextOffset != nil {
+                RowSeparator()
+                ActionRow(title: l10n("News.ExpandedPostView.ShowMore"), id: "more")
+            }
+        }
+    }
+}

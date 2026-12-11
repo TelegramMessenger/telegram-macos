@@ -1,16 +1,19 @@
 import Cocoa
+import LoomNativeShimmer
 import TGUIKit
 import TelegramCore
 import SwiftSignalKit
 import Postbox
-import TelegramMedia
+import MediaPlayerCore
 import TelegramMediaPlayer
-import ChatUI
 import InAppSettings
 import Localization
 import TelegramCallsCore
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramTheme
 import TelegramUtils
 
@@ -537,7 +540,7 @@ class StoryUnsupportedView : StoryLayoutView {
         bgView.backgroundColor = darkAppearance.colors.listBackground
         let attr = NSMutableAttributedString()
         _ = attr.append(string: L.story.mediaUnsupported, color: darkAppearance.colors.text, font: .italic(.text))
-        ChatHistoryLink.detectLinks(attr, type: [.Links], context: context)
+        StoriesHooks.shared.detectStoryLinks(attr, context)
         textView.update(attr, interactions: LinkHooks.shared.globalLinkExecutor(), width: frame.width - 40)
         
         ready.set(true)

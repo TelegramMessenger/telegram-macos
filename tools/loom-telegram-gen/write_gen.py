@@ -230,7 +230,8 @@ def bindings(item, template, failure):
 
 def write_host(bound):
     generated = [item for item in bound if not item.write.hand]
-    lines = ["", "extension LoomTelegramEngineWriteBackend {",
+    lines = ["import LoomCore", "import LoomTelegramAPI", "import LoomTelegramEngineReads", "import Postbox", "import SwiftSignalKit", "import TelegramCore",
+             "", "extension LoomTelegramEngineWriteBackend {",
              "    func executeGeneratedWrite(_ operation: TelegramWriteOperation, arguments: TelegramReadArguments,",
              "                               completion: @escaping (Result<TelegramWriteExecutionResult, TelegramAPIError>) -> Void) {",
              "        switch operation {"]

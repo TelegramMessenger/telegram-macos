@@ -33,11 +33,11 @@ let package = Package(
     dependencies: [
         // Dependencies declare other packages that this package depends on.
         // .package(url: /* package url */, from: "1.0.0"),
+        .package(name: "PeerAvatarHooks", path: "../PeerAvatarHooks"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
-        .package(name: "ShortPeerRow", path: "../ShortPeerRow"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
         .package(name: "CallVideoLayer", path: "../CallVideoLayer"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
@@ -49,12 +49,11 @@ let package = Package(
         // Targets can depend on other targets in this package, and on products in packages this package depends on.
         .target(
             name: "PrivateCallScreen",
-            dependencies: [.product(name: "SharedCore", package: "SharedCore"),
+            dependencies: [.product(name: "PeerAvatarHooks", package: "PeerAvatarHooks"), .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomTelegram", package: "LoomTelegram"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "InputDataUI", package: "InputDataUI"),
-                           .product(name: "ShortPeerRow", package: "ShortPeerRow"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),
                            .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),
                            .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil)],

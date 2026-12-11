@@ -1,8 +1,8 @@
 import Cocoa
-import AlertsUI
+import ModalAlerts
 import DateUtils
+import FeatureNavigation
 import InputDataUI
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -176,7 +176,7 @@ enum SessionModalLoomLibrary {
         ], creationDate: session.creationDate, activityDate: session.activityDate, sticker: sticker, color: color, keyPaths: keyPaths ?? [])
     }
 
-    static func details(_ fields: [String: Value], creationDate: Int32, activityDate: Int32, sticker: LocalAnimatedSticker?, color: NSColor?, keyPaths: [String]) -> [String: Value] {
+    static func details(_ fields: [String: Value], creationDate: Int32, activityDate: Int32, sticker: String?, color: NSColor?, keyPaths: [String]) -> [String: Value] {
         let formatter = DateFormatter()
         formatter.locale = appAppearance.locale
         formatter.timeZone = .current
@@ -186,7 +186,7 @@ enum SessionModalLoomLibrary {
 
         let lastSeen: String = DateUtils.string(forLastSeen: activityDate)
         var details = fields
-        details["sticker"] = sticker.map { .string($0.rawValue) } ?? .null
+        details["sticker"] = sticker.map(Value.string) ?? .null
         details["stickerRGB"] = color.map { .int(Int($0.rgb)) } ?? .null
         details["stickerKeyPaths"] = .list(keyPaths.map(Value.string))
         details["lastSeen"] = .string(lastSeen)

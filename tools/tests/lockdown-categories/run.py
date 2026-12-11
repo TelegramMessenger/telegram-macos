@@ -18,7 +18,7 @@ def block(source, marker):
 
 
 root = Path(__file__).resolve().parents[3]
-source = root / "packages/LocalAgent/Sources/LocalAgent"
+source = root / "tools/agent-harness/Packages/LocalAgent/Sources/LocalAgent"
 with tempfile.TemporaryDirectory(prefix="lockdown-categories-") as temporary:
     package = Path(temporary)
     (package / "Sources").mkdir()
@@ -38,7 +38,7 @@ let package = Package(name: "LockdownCategories", platforms: [.macOS(.v10_13)], 
     shutil.copy(source / "Areas/MiniAppScript.swift", package / "Sources")
     params = (source / "LocalAgentActionDispatcher+Params.swift").read_text()
     actions = (source / "LocalAgentActions.swift").read_text()
-    environment = (root / "packages/LocalAgent/Tests/LocalAgentTests/FakeEnvironment.swift").read_text()
+    environment = (root / "tools/agent-harness/Packages/LocalAgent/Tests/LocalAgentTests/FakeEnvironment.swift").read_text()
     adapter = r'''import Foundation
 import LockdownMode
 enum L10n {
@@ -126,7 +126,7 @@ final class LocalAgentActionDispatcher {
     rules = ",\n".join(f'{json.dumps(tool["name"])}: .{tool["rule"]}' for tool in tools)
     (package / "Sources/Catalog.swift").write_text("enum LocalAgentCatalog { static let defaultRules: [String: LocalAgentRule] = [" + rules + "] }\n")
     for name in ["LockdownAssistantRuleTests.swift", "LockdownMiniAppDispatchTests.swift"]:
-        shutil.copy(root / "packages/LocalAgent/Tests/LocalAgentTests" / name, package / "Tests")
+        shutil.copy(root / "tools/agent-harness/Packages/LocalAgent/Tests/LocalAgentTests" / name, package / "Tests")
     website = (root / "packages/WebAppUI/Sources/WebAppUI/WebsiteLoomLibrary.swift").read_text()
     navigation = r'''import Foundation
 import LockdownMode

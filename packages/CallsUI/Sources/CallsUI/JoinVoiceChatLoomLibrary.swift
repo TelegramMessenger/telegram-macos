@@ -13,9 +13,34 @@ import TGUIKit
 enum JoinVoiceChatLoomLibrary {
     static func state(groupCall: GroupCallPanelData, peer: Peer) -> [String: Value] {
         [
-            "title": .string(groupCall.info?.title ?? peer.displayTitle),
+            "callTitle": (groupCall.info?.title).map(Value.string) ?? .null,
+            "peer": peerRecord(peer),
             "participants": .int(groupCall.participantCount),
         ]
+    }
+
+    private static func peerRecord(_ peer: Peer) -> Value {
+        switch peer {
+        case let user as TelegramUser:
+            return .record(["user": .record([
+                "firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null,
+                "phone": user.phone.map(Value.string) ?? .null,
+                "anonymous": .bool(user.id.isAnonymousSavedMessages),
+            ])])
+        case let group as TelegramGroup:
+            return .record(["title": .string(group.title)])
+        case let channel as TelegramChannel:
+            return .record(["title": .string(channel.title)])
+        case let community as TelegramCommunity:
+            return .record(["title": .string(community.title)])
+        case let filter as TelegramFilterCategory:
+            return .record(["filterCategory": .int(Int(filter.category.rawValue))])
+        case is TelegramStoryRepostPeerObject:
+            return .record(["storyReport": .bool(true)])
+        default:
+            return .record([:])
+        }
     }
 
     static func avatar(account: Account, peer: Peer) -> LoomImageSource {

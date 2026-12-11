@@ -4,7 +4,8 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
-    ("AlertsUI", "../AlertsUI"),
+    ("BasicAlerts", "../BasicAlerts"),
+    ("LockdownDialogs", "../LockdownDialogs"),
     ("SharedCore", "../SharedCore"),
 ]
 

@@ -35,6 +35,7 @@ final class AgentProviderFlowTests: XCTestCase {
 
     private let openAI: Value = .record(["id": .string("openai"), "name": .string("ChatGPT"), "vendor": .string("OpenAI"), "keyUrl": .string("https://example.com/api-keys"), "icon": .string("agentProvider::ChatGPT")])
     private let custom: Value = .record(["id": .string("custom"), "name": .string("Custom"), "vendor": .string(""), "keyUrl": .string(""), "icon": .string("agentProvider::Custom")])
+    private let customModel: Value = ["id": "custom", "name": "Custom", "vendor": "", "keyUrl": .null, "icon": "agentProvider::Custom"]
 
     private func catalog(_ status: String, _ items: [Value] = []) -> Value {
         .record(["status": .string(status), "items": .list(items)])
@@ -134,7 +135,7 @@ final class AgentProviderFlowTests: XCTestCase {
         XCTAssertEqual(calls.loadArguments.last, [.int(1)])
         XCTAssertEqual(calls.cancelledLoads, 1)
 
-        calls.catalogs[1](catalog("ready", [openAI, custom]))
+        calls.catalogs[1](catalog("ready", [openAI, customModel]))
         let ids = elements(runtime).compactMap(\.style.id).filter { $0.hasPrefix("provider.") }
         XCTAssertEqual(ids, ["provider.openai", "provider.custom"])
         calls.catalogs[1](catalog("ready"))
@@ -147,7 +148,7 @@ final class AgentProviderFlowTests: XCTestCase {
     func testPickingAProviderPushesTheKeyPage() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        calls.catalogs[0](catalog("ready", [openAI, custom]))
+        calls.catalogs[0](catalog("ready", [openAI, customModel]))
         try tap(runtime, "provider.custom")
         XCTAssertEqual(calls.pushes, [[.string("peerinfo.agentprovider.key"), .record(["provider": custom]), .string("connected")]])
         XCTAssertNotNil(row(runtime, "provider.openai"))
@@ -251,7 +252,7 @@ final class AgentProviderFlowTests: XCTestCase {
     func testConnectedClosesThePickerAndShowsTheStartNoticeOnce() throws {
         let calls = Calls()
         let runtime = try screen(calls)
-        calls.catalogs[0](catalog("ready", [openAI, custom]))
+        calls.catalogs[0](catalog("ready", [openAI, customModel]))
         XCTAssertTrue(runtime.handle("connected", [.string("ChatGPT")]))
         _ = runtime.flush()
         XCTAssertTrue(runtime.handle("connected", [.string("Claude")]))

@@ -106,4 +106,20 @@ final class UniqueGiftBackgroundGeometryTests: XCTestCase {
         XCTAssertEqual(colors.edge, 0xffffff)
         XCTAssertEqual(colors.pattern, 0x000102)
     }
+
+    func testPatternRngMatchesLokiRngBitForBit() {
+        var rng = UniqueGiftPatternRng(seed0: 123, seed1: 0, seed2: 0)
+        let actual = (0 ..< 8).map { _ in rng.next().bitPattern }
+        let expected: [UInt32] = [
+            0x3f5d562f,
+            0x3d87f852,
+            0x3f5891fb,
+            0x3e2c0bcd,
+            0x3f657493,
+            0x3f159fd7,
+            0x3ea692fc,
+            0x3e8a78a7,
+        ]
+        XCTAssertEqual(actual, expected)
+    }
 }

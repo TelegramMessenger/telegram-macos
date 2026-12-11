@@ -5,7 +5,40 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import ChatModeTypes
-import AudioPlayerCore
+
+public struct DataUsageSpeechLanguageStatus {
+    public let language: String
+    public let bytes: Int64?
+    public let selected: Bool
+    public let installed: Bool
+    public let downloading: Bool
+    public let updating: Bool
+
+    public init(language: String, bytes: Int64?, selected: Bool, installed: Bool, downloading: Bool, updating: Bool) {
+        self.language = language
+        self.bytes = bytes
+        self.selected = selected
+        self.installed = installed
+        self.downloading = downloading
+        self.updating = updating
+    }
+}
+
+public struct DataUsageSpeechSettingsSnapshot {
+    public let available: Bool
+    public let autoDetect: Bool
+    public let voiceOverride: Bool?
+    public let languages: [DataUsageSpeechLanguageStatus]
+    public let hasModels: Bool
+
+    public init(available: Bool, autoDetect: Bool, voiceOverride: Bool?, languages: [DataUsageSpeechLanguageStatus], hasModels: Bool) {
+        self.available = available
+        self.autoDetect = autoDetect
+        self.voiceOverride = voiceOverride
+        self.languages = languages
+        self.hasModels = hasModels
+    }
+}
 
 public protocol StorageUsageChatInteraction: AnyObject {
 
@@ -36,13 +69,31 @@ public extension AppAction where Input == PeerId?, Output == Void {
 }
 
 public struct DataUsageHooks {
-    public let getAudioPlayer: (any AccountContextProtocol) -> APController?
-    public let showInlineAudioPlayer: (APController, any AccountContextProtocol) -> Void
+    public let playOrToggleAudio: (any AccountContextProtocol, Message, TelegramMediaFile, String, String) -> Void
+    public let speechSettings: (Account) -> Signal<DataUsageSpeechSettingsSnapshot, NoError>
+    public let refreshSpeech: () -> Void
+    public let setSpeechAutoDetect: (Bool) -> Void
+    public let setSpeechVoice: (Bool, Account) -> Void
+    public let setSpeechLanguage: (String, Bool) -> Void
+    public let downloadSpeechModel: (String) -> Void
+    public let deleteSpeechModels: () -> Void
 
-    public init(getAudioPlayer: @escaping (any AccountContextProtocol) -> APController?,
-                showInlineAudioPlayer: @escaping (APController, any AccountContextProtocol) -> Void) {
-        self.getAudioPlayer = getAudioPlayer
-        self.showInlineAudioPlayer = showInlineAudioPlayer
+    public init(playOrToggleAudio: @escaping (any AccountContextProtocol, Message, TelegramMediaFile, String, String) -> Void,
+                speechSettings: @escaping (Account) -> Signal<DataUsageSpeechSettingsSnapshot, NoError>,
+                refreshSpeech: @escaping () -> Void,
+                setSpeechAutoDetect: @escaping (Bool) -> Void,
+                setSpeechVoice: @escaping (Bool, Account) -> Void,
+                setSpeechLanguage: @escaping (String, Bool) -> Void,
+                downloadSpeechModel: @escaping (String) -> Void,
+                deleteSpeechModels: @escaping () -> Void) {
+        self.playOrToggleAudio = playOrToggleAudio
+        self.speechSettings = speechSettings
+        self.refreshSpeech = refreshSpeech
+        self.setSpeechAutoDetect = setSpeechAutoDetect
+        self.setSpeechVoice = setSpeechVoice
+        self.setSpeechLanguage = setSpeechLanguage
+        self.downloadSpeechModel = downloadSpeechModel
+        self.deleteSpeechModels = deleteSpeechModels
     }
 
     private static var _shared: DataUsageHooks?
@@ -64,8 +115,14 @@ public struct DataUsageHooks {
         _shared = hooks
     }
 
-    public static let placeholder = DataUsageHooks(getAudioPlayer: { _ in
-        nil
-    }, showInlineAudioPlayer: { _, _ in
-    })
+    public static let placeholder = DataUsageHooks(
+        playOrToggleAudio: { _, _, _, _, _ in },
+        speechSettings: { _ in .complete() },
+        refreshSpeech: {},
+        setSpeechAutoDetect: { _ in },
+        setSpeechVoice: { _, _ in },
+        setSpeechLanguage: { _, _ in },
+        downloadSpeechModel: { _ in },
+        deleteSpeechModels: {}
+    )
 }

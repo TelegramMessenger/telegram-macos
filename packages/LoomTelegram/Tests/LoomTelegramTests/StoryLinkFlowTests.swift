@@ -37,8 +37,13 @@ final class StoryLinkFlowTests: XCTestCase {
     }
 
     private func preview(_ url: String, found: Bool = true, hasImage: Bool = false, visible: Bool = true, below: Bool = false, large: Bool = true, revision: Int = 1) -> Value {
-        guard found else { return .record(["url": .string(url), "found": .bool(false), "revision": .int(revision)]) }
-        return .record(["url": .string(url), "found": .bool(true), "site": .string("Telegram"), "headline": .string("Blog"), "summary": .string("News"), "hasImage": .bool(hasImage), "visible": .bool(visible), "below": .bool(below), "large": .bool(large), "revision": .int(revision)])
+        let page: Value = found ? .record([
+            "hasImage": .bool(hasImage),
+            "visible": .bool(visible),
+            "below": .bool(below),
+            "large": .bool(large),
+        ]) : .null
+        return .record(["url": .string(url), "page": page, "revision": .int(revision)])
     }
 
     private func make(_ calls: Calls, state: [String: Value] = [:]) throws -> LoomRuntime {
@@ -52,7 +57,14 @@ final class StoryLinkFlowTests: XCTestCase {
         }
         libraries.implement("storyLink.image") { args in
             calls.images.append(args)
-            return .record(["name": .string("storylink:\(calls.images.count)"), "width": .int(284), "height": .int(120), "label": .string("Telegram. Blog. News")])
+            return .record([
+                "name": .string("storylink:\(calls.images.count)"),
+                "pixelWidth": .int(568),
+                "pixelHeight": .int(240),
+                "site": .string("Telegram"),
+                "headline": .string("Blog"),
+                "summary": .string("News"),
+            ])
         }
         libraries.implementAction("storyLink.done") { args, _ in calls.done.append(args) }
         libraries.implementAction("ui.shake") { args, _ in calls.shakes.append(args[0].text) }

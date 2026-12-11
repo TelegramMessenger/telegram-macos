@@ -28,7 +28,7 @@ ScrollView {
                     .color(m.infoColor)
                     .textAlign("center")
                     .id("info")
-            }.pixelCenter("floor").padding(h: 20).fillWidth()
+            }.pixelCenter("floor").padding(h: pageInset).fillWidth()
             Spacer().frame(height: 20)
         }
         if count(m.buttons) == 2 {

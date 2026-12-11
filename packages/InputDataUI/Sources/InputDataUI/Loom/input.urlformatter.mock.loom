@@ -1,0 +1,105 @@
+scenario "default" {
+    library("inputURL.readClipboard", ["reply": ["handler": "$event", "args": [nil]]])
+}
+
+scenario "clipboard" {
+    state(text: "Label")
+    library("inputURL.readClipboard", ["reply": ["handler": "$event", "args": ["https://example.com/"]]])
+    library("inputURL.authority", ["hasScheme": true, "host": "example.com", "user": nil])
+    library("inputURL.detect", "https://example.com/")
+}
+
+scenario "empty" {
+    state(text: "Label", defaultURL: "", hosts: ["t.me"])
+    library("inputURL.decode", "")
+}
+
+scenario "malformed-escape" {
+    state(text: "Label", defaultURL: "bad%ZZ")
+    library("inputURL.authority", ["hasScheme": false, "host": nil, "user": nil])
+    library("inputURL.normalize", "not a link")
+}
+
+scenario "invalid-utf8" {
+    state(text: "Label", defaultURL: "https://example.com/%FF")
+}
+
+scenario "escaped-delimiter" {
+    state(text: "Label", defaultURL: "https://example.com/Path%3FKey", hosts: ["EXAMPLE.COM"])
+    library("inputURL.authority", ["hasScheme": true, "host": "example.com", "user": nil])
+    library("inputURL.decode", "https://example.com/Path?Key")
+    library("inputURL.detect", "https://example.com/Path%3FKey")
+}
+
+scenario "decode-fallback" {
+    state(text: "Label", defaultURL: "https://example.com/Some%20Path")
+    library("inputURL.authority", ["hasScheme": true, "host": "example.com", "user": nil])
+    library("inputURL.decode", "https://example.com/Some Path")
+    library("inputURL.detect", ["sequence": [nil, "https://example.com/Some%20Path"]])
+    library("inputURL.normalize", "https://example.com/Some%20Path")
+}
+
+scenario "normalized-retry" {
+    state(text: "Label", defaultURL: "", hosts: ["telegram.me", "T.ME"])
+    library("inputURL.authority", ["hasScheme": true, "host": "t.me", "user": nil])
+    library("inputURL.decode", "")
+    library("inputURL.detect", ["sequence": [nil, "https://t.me/Channel?Key=Value"]])
+    library("inputURL.normalize", "https://t.me/Channel?Key=Value")
+}
+
+scenario "no-retry-when-unchanged" {
+    state(text: "Label", defaultURL: "", hosts: ["example.com"])
+    library("inputURL.authority", ["hasScheme": true, "host": "example.com", "user": nil])
+    library("inputURL.decode", "")
+    library("inputURL.normalize", "https://example.com/Path")
+}
+
+scenario "trimmed-allowlist-rejection" {
+    state(text: "Label", defaultURL: "", hosts: ["T.ME", "telegram.me"])
+    library("inputURL.authority", ["hasScheme": true, "host": "t.me.evil.example", "user": nil])
+    library("inputURL.decode", "")
+    library("inputURL.detect", "https://t.me.evil.example/")
+}
+
+scenario "explicit-userinfo" {
+    state(text: "Label", defaultURL: "", hosts: ["t.me"])
+    library("inputURL.authority", ["hasScheme": true, "host": "evil.example", "user": "t.me"])
+    library("inputURL.decode", "")
+    library("inputURL.detect", "https://t.me@evil.example/")
+}
+
+scenario "implicit-userinfo" {
+    state(text: "Label", defaultURL: "", hosts: ["t.me"])
+    library("inputURL.authority", ["hasScheme": false, "host": "t.me", "user": "person"])
+    library("inputURL.decode", "")
+    library("inputURL.detect", "person@t.me")
+}
+
+scenario "unknown-scheme" {
+    state(text: "Label", defaultURL: "", hosts: ["example.com"])
+    library("inputURL.authority", ["hasScheme": true, "host": "EXAMPLE.COM", "user": nil])
+    library("inputURL.decode", "")
+    library("inputURL.normalize", "custom://example.com/Path")
+}
+
+scenario "empty-host" {
+    state(text: "Label", defaultURL: "", hosts: ["example.com"])
+    library("inputURL.authority", ["hasScheme": true, "host": "", "user": nil])
+    library("inputURL.decode", "")
+    library("inputURL.detect", "file:///path")
+}
+
+scenario "rtl" {
+    state(text: "مرحبا بالعالم", defaultURL: "https://example.com/%D9%85%D8%B1%D8%AD%D8%A8%D8%A7", hosts: ["example.com"])
+    direction("rtl")
+    library("inputURL.authority", ["hasScheme": true, "host": "example.com", "user": nil])
+    library("inputURL.decode", "https://example.com/مرحبا")
+    library("inputURL.detect", "https://example.com/%D9%85%D8%B1%D8%AD%D8%A8%D8%A7")
+}
+
+scenario "long" {
+    state(text: "A long link", defaultURL: "https://EXAMPLE.COM/Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20End")
+    library("inputURL.authority", ["hasScheme": true, "host": "EXAMPLE.COM", "user": nil])
+    library("inputURL.decode", "https://EXAMPLE.COM/Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long End")
+    library("inputURL.detect", "https://EXAMPLE.COM/Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20End")
+}

@@ -20,9 +20,10 @@ final class EditImageCutoutFlowTests: XCTestCase {
     ]
 
     private static let subject: Value = .record([
+        "id": .string("fixture"),
         "x": .double(0.25), "y": .double(0.2), "w": .double(0.5), "h": .double(0.6),
-        "plain": .record(["image": .string("cutout:plain:fixture"), "width": .int(420), "height": .int(512)]),
-        "outlined": .record(["image": .string("cutout:outlined:fixture"), "width": .int(430), "height": .int(512)]),
+        "plain": .record(["width": .int(420), "height": .int(512)]),
+        "outlined": .record(["width": .int(430), "height": .int(512)]),
         "time": .double(1),
     ])
     private static let output: Value = .record([

@@ -2,15 +2,16 @@ import Cocoa
 import TGUIKit
 import Postbox
 import TelegramCore
-import TelegramMedia
 import TelegramMediaResources
 import FoundationUtils
-import ChatUI
-import SceneEffects
+import SceneEffectHooks
+import InputDataUI
 import TelegramContext
 import InlineStickers
-import Reactions
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramUtils
 import InlineStickerLayer
 import LoomCore
@@ -85,7 +86,7 @@ final class StoryInputLikeView: Control, LoomNativeControl {
              file = f
              effectFileId = fileId
          case let .builtin(string):
-             let reaction = context.reactions.available?.reactions.first(where: { $0.value.string.withoutColorizer == string.withoutColorizer })
+             let reaction = (AppActions.perform(.storiesAvailableReactions, context) ?? nil)?.reactions.first(where: { $0.value.string.withoutColorizer == string.withoutColorizer })
              file = reaction?.selectAnimation._parse()
              effectFile = reaction?.aroundAnimation?._parse()
          case .stars:
@@ -104,12 +105,7 @@ final class StoryInputLikeView: Control, LoomNativeControl {
          let play:(NSView, TelegramMediaFile)->Void = { container, icon in
              
              if let effectFileId = effectFileId {
-                 let player = CustomReactionEffectView(frame: NSMakeSize(80, 80).bounds, context: context, fileId: effectFileId)
-                 player.isEventLess = true
-                 player.triggerOnFinish = { [weak player] in
-                     player?.removeFromSuperview()
-                     finish()
-                 }
+                 let player = FeatureSceneEffectsHooks.makeCustomReactionEffectView(frame: NSMakeSize(80, 80).bounds, context: context, fileId: effectFileId, onFinish: finish)
                  let rect = CGRect(origin: CGPoint(x: (container.frame.width - player.frame.width) / 2, y: (container.frame.height - player.frame.height) / 2), size: player.frame.size)
                  player.frame = rect
                  container.addSubview(player)

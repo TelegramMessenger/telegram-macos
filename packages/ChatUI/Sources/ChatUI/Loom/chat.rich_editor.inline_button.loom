@@ -106,7 +106,7 @@ Screen {
             .fillWidth()
             .id("preview")
             .accessibility(l10n("VoiceOver.RichEditor.ButtonPreview"), role: "staticText", value: label == "" ? l10n("RichTextEditor.ButtonLabelPlaceholder") : label)
-    }.padding(leading: 34, trailing: 34, top: 16, bottom: 16).fillWidth()
+    }.padding(leading: headerInset, trailing: 34, top: 16, bottom: 16).fillWidth()
     SectionGap()
     Header(text: l10n("RichTextEditor.ButtonSectionContent"))
     if actionKind == "url" || actionKind == "copyText" {

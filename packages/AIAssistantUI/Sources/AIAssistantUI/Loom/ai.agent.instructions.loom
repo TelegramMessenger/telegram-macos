@@ -1,5 +1,6 @@
 title "AIAgent.ProfileController.Instructions"
 
+import "./ai.error.loom"
 import ui
 import ai
 meta priority = "medium"
@@ -20,7 +21,8 @@ on save() {
 }
 on saved(error, agent) {
     saving = false
-    if error == "" { ui.done(agent) } else { ui.info(error) }
+    let message = assistantErrorText(error)
+    if message == "" { ui.done(agent) } else { ui.info(message) }
 }
 
 Screen {

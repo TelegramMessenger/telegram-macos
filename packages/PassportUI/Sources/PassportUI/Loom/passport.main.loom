@@ -284,8 +284,8 @@ if !data.ready || data.mode == "loading" {
                             HStack(spacing: 0) {
                                 RowTitle(text: l10n("SecureId.DeletePassport"), color: "red")
                                 Spacer()
-                            }.padding(h: 20).frame(height: 40).fillWidth().background(.card).pressColor(.highlight).onTap { emit("deletePassportTap") }.id("deletePassport")
-                            Divider().padding(h: 20)
+                            }.padding(h: pageInset).frame(height: 40).fillWidth().background(.card).pressColor(.highlight).onTap { emit("deletePassportTap") }.id("deletePassport")
+                            Divider().padding(h: pageInset)
                         }.fillWidth()
                     }
                 } else if data.mode == "emailCode" {
@@ -293,8 +293,8 @@ if !data.ready || data.mode == "loading" {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
                             TextField(l10n("TwoStepAuth.RecoveryCode")).secretField("passport.emailCode").limit(data.pendingCodeLength > 0 ? data.pendingCodeLength : 255).allow("[0-9]").id("emailCode").fillWidth().onChange { emit("input", "emailCode", newValue.length) }.onTap { emit("submit", "emailCode") }
-                        }.padding(h: 20, v: 11).fillWidth()
-                        Divider().padding(h: 20)
+                        }.padding(h: pageInset, v: 11).fillWidth()
+                        Divider().padding(h: pageInset)
                     }.fillWidth()
                     let error = emailError(data.emailCodeError)
                     if error != "" { InputError(text: error) }
@@ -302,11 +302,11 @@ if !data.ready || data.mode == "loading" {
                 } else if data.mode == "createPassword" {
                     SectionGap()
                     VStack(spacing: 0, alignment: .center) {
-                        Text(l10n("SecureId.CreatePassword.Intro.Header", data.botName)).font(.body).color(.secondary).textAlign(.center).markdown("medium").padding(h: 20).fillWidth()
+                        Text(l10n("SecureId.CreatePassword.Intro.Header", data.botName)).font(.body).color(.secondary).textAlign(.center).markdown("medium").padding(h: pageInset).fillWidth()
                         Spacer().frame(height: 20)
                         Image("icon.twoStepVerificationCreateIntro")
                         Spacer().frame(height: 20)
-                        Text(l10n("SecureId.CreatePassword.Intro")).font(.body).color(.secondary).textAlign(.center).padding(h: 20).fillWidth()
+                        Text(l10n("SecureId.CreatePassword.Intro")).font(.body).color(.secondary).textAlign(.center).padding(h: pageInset).fillWidth()
                         Spacer().frame(height: 20)
                         TextButton(title: l10n("SecureId.Request.CreatePassword"), size: 14, color: "accent").onTap { passport.openCreatePassword() }.id("createPassword")
                     }.pixelCenter("round").fillWidth()
@@ -353,8 +353,8 @@ if !data.ready || data.mode == "loading" {
                                 if field.filled && !field.isError {
                                     RowCheck(on: true).padding(leading: 10)
                                 }
-                            }.pixelCenter().padding(h: 20).frame(minHeight: 56).fillWidth().pressColor(.highlight).onTap { emit("openField", field.id) }.id(field.id)
-                            Divider().padding(h: 20)
+                            }.pixelCenter().padding(h: pageInset).frame(minHeight: 56).fillWidth().pressColor(.highlight).onTap { emit("openField", field.id) }.id(field.id)
+                            Divider().padding(h: pageInset)
                         }.fillWidth()
                     }
                     Text(policyText()).font(.caption).color(.listGray).markdown().onLink { emit("link", url) }.padding(leading: 20, top: 10, bottom: 2, trailing: 20).fillWidth()

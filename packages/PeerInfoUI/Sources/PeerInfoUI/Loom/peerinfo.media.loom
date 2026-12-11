@@ -10,7 +10,7 @@ meta sectionsBottom = "bottom"
 meta widthState = "width"
 
 state model = nil from peerMedia.tabs()
-state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "fallback": nil, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "selectionIcons": nil, "surface": nil]
+state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initial": nil, "profile": false, "myStoriesOnly": false, "fallback": nil, "canMore": false, "canSearch": false, "searching": false, "selecting": false, "panel": false, "selected": 0, "canDelete": false, "canForward": false, "selectionIcons": nil, "surface": nil]
 state tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
 state tabInputs = nil
 state picked = false
@@ -20,15 +20,33 @@ state bottom = 0
 state width = 600
 state bar = [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true], ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": true]]
 
+let fallbackOrder = [-4, -3, -6, -2, -1, 0, 1, 2, 3, 4, 5, 9, 6, 7, 8, -5]
+
+func initialTab(request, observedAt, loaded, ids) = (
+    request == nil ? nil :
+    !loaded || (observedAt <= request.deadline && contains(ids, request.id)) ? request.id : nil
+)
+
+func fallbackTab(request, ids) {
+    let index = indexOf(fallbackOrder, request)
+    let predecessors = index < 0 ? [] : slice(fallbackOrder, 0, index + 1)
+    return request == nil ? first(ids) : last(filter(predecessors, id => contains(ids, id))) ?? last(ids)
+}
+
 func presentation(model) {
     let stories = model.myStoriesOnly
     let mode = model.mode
     let count = model.selected ?? 0
+    let candidates = model.tabCandidates ?? []
+    let ids = map(filter(candidates, tab => tab.exists), tab => tab.id)
+    let loaded = first(candidates).loaded ?? false
     return [
-        "ids": stories ? [mode] : model.ids, "loaded": stories || model.loaded,
-        "initial": stories ? mode : model.initial, "fallback": model.fallback,
+        "ids": stories ? [mode] : ids, "loaded": stories || loaded,
+        "initial": stories ? mode : initialTab(model.openingTab, model.observedAt, loaded, ids),
+        "fallback": fallbackTab(model.requestedTab, ids),
         "bot": model.bot, "channel": model.channel, "profile": model.profile, "myStoriesOnly": stories,
         "canSearch": mode == -3 || model.hasSearchablePage, "searching": model.searching,
+        "canMore": stories || (model.canMore ?? true),
         "selecting": stories ? model.storySelecting : model.selected != nil,
         "panel": model.hasMessageSelection && mode != -3 && mode != -6 && mode != -2,
         "selected": count, "canDelete": model.reporting || model.canDelete,
@@ -62,7 +80,7 @@ func selectedIndex() = count(tabs.ids) == 0 ? -1 : findIndex(data.ids, x => "\(x
 func updateChrome() {
     bar = [
         ["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": !data.canSearch],
-        data.selecting ? ["id": "select", "title": "Navigation.Done", "hidden": count(data.ids) == 0] : ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": count(data.ids) == 0]
+        data.selecting ? ["id": "select", "title": "Navigation.Done", "hidden": count(data.ids) == 0] : ["id": "more", "image": "icon.chatActions", "label": "VoiceOver.Common.More", "menu": true, "hidden": count(data.ids) == 0 || !data.canMore]
     ]
     bottom = data.panel ? 70 : 0
     if searching != data.searching {

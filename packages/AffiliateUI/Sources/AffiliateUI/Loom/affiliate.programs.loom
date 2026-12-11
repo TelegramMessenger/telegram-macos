@@ -104,14 +104,14 @@ Screen {
                 VStack(spacing: 10) {
                     Text(l10n("AffiliateSetup.TitleJoin")).font(size: 15, weight: .medium).color(.text).textAlign(.center)
                     Text(l10n("AffiliateSetup.TextJoin")).font(size: 13).color(.text).markdown("medium").textAlign(.center)
-                }.padding(h: 40, bottom: 20).fillWidth().pixelCenter("round")
+                }.padding(h: headerInset, bottom: 20).fillWidth().frame(maxWidth: 640).alignSelf(.center).pixelCenter("round")
             }.fillWidth()
             Card(trailing: 0) {
                 OptionsList(options: [
                     ["image": "icon.affiliateShield", "title": l10n("AffiliateSetup.IntroJoin.Title1"), "text": l10n("AffiliateSetup.IntroJoin.Text1")],
                     ["image": "icon.affiliateEye", "title": l10n("AffiliateSetup.IntroJoin.Title2"), "text": l10n("AffiliateSetup.IntroJoin.Text2")],
                     ["image": "icon.affiliateThumb", "title": l10n("AffiliateSetup.IntroJoin.Title3"), "text": l10n("AffiliateSetup.IntroJoin.Text3")]
-                ], spacing: 15).padding(leading: 40, top: 15, bottom: 15)
+                ], spacing: 15).padding(h: rowInset, top: 15, bottom: 15)
             }.frame(maxWidth: 640).alignSelf(.center)
             if count(programs.connected) > 0 {
                 SectionGap()
@@ -138,7 +138,7 @@ Screen {
                             .pressOpacity(1).id("sort").onTap { emit("sortMenu") }
                         Image("icon.affiliateExpand").accessibility(role: "none")
                     }
-                }.padding(leading: 34, trailing: 30, top: 4, bottom: 5)
+                }.padding(leading: headerInset, trailing: 30, top: 4, bottom: 5)
             } else {
                 Header(text: l10n("AffiliateSetup.SuggestedSectionTitle"))
             }
@@ -146,7 +146,7 @@ Screen {
             Card(trailing: 0) {
                 if count(suggested) == 0 {
                     VStack { Text(l10n("AffiliatePrograms.Empty")).font(size: 13).color(.secondary) }
-                        .fillWidth().pixelCenter("round").padding(h: 14, v: 12).id("empty")
+                        .fillWidth().pixelCenter("round").padding(h: rowInset, v: 12).id("empty")
                 } else {
                     List(spacing: 0) {
                         for program, i in suggested key program.id {

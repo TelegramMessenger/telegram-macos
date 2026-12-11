@@ -94,11 +94,11 @@ Screen {
                     Text(data.member.presence ?? l10n(data.member.isBot ? "Presence.bot" : "Peer.Status.recently")).font(.row).color(data.member.statusColor).lineLimit(1)
                 }
                 Spacer()
-            }.padding(h: 14).frame(height: 60).pixelCenter().fillWidth()
+            }.padding(h: rowInset).frame(height: 60).pixelCenter().fillWidth()
         }.padding(h: 25)
 
         SectionGap().frame(height: 16)
-        Header(text: l10n("GroupPermission.SectionTitle")).padding(leading: 34, bottom: 5, trailing: 20)
+        Header(text: l10n("GroupPermission.SectionTitle")).padding(leading: headerInset, bottom: 5, trailing: pageInset)
         Card {
             for right, index in data.rights key right.id {
                 Row(id: right.id, enabled: right.enabled) {
@@ -164,7 +164,7 @@ Screen {
             }
         }
         if addedInfo != "" {
-            Text(addedInfo).font(.caption).color(.listGray).padding(leading: 34, top: 5, trailing: 20)
+            Text(addedInfo).font(.caption).color(.listGray).padding(leading: headerInset, top: 5, trailing: pageInset)
         }
     }
 }

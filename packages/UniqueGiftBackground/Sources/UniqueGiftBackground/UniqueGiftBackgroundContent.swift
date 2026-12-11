@@ -1,11 +1,12 @@
 import Foundation
+import IdentifiedEquatable
 import TelegramCore
 import Postbox
 import UniqueGiftRenderer
 import LoomNative
 
 public struct UniqueGiftBackgroundContent: Equatable {
-    public enum Pattern: Equatable {
+    public enum Pattern: ValueEquatable {
         case file(TelegramMediaFile)
         case fileId(Int64)
 
@@ -18,7 +19,8 @@ public struct UniqueGiftBackgroundContent: Equatable {
             }
         }
 
-        public static func ==(lhs: Pattern, rhs: Pattern) -> Bool {
+        public func isValueEqual(to rhs: Pattern) -> Bool {
+            let lhs = self
             return lhs.fileId == rhs.fileId
         }
     }

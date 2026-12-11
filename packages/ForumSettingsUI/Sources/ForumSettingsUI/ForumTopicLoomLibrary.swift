@@ -3,17 +3,17 @@ import TGUIKit
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import TelegramMedia
+import LottiePlayer
 import TelegramMediaResources
 import Localization
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
+import FeatureNavigation
 import InputDataUI
-import AlertsUI
+import BasicAlerts
 import InlineStickers
 import InlineStickerLayer
-import SceneEffects
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -44,6 +44,10 @@ public extension AppAction where Input == (Int64, PeerId), Output == Signal<Bool
 
 public extension AppAction where Input == (PeerId, (StickerPackItem, NSRect?) -> Void), Output == ForumTopicEmojiPicker? {
     static var forumMakeTopicEmojiPicker: Self { .init("forum.makeTopicEmojiPicker") }
+}
+
+public extension AppAction where Input == (Int64, () -> Void), Output == NSView? {
+    static var forumMakeTopicEffectView: Self { .init("forum.makeTopicEffectView") }
 }
 
 public struct ForumTopicLoomEditor {
@@ -376,14 +380,12 @@ private final class ForumTopicIconView: View {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
-        let player = CustomReactionEffectView(frame: NSMakeSize(160, 120).bounds, context: context, fileId: fileId)
-        player.isEventLess = true
-        player.triggerOnFinish = { [weak panel] in
+        guard let player = AppActions.perform(.forumMakeTopicEffectView, context, (fileId, { [weak panel] in
             if let panel = panel {
                 panel.parent?.removeChildWindow(panel)
                 panel.orderOut(nil)
             }
-        }
+        })) ?? nil else { return }
         let controlRect = superview.convert(frame, to: nil)
         var rect = CGRect(origin: CGPoint(x: controlRect.midX - player.frame.width / 2, y: controlRect.midY - player.frame.height / 2), size: player.frame.size)
         rect = window.convertToScreen(rect)

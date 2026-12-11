@@ -14,7 +14,7 @@ import ChatHistoryModel
 import ChatListUI
 import WebAppUI
 import ImageCanvasUI
-import InstantPageUI
+import InstantPageRendering
 import InputDataUI
 import LoomCore
 import PeerInfoUI
@@ -86,8 +86,10 @@ func installChatUIHooks() {
         window.show(view)
     }, makeForwardMessagesShareModal: { context, messages, getMessages in
         return ShareModalController(ForwardMessagesObject(context.concrete, messages: messages, getMessages: getMessages))
-    }, makeReplyForwardShareModal: { context, message, subject in
-        return ShareModalController(ReplyForwardMessageObject(context.concrete, message: message, subject: subject))
+    }, makeReplyForwardShareModal: { context, message, subject, resetCurrent in
+        let object = ReplyForwardMessageObject(context.concrete, message: message, subject: subject)
+        object.resetCurrent = resetCurrent
+        return ShareModalController(object)
     }, navigateToChat: { navigation, context, chatLocation in
         navigateToChat(navigation: navigation, context: context.concrete, chatLocation: chatLocation)
     }, navigateToChatWithFocus: { navigation, context, chatLocation, focusTarget, initialAction in
@@ -113,7 +115,7 @@ func installChatUIHooks() {
     }, makeInlineAudioPlayerContextObject: { controller, context, attachVisible in
         return InlineAudioPlayerView.ContextObject(controller: controller, context: context.concrete, attachVisible: attachVisible)
     }, makeSendAudioModal: { context, chatInteraction in
-        return SendAudioModalController(context: context.concrete, chatInteraction: chatInteraction, audioPlayer: context.concrete.sharedContext.inlineAudioController)
+        return SendAudioModalController(context: context.concrete, chatInteraction: PeerMediaUIHooks.shared.adaptChatInteraction(chatInteraction, context.concrete, chatInteraction.peerId), audioPlayer: context.concrete.sharedContext.inlineAudioController)
     }, makePreviewSender: { urls, chatInteraction, asMedia, attributedString, analyticsContext in
         return PreviewSenderController(urls: urls, chatInteraction: chatInteraction, asMedia: asMedia, attributedString: attributedString, analyticsContext: analyticsContext, chatComposer: true)
     }, removeChatInteractively: { context, peerId, userId in
@@ -165,9 +167,7 @@ func installChatUIHooks() {
         createGroupDirectly(with: context.concrete, selectedPeers: selectedPeers)
     }, openSpamBot: { context, callback in
         execute(inapp: inAppLink.followResolvedName(link: "@spambot", username: "spambot", postId: nil, forceProfile: false, context: context.concrete, action: nil, callback: callback))
-    }, generateLiveStreamBadge: { fontSize, outerColor in
-        return generateLiveStreamBadge(fontSize: fontSize, outerColor: outerColor)
-    }, showAboutCocoonModal: { context in
+    }, generateLiveStreamBadge: generateLiveStreamBadge(fontSize:outerColor:), showAboutCocoonModal: { context in
         showAboutCocoonModal(context: context.concrete)
     }, executeInAppLink: { url, context, openInfo in
         execute(inapp: inApp(for: url, context: context.concrete, openInfo: openInfo))
@@ -317,9 +317,7 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         }
     }
     hooks.giftPurchaseOfferConfirmationDetails = { context, gift, peer in
-        (header: .init(id: "header", value: { initialSize, stableId, _ in
-            TransferUniqueGiftHeaderItem(initialSize, stableId: stableId, gift: gift, toPeer: peer, context: context)
-        }), footer: makeStarGiftAttributesFooter(gift: gift, includeValue: false))
+        (header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context), footer: makeStarGiftAttributesFooter(gift: gift, includeValue: false))
     }
     hooks.allowsGiftOfferCurrency = { currency in
         currency == .stars || !StarsHooks.shared.restrictGiftResaleToStars
@@ -343,10 +341,6 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     hooks.openWidgetWallet = { context, message, call, complete in
         guard #available(macOS 10.15, *), let context = context as? AccountContext else { complete(.failure(.notAllowed)); return }
         openWidgetWallet(context: context, message: message, call: call, complete: complete)
-    }
-    hooks.openProfileWidgetWallet = { context, bot, call, complete in
-        guard #available(macOS 10.15, *), let context = context as? AccountContext else { complete(.failure(.notAllowed)); return }
-        openProfileWidgetWallet(context: context, bot: bot, call: call, complete: complete)
     }
     hooks.makeCalendarModal = { context, peerId, threadId, current, select in
         if threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
@@ -425,9 +419,7 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
             showModal(with: checkout, for: window)
         }
     }
-    hooks.applyExternalProxy = { server, accountManager in
-        applyExternalProxy(server, accountManager: accountManager)
-    }
+    hooks.applyExternalProxy = applyExternalProxy(_:accountManager:)
     hooks.showWallpaperPreview = { context, wallpaper, messageId, complete, window in
         guard let modal = WallpaperPreviewController(context, wallpaper: wallpaper, source: .message(messageId, nil), onComplete: { _ in
             complete()
@@ -623,9 +615,7 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
     hooks.makeSelectColorController = { context, peer in
         return SelectColorController(context: context, peer: peer)
     }
-    hooks.generateChatThemeThumb = { palette, bubbled, backgroundMode in
-        return generateChatThemeThumb(palette: palette, bubbled: bubbled, backgroundMode: backgroundMode)
-    }
+    hooks.generateChatThemeThumb = generateChatThemeThumb(palette:bubbled:backgroundMode:)
     hooks.showChatGallery = { context, message, delegate, interactions, type, reversed, chatMode, chatLocation, contextHolder, cachedPeerData in
         showChatGallery(context: context, message: message, delegate, interactions, type: galleryAppearType(type), reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, contextHolder: contextHolder, cachedPeerData: cachedPeerData)
     }
@@ -636,14 +626,12 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         showPhotosGallery(context: context, peerId: peerId, firstStableId: firstStableId, delegate, interactions)
     }
     hooks.showInstantViewGallery = { context, medias, firstIndex, firstStableId, parent, delegate, interactions in
-        showInstantViewGallery(context: context, medias: medias, firstIndex: firstIndex, firstStableId: firstStableId, parent: parent, delegate, interactions)
+        showInstantViewGallery(context: context, medias: medias.map(galleryInstantMedia), firstIndex: firstIndex, firstStableId: firstStableId, parent: parent, delegate, interactions)
     }
     hooks.showGalleryMedia = { context, medias, parent, firstIndex, firstStableId, delegate, interactions in
         showGalleryMedia(context: context, medias: medias, parent: parent, firstIndex: firstIndex, firstStableId: firstStableId, delegate, interactions)
     }
-    hooks.roundToStandardQuality = { size in
-        return roundToStandardQuality(size: size)
-    }
+    hooks.roundToStandardQuality = roundToStandardQuality(size:)
     hooks.startPhoneCall = { context, peerId, isVideo in
         return (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { result in
             applyUIPCallResult(context, result)
@@ -875,9 +863,7 @@ private func makeChatNavigationHooks() -> ChatNavigationHooks {
         editImageWithEvents(context, url, defaultData, Analytics.shared.unresolvedContext(), {}, {})
     }
     #if DEBUG
-    hooks.showFirstGramsModal = { context, window in
-        showFirstGramsModal(context: context, window: window)
-    }
+    hooks.showFirstGramsModal = showFirstGramsModal(context:window:)
     #endif
     return hooks
 }

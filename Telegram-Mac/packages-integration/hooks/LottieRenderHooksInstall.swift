@@ -5,6 +5,7 @@ import HostedRows
 import InlineStickerLayer
 import InlineStickers
 import LocalAnimations
+import LockdownDialogs
 import LoomUI
 import Postbox
 import RadialDust
@@ -142,28 +143,6 @@ private func installAlertsUIHooks() {
         makePeerAvatarSource: { account in
             AlertsLoomPeerAvatarAdapter(account: account)
         },
-        startRadialDust: { panel, host, originView, origin, backdrop, prepareFallback, done in
-            let effect = RadialDustView(panel: panel, host: host, originView: originView, origin: origin, prepareFallback: prepareFallback)
-            effect.start(backdrop: backdrop, completion: done)
-            return {
-                effect.cancel()
-            }
-        },
-        makeLottieWarningView: { data, size, reducedMotion in
-            let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
-            player.userInteractionEnabled = false
-            player.setAccessibilityElement(false)
-            let key = LottieAnimationEntryKey(key: .bundle("LockdownWarning"), size: player.frame.size)
-            player.set(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: reducedMotion ? .framesCount(1) : .onceEnd))
-            return player
-        },
-        renderLockFrames: { scale in
-            guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
-            let colors = [LottieColor(keyPath: "**", color: .white)]
-            let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
-            guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
-            return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
-        },
         makeHostedRowSize: { item, width, oldWidth in
             guard let item = item as? HostedRowItem else { return }
             _ = item.makeSize(width, oldWidth: oldWidth)
@@ -192,6 +171,33 @@ private func installAlertsUIHooks() {
         },
         hostedRowFirstResponder: { view in
             (view as? HostedRowView)?.firstResponder
+        }
+    ))
+}
+
+private func installLockdownDialogsHooks() {
+    LockdownDialogsHooks.install(LockdownDialogsHooks(
+        startRadialDust: { panel, host, originView, origin, backdrop, prepareFallback, done in
+            let effect = RadialDustView(panel: panel, host: host, originView: originView, origin: origin, prepareFallback: prepareFallback)
+            effect.start(backdrop: backdrop, completion: done)
+            return {
+                effect.cancel()
+            }
+        },
+        makeLottieWarningView: { data, size, reducedMotion in
+            let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
+            player.userInteractionEnabled = false
+            player.setAccessibilityElement(false)
+            let key = LottieAnimationEntryKey(key: .bundle("LockdownWarning"), size: player.frame.size)
+            player.set(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: reducedMotion ? .framesCount(1) : .onceEnd))
+            return player
+        },
+        renderLockFrames: { scale in
+            guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
+            let colors = [LottieColor(keyPath: "**", color: .white)]
+            let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.menu_lock.rawValue), size: CGSize(width: 24, height: 24), backingScale: scale, colors: colors)
+            guard let renderer = LottieAnimation(compressed: data, key: key, cachePurpose: .none, colors: colors).initialize() else { return [] }
+            return (0...10).map { renderer.renderWaiting(at: Int32($0), timeout: 1)?.image }
         }
     ))
 }
@@ -267,6 +273,7 @@ private func installSceneEffectsHooks() {
 
 func installLottieRenderHooks() {
     installAlertsUIHooks()
+    installLockdownDialogsHooks()
     installRemoteAnimationsEmojiHooks()
     installSceneEffectsHooks()
     installIsolatedServiceLogs()

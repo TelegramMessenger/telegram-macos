@@ -7,6 +7,7 @@ import LoomCore
 import Postbox
 import TelegramCore
 import TelegramTheme
+import InstantPageRendering
 @testable import InstantPageUI
 
 final class InstantPageDrawnVideoTests: XCTestCase {

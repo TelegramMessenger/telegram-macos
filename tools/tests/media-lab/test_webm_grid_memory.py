@@ -10,7 +10,7 @@ from test_round4 import swift
 
 class WebMGridMemoryTests(unittest.TestCase):
     def test_thirty_renderers_fit_with_decoder_and_surface_reservations(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedVideoSource.swift').read_text()
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedVideoSource.swift').read_text()
         capacity = int(re.search(r'MediaDecodePrefetch\(capacity: (\d+)', source)[1])
         nested = 4 if 'prefetchVideo: true' in source else 0
         surfaces = capacity + nested + 2

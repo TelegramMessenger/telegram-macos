@@ -6,15 +6,13 @@ import LoomTelegram
 final class PollResultFlowTests: XCTestCase {
     private func option(voters: Int, total: Int = 24, loaded: Bool = true, loading: Bool = false, canLoadMore: Bool = true) -> Value {
         .record([
-            "id": .string("AQ=="), "first": .bool(true), "text": .list([.string("River trail")]),
-            "percent": .int(100), "votes": .int(total), "count": .int(total),
+            "count": .int(total),
             "loaded": .bool(loaded), "loading": .bool(loading), "canLoadMore": .bool(canLoadMore),
             "voters": .list((0..<voters).map { index in
                 .record([
                     "id": .string(String(1000 + index)), "name": .string("Voter \(index)"),
                     "avatar": .string("peer:\(1000 + index)"), "date": .string("Today at 10:30"),
-                    "badge": .string(""), "mark": .string(""), "markWidth": .int(16),
-                    "leftMark": .string(""), "trust": .string("")
+                    "badge": "", "mark": "", "markWidth": .int(16), "leftMark": "", "trustKey": ""
                 ])
             })
         ])
@@ -26,7 +24,7 @@ final class PollResultFlowTests: XCTestCase {
         var calls: [String] = []
         var menus: [Value] = []
 
-        init(quiz: Bool = false, focus: String = "", lazy: Bool = false) throws {
+        init(quiz: Bool = false, focus: Value = .null, votes: Int = 24, lazy: Bool = false) throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
             let source = try String(contentsOf: root.appendingPathComponent("PollResultsUI/Sources/PollResultsUI/Loom/poll.results.loom"), encoding: .utf8)
@@ -38,7 +36,11 @@ final class PollResultFlowTests: XCTestCase {
                 "PollResults.Collapse": "[Collapse]()"
             ])
             runtime = LoomRuntime(document: document, environment: environment, initialState: [
-                "quiz": .bool(quiz), "focus": .string(focus), "total": .int(24)
+                "quiz": .bool(quiz), "focus": focus, "total": .int(24),
+                "ballot": .list([[
+                    "id": "AQ==", "text": .list([.string("River trail")]), "votes": .int(votes),
+                    "voteRatio": .double(Double((Float(votes) * 100) / 24))
+                ]])
             ], lazy: lazy, trust: .app)
             libraries.implementSource("pollResults.state") { [weak self] _, _, update in
                 self?.publish = update
@@ -59,8 +61,8 @@ final class PollResultFlowTests: XCTestCase {
         func update(_ option: Value, canCopy: Bool = true) throws {
             let publish = try XCTUnwrap(publish)
             publish(.record([
-                "ready": .bool(true), "question": .list([.string("Which route?")]),
-                "canCopy": .bool(canCopy), "options": .list([option])
+                "question": .list([.string("Which route?")]),
+                "canCopy": .bool(canCopy), "pages": .record(["AQ==": option])
             ]))
             _ = runtime.flush()
         }
@@ -79,7 +81,7 @@ final class PollResultFlowTests: XCTestCase {
     }
 
     func testPlaceholdersPagingCollapseAndOpenProfile() throws {
-        let fixture = try Fixture(focus: "option-AQ==")
+        let fixture = try Fixture(focus: "AQ==")
         XCTAssertEqual(fixture.calls, ["ui.reveal option-AQ=="])
         XCTAssertEqual(fixture.runtime.value(of: "title"), .string("PollResults.Title.Poll"))
         XCTAssertEqual(fixture.runtime.value(of: "subtitle"), .string("24 votes"))
@@ -117,7 +119,7 @@ final class PollResultFlowTests: XCTestCase {
     }
 
     func testOptionHeadersAreStickyInTheLazyList() throws {
-        let fixture = try Fixture(lazy: true)
+        let fixture = try Fixture(votes: 2, lazy: true)
         try fixture.update(option(voters: 2, total: 2, canLoadMore: false))
         let list = try XCTUnwrap(fixture.runtime.lazyForEaches.first)
         XCTAssertEqual(list.stickyRows, [1])
@@ -126,7 +128,7 @@ final class PollResultFlowTests: XCTestCase {
     }
 
     func testQuizCopyMenuFollowsPermissionChanges() throws {
-        let fixture = try Fixture(quiz: true)
+        let fixture = try Fixture(quiz: true, votes: 2)
         try fixture.update(option(voters: 2, total: 2, canLoadMore: false))
         XCTAssertEqual(fixture.runtime.value(of: "title"), .string("PollResults.Title.Quiz"))
         XCTAssertEqual(fixture.runtime.value(of: "subtitle"), .string("24 answers"))

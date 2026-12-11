@@ -8,11 +8,10 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
-    ("AlertsUI", "../AlertsUI"),
-    ("TelegramMedia", "../TelegramMedia"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("FilePanels", "../FilePanels"),
+    ("FilePanelHooks", "../FilePanelHooks"),
+    ("FeatureNavigation", "../FeatureNavigation"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("WallpaperMedia", "../WallpaperMedia"),
 ]
 
 let package = Package(

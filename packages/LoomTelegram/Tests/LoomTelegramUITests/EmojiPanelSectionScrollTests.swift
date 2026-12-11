@@ -403,4 +403,25 @@ final class EmojiPanelSectionScrollTests: XCTestCase {
         let row = try XCTUnwrap(within(scroll, "h.pack.100"))
         XCTAssertEqual(view.absoluteFrame(row).minY - view.absoluteFrame(scroll).minY, 0, accuracy: 0.5)
     }
+
+    func testPackTabsStripScrollsHorizontallyOnTrackpadAndIgnoresVerticalScroll() throws {
+        let view = try screen(packs: 25, itemsPerPack: 8)
+        var strips: [Element] = []
+        view.runtime.root.forEachDescendant { if $0.kind == .hscroll { strips.append($0) } }
+        let strip = try XCTUnwrap(strips.first)
+        XCTAssertTrue(strip.style.stripWheel)
+        let rect = view.absoluteFrame(strip)
+        let point = CGPoint(x: rect.midX, y: rect.midY)
+
+        func wheel(dy: Int32 = 0, dx: Int32 = 0, phase: Int64 = 0) -> NSEvent {
+            let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)!
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            return NSEvent(cgEvent: cg)!
+        }
+
+        view.scrollWheel(with: wheel(dy: -40), at: point)
+        XCTAssertEqual(strip.scrollOffset.x, 0)
+        view.scrollWheel(with: wheel(dy: -5, dx: -60), at: point)
+        XCTAssertEqual(strip.scrollOffset.x, 60)
+    }
 }

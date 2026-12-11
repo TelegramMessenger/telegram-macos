@@ -3,47 +3,55 @@ import storyMedia
 meta background = "clear"
 meta acceptsFocus = false
 
-state data = ["selection": [], "archived": false, "onStage": false, "access": false, "album": false, "hasItems": false, "ink": "text", "tint": nil, "addTint": "accent"] from storyMedia.panel()
+state data = ["selection": [], "archived": false, "onStage": false, "access": false, "selectedCollection": -1, "itemCount": nil, "ink": nil, "tint": nil] from storyMedia.panel()
+state panel = ["selection": [], "archived": false, "onStage": false, "access": false, "album": false, "hasItems": false, "ink": "text", "tint": nil]
 state shown = ""
 
-func mode() = count(data.selection) > 0 && data.onStage ? "select" : (data.access && data.album && data.hasItems && data.onStage ? "folder" : "")
+func panelState() = ["selection": sort(data.selection), "archived": data.archived, "onStage": data.onStage,
+    "access": data.access, "album": data.selectedCollection != -1, "hasItems": (data.itemCount ?? 0) > 0,
+    "ink": data.ink ?? "text", "tint": data.tint]
+func mode() = count(panel.selection) > 0 && panel.onStage ? "select" : (panel.access && panel.album && panel.hasItems && panel.onStage ? "folder" : "")
 
 on change(name) {
     if name == "data" {
-        let next = mode()
-        if next != "" {
-            shown = next
+        let updated = panelState()
+        if updated != panel {
+            panel = updated
+            let next = mode()
+            if next != "" {
+                shown = next
+            }
+            storyMedia.showPanel(next != "")
         }
-        storyMedia.showPanel(next != "")
     }
 }
 
 ZStack(alignment: .topLeading) {
     if shown == "select" {
         HStack(spacing: 0, alignment: .center) {
-            GlassButton(image: "icon.storyMediaPin", tint: data.tint)
+            GlassButton(image: "icon.storyMediaPin", tint: panel.tint)
                 .accessibility(l10n("VoiceOver.Common.Pin"), role: "button")
                 .id("pin").onTap { storyMedia.pinSelected() }
             Spacer()
-            TextButton(title: l10n(data.archived ? "StoryMedia.Unarchive" : "StoryMedia.Archive"), size: 13, weight: "medium", color: data.ink, padH: 20, height: 40)
-                .glass(radius: 999, tint: data.tint, interactive: true)
+            TextButton(title: l10n(panel.archived ? "StoryMedia.Unarchive" : "StoryMedia.Archive"), size: 13, weight: "medium", color: panel.ink, padH: 20, height: 40)
+                .glass(radius: 999, tint: panel.tint, interactive: true)
                 .id("archive").onTap { storyMedia.archiveSelected() }
             Spacer()
-            GlassButton(image: "icon.storyMediaDelete", tint: data.tint)
+            GlassButton(image: "icon.storyMediaDelete", tint: panel.tint)
                 .accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
                 .id("delete").onTap {
-                    let selection = data.selection
+                    let selection = panel.selection
                     let total = count(selection)
-                    if total > 0 && data.onStage {
+                    if total > 0 && panel.onStage {
                         storyMedia.confirmDeleteSelection(selection, l10n("StoryMedia.DeleteConfirm_other", total), l10n("Modal.Delete"))
                     }
                 }
         }.padding(leading: 12, trailing: 12).frame(height: 50).fillWidth().id("selection")
     } else if shown == "folder" {
         HStack(spacing: 0) {
-            TextButton(title: l10n("StoryMedia.Album.Button.AddStories"), size: 13, weight: "medium", color: data.ink, height: 40)
+            TextButton(title: l10n("StoryMedia.Album.Button.AddStories"), size: 13, weight: "medium", color: panel.ink, height: 40)
                 .fillWidth()
-                .glass(radius: 20, tint: data.addTint, interactive: true)
+                .glass(radius: 20, tint: panel.tint ?? "accent", interactive: true)
                 .id("add").onTap { storyMedia.addStories() }
         }.padding(leading: 10, trailing: 10).frame(height: 50, alignment: .top).fillWidth().id("folder")
     }

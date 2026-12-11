@@ -3,7 +3,7 @@ import TGUIKit
 import SwiftSignalKit
 import ColorPalette
 import RangeSet
-import TelegramMedia
+import MediaPlayerCore
 import TelegramMediaPlayer
 import TelegramCore
 import Postbox
@@ -14,11 +14,10 @@ import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
 import LocalAnimations
-import TelegramMediaUtils
-import AvatarUI
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import MessageUtils
-import InstantPageUI
-import SecureIdUtils
 import InAppSettings
 import FoundationUtils
 import ObjcUtils

@@ -3,7 +3,6 @@ import XCTest
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
-import ChatUI
 import Postbox
 import SwiftSignalKit
 import TGUIKit

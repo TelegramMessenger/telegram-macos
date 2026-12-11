@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -131,7 +132,7 @@ def library(s, legacy_imports, state_body):
         L.append("")
     params = ", ".join(p for p in s.host_params if not p.startswith("context:"))
     L.append("    static func make(context: any AccountContextProtocol%s) -> LoomLibraries {" % (", " + params if params else ""))
-    L.append("        let libraries = LoomLibraries([LoomTelegramLibraries.%s])" % s.lib)
+    L.append('        let libraries = LoomLibraries([LoomTelegramLibraries.library("%s")])' % s.lib)
     if s.fields or s.item_fields:
         L.append('        libraries.implementSource("%s.state") { _, _, update in' % s.lib)
         L.append("            //TODOLOOM keep a %s from the legacy signals below and call update(record(state)) on every change" % s.state_type)
@@ -163,29 +164,35 @@ def dedent_block(body, ind):
 
 
 def declaration(s):
-    L = ["extension LoomTelegramLibraries {", '    public static let %s = LoomLibrary(name: "%s", summary: "TODOLOOM: what %s does, for an agent who never saw the code.", functions: [' % (s.lib, s.lib, s.base)]
+    functions = []
     if s.fields or s.item_fields:
-        L.append('        LoomFunction("state", kind: .source, access: .app, summary: "Source: TODOLOOM describe the record fields (ready, %s)."),' % ", ".join(list(s.fields)[:12]))
+        functions.append({"name": "state", "kind": "source", "access": "app",
+                          "summary": "Source: TODOLOOM describe the record fields (ready, %s)." % ", ".join(list(s.fields)[:12])})
     for name, a in s.actions.items():
-        ps = ", ".join('"%s"' % p for p in a["params"])
-        L.append('        LoomFunction("%s"%s, kind: .action, access: .app, summary: "TODOLOOM: what %s does."),' % (name, ", [%s]" % ps if ps else "", name))
-    L.append("    ])")
-    L.append("}")
-    return "\n".join(L) + "\n\n"
+        function = {"name": name}
+        if a["params"]:
+            function["parameters"] = list(a["params"])
+        function.update(kind="action", access="app", summary="TODOLOOM: what %s does." % name)
+        functions.append(function)
+    fields = {"name": s.lib, "summary": "TODOLOOM: what %s does, for an agent who never saw the code." % s.base}
+    lines = ["  {"]
+    lines.extend("    " + json.dumps(key) + ": " + json.dumps(value, ensure_ascii=False) + "," for key, value in fields.items())
+    lines.append('    "functions": [')
+    lines.append(",\n".join("      " + json.dumps(function, ensure_ascii=False, separators=(",", ": ")) for function in functions))
+    lines.extend(["    ]", "  }"])
+    return "\n".join(lines)
 
 
 def patch_libraries(root, s):
-    p = os.path.join(root, "packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift")
-    src = open(p).read()
-    if re.search(r'LoomLibrary\(name: "%s"' % re.escape(s.lib), src):
+    p = os.path.join(root, "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json")
+    with open(p, encoding="utf-8") as f:
+        src = f.read()
+    entries = json.loads(src)
+    if any(entry["name"] == s.lib for entry in entries):
         return "exists"
-    anchor = "    public static let declarations: [LoomLibrary] = ["
-    i = src.rindex("extension LoomTelegramLibraries {\n", 0, src.index(anchor))
-    src = src[:i] + declaration(s) + src[i:]
-    j = src.index(anchor)
-    e = src.index("]", j + len(anchor))
-    src = src[:e] + ", " + s.lib + src[e:]
-    open(p, "w").write(src)
+    prefix = src[:src.rindex("]")].rstrip()
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(prefix + ("," if entries else "") + "\n" + declaration(s) + "\n]\n")
     return "patched"
 
 

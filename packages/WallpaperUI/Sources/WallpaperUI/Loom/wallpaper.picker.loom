@@ -22,7 +22,7 @@ func kindLabel(item) = item.kind == "color" ? l10n(item.hueKey) :
 
 on primary() { wallpaperPicker.importFile("imported") }
 on imported(status) {
-    if status == "invalid" { ui.info(l10n("Appearance.CustomBackground.FileError")) }
+    if status == "invalid" { ui.info(l10n("Appearance.CustomBackground.ImageError")) }
 }
 on close() { wallpaperPicker.cancelImport(); ui.done() }
 on deleteWallpaper(id) {
@@ -89,7 +89,7 @@ FillScreen(bottom: 0) {
                             WallpaperTile(item: item, index: row * 3 + column, phase: gallery.phase)
                         }
                         Spacer()
-                    }.padding(h: 20)
+                    }.padding(h: pageInset)
                     SectionGap().frame(height: 10)
                 }
             }

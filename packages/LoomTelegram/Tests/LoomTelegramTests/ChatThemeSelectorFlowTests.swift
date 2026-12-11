@@ -199,6 +199,18 @@ final class ChatThemeSelectorFlowTests: XCTestCase {
         XCTAssertEqual(Set(flow.calls.filter { $0.name.hasPrefix("stop") }.map(\.name)), ["stop:session", "stop:catalog"])
     }
 
+    func testAccessibilityLabelsMatchTheSwiftCatalog() throws {
+        let flow = try Flow()
+        flow.session()
+        flow.catalog(loading: true)
+        XCTAssertEqual(flow.element("none")?.style.accessibilityLabel, "No Theme")
+        XCTAssertEqual(flow.element("gift:desk")?.style.accessibilityLabel, "Loading")
+        flow.catalog()
+        XCTAssertEqual(flow.element("gift:desk")?.style.accessibilityLabel, "Gift, هدية طويلة جدًا لصديق يقرأ من اليمين إلى اليسار #123456")
+        XCTAssertEqual(flow.element("gift:9007199254740993")?.style.accessibilityLabel, "Gift")
+        XCTAssertEqual(flow.element("emoji:🌷")?.style.accessibilityLabel, "🌷")
+    }
+
     private struct Call: Equatable {
         let name: String
         let arguments: [Value]
@@ -224,7 +236,12 @@ final class ChatThemeSelectorFlowTests: XCTestCase {
             let source = try String(contentsOf: path, encoding: .utf8)
             let libraries = LoomTelegramLibraries.registry()
             document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-            let context = DefaultEnvironment(strings: ["ChatTheme.UniqueGift.Replace.Confirm": "ChatTheme.UniqueGift.Replace.Confirm %@"])
+            let context = DefaultEnvironment(strings: [
+                "Chat.ChatTheme.NoTheme": "No\nTheme",
+                "ChatTheme.UniqueGift.Replace.Confirm": "ChatTheme.UniqueGift.Replace.Confirm %@",
+                "VoiceOver.Common.Gift": "Gift",
+                "VoiceOver.Common.Loading": "Loading",
+            ])
             runtime = LoomRuntime(document: document, environment: context, libraries: libraries, trust: .app)
             libraries.implementSource("chatThemeSelector.session") { [weak self] _, _, publish in
                 self?.publishSession = publish
@@ -253,16 +270,23 @@ final class ChatThemeSelectorFlowTests: XCTestCase {
         }
 
         func catalog(loading: Bool = false, canLoadMore: Bool = false, withStandardThemes: Bool = true) {
-            var tiles: [String: Value] = [
-                "none": ["wallpaper": 1, "label": "No Theme"],
-                "gift:desk": ["wallpaper": 3, "label": "Gift", "image": "gift-thumb", "sticker": "sticker:481", "loading": .bool(loading), "avatar": ""],
+            var themes: [Value] = [
+                ["id": "gift:desk", "image": .string(loading ? "" : "gift-thumb"), "sticker": "sticker:481", "avatar": "",
+                 "giftTitle": "هدية طويلة جدًا لصديق يقرأ من اليمين إلى اليسار", "giftNumber": 123456],
+                ["id": "gift:9007199254740993", "image": "generic-gift-thumb", "sticker": "", "avatar": ""],
             ]
-            var order: [Value] = ["none", "gift:desk"]
+            var wallpapers: [String: Value] = ["none": 1, "gift:desk": 3, "gift:9007199254740993": 1]
             if withStandardThemes {
-                tiles["emoji:🌷"] = ["wallpaper": 2, "label": "🌷", "image": "emoji-thumb", "emoji": "🌷", "sticker": "", "avatar": ""]
-                order.append("emoji:🌷")
+                themes.append(["id": "emoji:🌷", "image": "emoji-thumb", "emoji": "🌷", "sticker": "", "avatar": ""])
+                wallpapers["emoji:🌷"] = 2
             }
-            publishCatalog?(["tiles": .record(tiles), "order": .list(order), "canLoadMore": .bool(canLoadMore)])
+            publishCatalog?([
+                "themes": .list(themes),
+                "wallpapers": .record(wallpapers),
+                "canLoadMore": .bool(canLoadMore),
+                "appearanceBubbled": false,
+                "wallpaperKind": "none",
+            ])
             flush()
         }
 

@@ -2,16 +2,12 @@ import Cocoa
 import CoreText
 import TelegramCallsCore
 import TGUIKit
-import TelegramMedia
 import SwiftSignalKit
 import TelegramCore
 import Postbox
 import AvatarUI
-import ChatUI
-import LocalAnimations
 import Localization
 import ShortPeerRow
-import StarsUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

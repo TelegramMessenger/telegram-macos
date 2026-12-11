@@ -56,7 +56,7 @@ Decoded payload limits (`LoomAudioLimits`): `standard` 32 MiB file, 600 s, 240 M
 
 ## Plugin audio
 
-A plugin package may contain `.wav`, `.caf`, `.m4a` and `.aac` files under `assets/`. Each file must be at most 2 MiB, sniff as its extension's container and not look executable; a package carries at most 32 sounds and 6 MiB of audio (48 MiB decoded). Using sounds needs the `audio` permission in the manifest.
+A plugin package may contain `.wav`, `.caf`, `.m4a` and `.aac` files under `assets/`. Each file must be at most 2 MiB, sniff as its extension's container and not look executable; a package carries at most 32 sounds and 6 MiB of audio (48 MiB decoded), or 64 sounds and 12 MiB (96 MiB decoded) when it declares plugin engine 1.8.0. Using sounds needs the `audio` permission in the manifest.
 
 The files are never decoded in the app. At import, each one is sent to `AudioDecodeService.xpc` (`packages/AudioDecodeXPC`), a sandboxed XPC service with no network and no file access, which opens it from memory with AudioToolbox (`AudioFileOpenWithCallbacks` + `ExtAudioFile`), accepts only PCM, AAC and ALAC streams, checks the declared length before decoding, converts to at most two channels of Float32 at up to 48 kHz and replies with a TGA1 payload. The app decodes that reply again with `LoomAudioPayload.decode(_, limits: .plugin)` before storing it, so a compromised service can only produce a valid, bounded PCM buffer. The service decodes one file at a time (at most 4 queued), with a 10 s watchdog that exits the process.
 

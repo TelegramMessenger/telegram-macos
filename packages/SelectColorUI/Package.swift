@@ -11,18 +11,9 @@ let deps: [(String, String)] = [
     ("InlineStickers", "../InlineStickers"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
-    ("AlertsUI", "../AlertsUI"),
-    ("AvatarUI", "../AvatarUI"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("PremiumStatusUI", "../PremiumStatusUI"),
-    ("StarsUI", "../StarsUI"),
-    ("WallpaperUI", "../WallpaperUI"),
-    ("SceneEffects", "../SceneEffects"),
+    ("ModalAlerts", "../ModalAlerts"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("LokiRng", "../../submodules/telegram-ios/submodules/Utils/LokiRng"),
 ]
 
 let package = Package(

@@ -33,8 +33,14 @@ final class CustomAccentColorFlowTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.accent_color.loom"), encoding: .utf8)
     }
 
-    private func state(bubbled: Bool, messages: Bool, selected: Int = 0, revision: String = "1", colors: [String] = ["#2481cc"], index: Int = 0) -> Value {
-        .record(["ready": .bool(true), "bubbled": .bool(bubbled), "messages": .bool(messages), "selected": .int(selected), "revision": .string(revision), "backdrop": .string("#ffffffff"), "colors": .list(colors.map { .string($0) }), "index": .int(index), "color": .string(colors[index])])
+    private func state(bubbled: Bool, transparent: Bool, selected: Int = 0, revision: Int = 1, colors: [String] = ["#2481cc"], index: Int = 0) -> Value {
+        let components: [Value] = colors.map { hex in
+            let rgb = Int(hex.dropFirst(), radix: 16)!
+            return .list([16, 8, 0].map { .double(Double((rgb >> $0) & 255) / 255) })
+        }
+        return .record(["ready": .bool(true), "bubbled": .bool(bubbled), "supportsTransparentFontDrawing": .bool(transparent),
+                        "selected": .int(selected), "revision": .int(revision), "backdrop": .int(0xffffffff),
+                        "colors": .list(components), "index": .int(index)])
     }
 
     private func make(_ calls: Calls) throws -> LoomRuntime {
@@ -107,11 +113,11 @@ final class CustomAccentColorFlowTests: XCTestCase {
     func testSegmentsFollowBubblesMode() throws {
         let calls = Calls()
         let runtime = try make(calls)
-        try push(calls, runtime, state(bubbled: false, messages: false))
+        try push(calls, runtime, state(bubbled: false, transparent: false))
         XCTAssertTrue(texts(runtime).contains("Appearance.Theme.Accent"))
         XCTAssertFalse(texts(runtime).contains("Appearance.Theme.Accent.Messages"))
 
-        try push(calls, runtime, state(bubbled: true, messages: true))
+        try push(calls, runtime, state(bubbled: true, transparent: true))
         XCTAssertTrue(texts(runtime).contains("Appearance.Theme.Accent.Messages"))
 
         XCTAssertTrue(runtime.handle("select", [.string("mode"), .int(1)]))
@@ -130,7 +136,7 @@ final class CustomAccentColorFlowTests: XCTestCase {
             return result
         }
 
-        try push(calls, runtime, state(bubbled: false, messages: false, revision: "3"))
+        try push(calls, runtime, state(bubbled: false, transparent: false, revision: 3))
         XCTAssertEqual(media(runtime), ["appearance.preview:3"])
         let preview = try XCTUnwrap(element(runtime, id: "preview"))
         XCTAssertEqual(preview.style.height, 170)
@@ -150,7 +156,7 @@ final class CustomAccentColorFlowTests: XCTestCase {
         XCTAssertEqual(runtime.document.meta["modalBackground"], .string("accentModalBackground"))
         XCTAssertEqual(runtime.document.meta["background"], .string("accentModalBackground"))
 
-        try push(calls, runtime, state(bubbled: true, messages: true, revision: "4"))
+        try push(calls, runtime, state(bubbled: true, transparent: true, revision: 4))
         XCTAssertEqual(media(runtime), ["appearance.preview:4"])
         let bubblePreview = try XCTUnwrap(element(runtime, id: "preview"))
         let wallpaper = try XCTUnwrap(background(in: bubblePreview))
@@ -166,49 +172,49 @@ final class CustomAccentColorFlowTests: XCTestCase {
             runtime.root.forEachDescendant { if $0.style.accessibilityLabel == "VoiceOver.Common.Add" { found = $0 } }
             return try XCTUnwrap(found).style.hidden
         }
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 0, colors: ["#2481cc"]))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 0, colors: ["#2481cc"]))
         XCTAssertTrue(try addHidden())
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 1, colors: ["#ff0000", "#00ff00"], index: 1))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 1, colors: ["#ff0000", "#00ff00"], index: 1))
         XCTAssertFalse(try addHidden())
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 1, colors: ["#ff0000", "#00ff00", "#0000ff", "#ffff00"], index: 3))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 1, colors: ["#ff0000", "#00ff00", "#0000ff", "#ffff00"], index: 3))
         XCTAssertTrue(try addHidden())
     }
 
     func testPickerFollowsTheSelectedColour() throws {
         let calls = Calls()
         let runtime = try make(calls)
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 1, colors: ["#ff0000", "#00ff00"], index: 1))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 1, colors: ["#ff0000", "#00ff00"], index: 1))
         let picker = try XCTUnwrap(element(runtime, id: "colorPicker"))
-        XCTAssertEqual(picker.style.markers.asString, "#00ff00")
-        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00ff00"))
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 1, revision: "2", colors: ["#ff0000", "#00ff00"], index: 0))
-        XCTAssertEqual(try XCTUnwrap(element(runtime, id: "colorPicker")).style.markers.asString, "#ff0000")
-        XCTAssertEqual(runtime.value(of: "hexText"), .string("#ff0000"))
+        XCTAssertEqual(picker.style.markers.asString, "#00FF00")
+        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00FF00"))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 1, revision: 2, colors: ["#ff0000", "#00ff00"], index: 0))
+        XCTAssertEqual(try XCTUnwrap(element(runtime, id: "colorPicker")).style.markers.asString, "#FF0000")
+        XCTAssertEqual(runtime.value(of: "hexText"), .string("#FF0000"))
     }
 
     func testSelectingTheSameSwatchRestoresTheFullHex() throws {
         let calls = Calls()
         let runtime = try make(calls)
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 1, revision: "1", colors: ["#ff0000", "#00ff00"], index: 1))
-        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00ff00"))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 1, revision: 1, colors: ["#ff0000", "#00ff00"], index: 1))
+        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00FF00"))
         runtime.set("hexText", .string("#24"))
         XCTAssertTrue(runtime.handle("hex", [.string("colors"), .string("#24")]))
         XCTAssertTrue(runtime.handle("select", [.string("colors"), .int(1)]))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "hexText"), .string("#24"))
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 1, revision: "2", colors: ["#ff0000", "#00ff00"], index: 1))
-        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00ff00"))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 1, revision: 2, colors: ["#ff0000", "#00ff00"], index: 1))
+        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00FF00"))
     }
 
     func testPickerChangesReachTheLibrary() throws {
         let calls = Calls()
         let runtime = try make(calls)
-        try push(calls, runtime, state(bubbled: true, messages: true, selected: 1, colors: ["#ff0000", "#00ff00"], index: 1))
+        try push(calls, runtime, state(bubbled: true, transparent: true, selected: 1, colors: ["#ff0000", "#00ff00"], index: 1))
         let picker = try XCTUnwrap(element(runtime, id: "colorPicker"))
         runtime.perform(action: try XCTUnwrap(picker.style.onChange), on: picker, arguments: [.string("#0000ff")])
         _ = runtime.flush()
         XCTAssertEqual(calls.picked, [.string("#0000ff")])
-        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00ff00"))
+        XCTAssertEqual(runtime.value(of: "hexText"), .string("#00FF00"))
 
         XCTAssertTrue(runtime.handle("select", [.string("colors"), .int(0)]))
         XCTAssertTrue(runtime.handle("add", [.string("colors")]))
@@ -230,7 +236,7 @@ final class CustomAccentColorFlowTests: XCTestCase {
     func testSetSavesImmediatelyAndWaitsBeforeClosing() throws {
         let calls = Calls()
         let runtime = try make(calls)
-        try push(calls, runtime, state(bubbled: false, messages: false))
+        try push(calls, runtime, state(bubbled: false, transparent: false))
         XCTAssertTrue(runtime.handle("primary"))
         _ = runtime.flush()
         XCTAssertEqual(calls.log, ["save", "delay"])
@@ -246,7 +252,7 @@ final class CustomAccentColorFlowTests: XCTestCase {
     func testClosingWhileWaitingCancelsTheDelayedDismissal() throws {
         let calls = Calls()
         let runtime = try make(calls)
-        try push(calls, runtime, state(bubbled: false, messages: false))
+        try push(calls, runtime, state(bubbled: false, transparent: false))
         XCTAssertTrue(runtime.handle("primary"))
         _ = runtime.flush()
         let delay = try XCTUnwrap(calls.dismissalDelay)

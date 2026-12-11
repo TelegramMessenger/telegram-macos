@@ -18,7 +18,7 @@ def block(source, marker):
 root = Path(__file__).resolve().parents[3]
 navigation = (root / "packages/TelegramMediaUtils/Sources/TelegramMediaUtils/LockdownChatConfirmation.swift").read_text()
 delegate = (root / "Telegram-Mac/app/AppDelegate.swift").read_text()
-authorization = (root / "packages/AlertsUI/Sources/AlertsUI/LockdownCategoryAuthorization.swift").read_text()
+authorization = (root / "packages/LockdownDialogs/Sources/LockdownDialogs/LockdownCategoryAuthorization.swift").read_text()
 chat_list_hooks = (root / "Telegram-Mac/packages-integration/hooks/ChatListUIHooksInstall.swift").read_text()
 new_window = block(chat_list_hooks, "openPeerInNewWindow: {").removeprefix("openPeerInNewWindow: { context, peerId in").removesuffix("}")
 launch_start = delegate.index('                    confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: "Open Game?"')

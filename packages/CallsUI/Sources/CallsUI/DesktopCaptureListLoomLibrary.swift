@@ -8,7 +8,6 @@ import LoomUI
 import SwiftSignalKit
 import SystemPermissions
 import TelegramCallsCore
-import TelegramMediaUtils
 import TelegramUtils
 import TgVoipWebrtc
 import TGUIKit
@@ -170,22 +169,25 @@ public final class DesktopCaptureListSession {
         cameras + screenList + windowList
     }
 
+    private static func sourceRecords(_ sources: [VideoSourceMac]) -> Value {
+        .list(sources.map { source in
+            .record(["id": .string(id(source)), "title": .string(source.title())])
+        })
+    }
+
     private func push() {
         reportSelection()
         guard let publish else { return }
-        let tiles: [Value] = sources.map { source in
-            .record([
-                "id": .string(DesktopCaptureListSession.id(source)),
-                "title": .string(source.title()),
-                "available": .bool(source is CameraCaptureDevice ? access.camera : access.sharing),
-            ])
-        }
         let value: Value = .record([
             "ready": .bool(true),
-            "tiles": .list(tiles),
+            "cameras": Self.sourceRecords(cameras),
+            "screens": Self.sourceRecords(screenList),
+            "windows": Self.sourceRecords(windowList),
+            "cameraAccess": .bool(access.camera),
+            "sharingAccess": .bool(access.sharing),
             "selected": .string(current.map(DesktopCaptureListSession.id) ?? ""),
-            "accent": .string(hex(ScreenCaptureUIHooks.shared.groupCallAccent())),
-            "secondary": .string(hex(ScreenCaptureUIHooks.shared.groupCallSecondary())),
+            "accent": colorComponents(ScreenCaptureUIHooks.shared.groupCallAccent()),
+            "secondary": colorComponents(ScreenCaptureUIHooks.shared.groupCallSecondary()),
         ])
         guard value != published else { return }
         published = value
@@ -226,10 +228,9 @@ public final class DesktopCaptureListSession {
         push()
     }
 
-    private func hex(_ color: NSColor) -> String {
+    private func colorComponents(_ color: NSColor) -> Value {
         let c = color.usingColorSpace(.sRGB) ?? color
-        let parts = [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent].map { Int(($0 * 255).rounded()) }
-        return "#" + parts.map { String(format: "%02x", max(0, min(255, $0))) }.joined()
+        return .list([c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent].map { .double(Double($0)) })
     }
 
     func media(_ element: Element) -> LoomNativeControl? {

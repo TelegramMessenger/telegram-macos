@@ -1,5 +1,7 @@
 import XCTest
 import Cocoa
+import LoomCore
+import LoomTelegram
 import TGUIKit
 @testable import InputDataUI
 
@@ -37,24 +39,17 @@ final class InputDataUITests: XCTestCase {
         XCTAssertEqual(caseNormalizedURL("EXAMPLE.COM/SomePath"), "example.com/SomePath")
     }
 
-    func testURLDetectionTriesOriginalBeforeNormalized() {
+    func testURLDetectionPassesEachCandidateToTheAppHook() {
         var candidates: [String] = []
         installHooks(detect: { candidate in
             candidates.append(candidate)
             return candidate == "https://example.com/Path" ? candidate : nil
         })
-        XCTAssertEqual(inputDataExternalURL("HTTPS://EXAMPLE.COM/Path"), "https://example.com/Path")
+        let libraries = LoomTelegramLibraries.registry()
+        InputURLFormatterLoomLibrary.install(libraries)
+        XCTAssertEqual(libraries.callPure("inputURL.detect", ["HTTPS://EXAMPLE.COM/Path"]), .null)
+        XCTAssertEqual(candidates, ["HTTPS://EXAMPLE.COM/Path"])
+        XCTAssertEqual(libraries.callPure("inputURL.detect", ["https://example.com/Path"]), .string("https://example.com/Path"))
         XCTAssertEqual(candidates, ["HTTPS://EXAMPLE.COM/Path", "https://example.com/Path"])
-    }
-
-    func testURLDetectionStopsAtFirstMatchAndDoesNotRetryIdenticalInput() {
-        var candidates: [String] = []
-        installHooks(detect: { candidates.append($0); return "resolved" })
-        XCTAssertEqual(inputDataExternalURL("HTTPS://EXAMPLE.COM"), "resolved")
-        XCTAssertEqual(candidates.count, 1)
-        candidates.removeAll()
-        installHooks(detect: { candidates.append($0); return nil })
-        XCTAssertNil(inputDataExternalURL("https://example.com"))
-        XCTAssertEqual(candidates, ["https://example.com"])
     }
 }

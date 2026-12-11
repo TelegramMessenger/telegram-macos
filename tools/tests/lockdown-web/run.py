@@ -65,7 +65,7 @@ final class HTMLBubbleState {
 html_adapters = html_adapters.replace('var twidgetPrepared: (value: Prepared)?','struct PreparedEntry { let value: Prepared }; var twidgetPrepared: PreparedEntry?')
 (package/'Sources/LockdownWebPolicyHarness/HTML.swift').write_text(html_adapters + regex + '\n' + block(html, '    public static func isWidget(') + '\n' + block(html, '    var widgetStopped: Bool') + '\n' + block(html, '    private func lockdownPolicyChanged()') + '\n}\n')
 widget = (root/'packages/ChatUI/Sources/ChatUI/ChatHTMLRowItem.swift').read_text()
-authorization = (root/'packages/AlertsUI/Sources/AlertsUI/LockdownCategoryAuthorization.swift').read_text()
+authorization = (root/'packages/LockdownDialogs/Sources/LockdownDialogs/LockdownCategoryAuthorization.swift').read_text()
 widget_adapters = r'''import Foundation
 import LockdownMode
 public final class Window {}

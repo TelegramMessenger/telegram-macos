@@ -5,7 +5,8 @@ import TelegramTheme
 import Localization
 import LoomCore
 import LoomUI
-import ShortPeerRow
+import PeerAvatarHooks
+import InputDataUI
 
 let walletSendRecipientWidth: CGFloat = 360
 
@@ -29,7 +30,7 @@ final class WalletSendRecipientPresenter {
 
     private let environment: WalletUIEnvironment
     private let opening: WalletSendOpening
-    private let avatars: LoomPeerAvatars
+    private let avatars: any FeaturePeerAvatarSource
     private let prefix = "walletSend.recipient." + UUID().uuidString
     private var key: Key?
     private var revision = 0
@@ -54,7 +55,7 @@ final class WalletSendRecipientPresenter {
 
     static let finishDuration: Double = 0.15
 
-    init(environment: WalletUIEnvironment, opening: WalletSendOpening, avatars: LoomPeerAvatars) {
+    init(environment: WalletUIEnvironment, opening: WalletSendOpening, avatars: any FeaturePeerAvatarSource) {
         self.environment = environment
         self.opening = opening
         self.avatars = avatars
@@ -109,7 +110,7 @@ final class WalletSendRecipientPresenter {
         let usernameFrame: CGRect = username ?? .zero
         var avatar = ""
         if let peer = recipient.peer {
-            avatar = LoomPeerAvatars.name(peer.id)
+            avatar = FeaturePeerAvatars.name(peer.id)
         }
         var usernameSpans: Value = .list([])
         if let usernameLayout = layout.usernameLayout {
@@ -361,14 +362,14 @@ final class WalletSendRecipientIntroControl: LoomHostFramedControl {
     private let card = Plain()
     private let backdrop = Backdrop()
     private let presenter: WalletSendRecipientPresenter
-    private let avatars: LoomPeerAvatars
+    private let avatars: any FeaturePeerAvatarSource
     private var intro: WalletSendRecipientIntroView?
     private var introPeerId: EnginePeer.Id?
     private var avatarKey: String?
     private var avatarImage: CGImage?
     private var avatarRequest: LoomImageRequest?
 
-    init(presenter: WalletSendRecipientPresenter, avatars: LoomPeerAvatars) {
+    init(presenter: WalletSendRecipientPresenter, avatars: any FeaturePeerAvatarSource) {
         self.presenter = presenter
         self.avatars = avatars
         container.wantsLayer = true
@@ -406,7 +407,7 @@ final class WalletSendRecipientIntroControl: LoomHostFramedControl {
     }
 
     private func loadAvatar(_ layout: WalletLinkedRecipientLayout) {
-        let key = layout.peer.map { LoomPeerAvatars.name($0.id) } ?? "ton"
+        let key = layout.peer.map { FeaturePeerAvatars.name($0.id) } ?? "ton"
         guard key != avatarKey else {
             return
         }

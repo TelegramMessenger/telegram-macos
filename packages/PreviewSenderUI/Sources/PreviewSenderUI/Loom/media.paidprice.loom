@@ -25,7 +25,7 @@ component PaidPriceField(value) {
             .rich(["transforms": false, "digits": true, "selectOnShake": false]).id("amount").fillWidth().color(priceColor(text.digits(value) - 0))
             .onChange { emit("input", "amount", value) }
             .onTap { emit("submit", "amount") }
-    }.padding(leading: 9, trailing: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: 20)
+    }.padding(leading: 9, trailing: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10, curve: "continuous").margin(h: pageInset)
 }
 
 on input(id, raw) {

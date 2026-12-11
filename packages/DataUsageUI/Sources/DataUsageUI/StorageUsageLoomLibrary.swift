@@ -4,6 +4,7 @@ import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
+import HiddenChatHooks
 import InputDataUI
 import TelegramContext
 import TelegramTheme
@@ -11,7 +12,6 @@ import TelegramUtils
 import ShortPeerRow
 import Localization
 import AppAnalytics
-import HiddenChats
 import LoomCore
 import LoomUI
 import LoomTelegram
@@ -198,7 +198,7 @@ private final class StorageUsageSession<Context: AccountContextProtocol> {
             }
         }
 
-        let signal = combineLatest(queue: prepareQueue, cacheSettings, exceptions, statsPromise.get(), appearanceSignal, HiddenChatsContext.context(for: context.account).visibility)
+        let signal = combineLatest(queue: prepareQueue, cacheSettings, exceptions, statsPromise.get(), appearanceSignal, FeatureHiddenChatsHooks.context(for: context.account).visibility)
         disposables.add(signal.start(next: { cacheSettings, exceptions, allStats, appearance, visibility in
             _ = updateState { current in
                 var current = current

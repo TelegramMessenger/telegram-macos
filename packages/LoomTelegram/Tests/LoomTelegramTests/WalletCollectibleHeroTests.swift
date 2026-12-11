@@ -12,25 +12,13 @@ final class WalletCollectibleHeroTests: XCTestCase {
 
     private func screen(gift: Bool, styled: Bool = true) throws -> (LoomRuntime, Sink, [String]) {
         let source = """
-        import walletDetails
         import walletHero
-        state fields = ["name": ""]
+        state hero = nil
         state art = ["rev": 0, "styled": false, "art": "", "model": false, "tint": "#000000", "actionTint": "#000000", "pill": "#000000", "photo": "", "lottie": false] from walletHero.artwork()
-        FillScreen(bottom: 0) { WalletCollectibleHero(hero: walletDetails.hero(fields, 400), art: art, width: 400) }
+        FillScreen(bottom: 0) { WalletCollectibleHero(hero: hero, art: art, width: 400) }
         """
         let libraries = LoomTelegramLibraries.registry()
         var actions: [String] = []
-        libraries.implement("walletDetails.hero") { _ in
-            .record([
-                "gift": .bool(gift), "pill": .bool(false), "glass": .bool(false), "multiline": .bool(false),
-                "side": .int(gift ? 136 : 164), "mediaY": .int(gift ? 20 : 56), "centerY": .int(88),
-                "title": .list([.record(["text": .string("Plush Pepe "), "color": .string(gift ? "white" : "text")]), .record(["text": .string("#123"), "color": .string(gift ? "white@0.6" : "secondary")])]),
-                "titleY": .int(gift ? 178 : 238), "textWidth": .int(312),
-                "subtitle": .string("Collection"), "subtitleY": .int(gift ? 210 : 268), "subtitleHeight": .int(16), "subtitleSize": .int(13), "subtitleWeight": .string("regular"),
-                "subtitleColor": .string(gift ? "white@0.6" : "secondary"), "subtitleTap": .bool(!gift),
-                "description": .string(gift ? "" : "About"), "descriptionY": .int(296), "height": .int(gift ? 248 : 312),
-            ])
-        }
         libraries.implementSource("walletHero.artwork") { _, _, update in
             update(.record(["rev": .int(3), "styled": .bool(styled), "art": .string(gift ? "walletHero:art:3" : ""), "model": .bool(gift), "tint": .string("#2f5e9e"), "actionTint": .string("#5b8fd6"), "pill": .string("#264b7e"), "photo": .string(""), "lottie": .bool(false)]))
             return {}
@@ -38,6 +26,15 @@ final class WalletCollectibleHeroTests: XCTestCase {
         libraries.implementAction("walletHero.replay") { _, _ in actions.append("replay") }
         let document = try Document(data: LoomCompiler.compile(source + "\non replay() { walletHero.replay() }\n", prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), libraries: libraries, trust: .app)
+        runtime.set("hero", .record([
+            "gift": .bool(gift), "pill": .bool(false), "glass": .bool(false), "multiline": .bool(false),
+            "side": .int(gift ? 136 : 164), "mediaY": .int(gift ? 20 : 56), "centerY": .int(88),
+            "title": .list([.record(["text": .string("Plush Pepe "), "color": .string(gift ? "white" : "text")]), .record(["text": .string("#123"), "color": .string(gift ? "white@0.6" : "secondary")])]),
+            "titleY": .int(gift ? 178 : 238), "textWidth": .int(312),
+            "subtitle": .string("Collection"), "subtitleY": .int(gift ? 210 : 268), "subtitleHeight": .int(16), "subtitleSize": .int(13), "subtitleWeight": .string("regular"),
+            "subtitleColor": .string(gift ? "white@0.6" : "secondary"), "subtitleTap": .bool(!gift),
+            "description": .string(gift ? "" : "About"), "descriptionY": .int(296), "height": .int(gift ? 248 : 312),
+        ]))
         let sink = Sink()
         runtime.delegate = sink
         runtime.activateSources()

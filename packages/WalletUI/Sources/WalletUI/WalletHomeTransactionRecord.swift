@@ -8,7 +8,8 @@ import WalletContext
 import CurrencyFormat
 import LoomCore
 import LoomTelegram
-import ShortPeerRow
+import PeerAvatarHooks
+import InputDataUI
 
 let walletHomeModalWidth: CGFloat = 400
 let walletHomeRowWidth: CGFloat = walletHomeModalWidth - 40
@@ -128,7 +129,9 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
     case .telegramGift:
         titleText = L.wallet.transactionRowItemTelegram
     case .unsupported:
-        if offer != nil {
+        if transaction.stakingAction != nil {
+            titleText = ""
+        } else if offer != nil {
             titleText = giftAction.map { walletOnchainGiftActionTitle($0, direction: transaction.direction) } ?? L.wallet.transactionRowItemUnknownAddress
         } else if usesGiftLayout && giftAction != nil {
             titleText = L.wallet.transactionRowItemOnChainGift
@@ -137,17 +140,19 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
         }
     }
 
-    var subtitleText: String
+    var subtitleText = ""
     var amountPrefix: String
     var amountColor: String
     switch displayedDirection {
     case .incoming:
-        if transaction.collectible != nil {
-            subtitleText = L.wallet.transactionRowItemIncomingCollectible
-        } else if case .user = transaction.peer {
-            subtitleText = L.wallet.transactionRowItemIncomingTransfer
-        } else {
-            subtitleText = L.wallet.transactionRowItemDeposit
+        if transaction.stakingAction == nil {
+            if transaction.collectible != nil {
+                subtitleText = L.wallet.transactionRowItemIncomingCollectible
+            } else if case .user = transaction.peer {
+                subtitleText = L.wallet.transactionRowItemIncomingTransfer
+            } else {
+                subtitleText = L.wallet.transactionRowItemDeposit
+            }
         }
         amountPrefix = "+"
         switch transaction.currency {
@@ -155,12 +160,14 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
         case .usdt: amountColor = "#0B9696"
         }
     case .outgoing:
-        if transaction.collectible != nil {
-            subtitleText = L.wallet.transactionRowItemOutgoingCollectible
-        } else if case .user = transaction.peer {
-            subtitleText = L.wallet.transactionRowItemOutgoingTransfer
-        } else {
-            subtitleText = L.wallet.transactionRowItemWithdrawal
+        if transaction.stakingAction == nil {
+            if transaction.collectible != nil {
+                subtitleText = L.wallet.transactionRowItemOutgoingCollectible
+            } else if case .user = transaction.peer {
+                subtitleText = L.wallet.transactionRowItemOutgoingTransfer
+            } else {
+                subtitleText = L.wallet.transactionRowItemWithdrawal
+            }
         }
         amountPrefix = "–"
         amountColor = "text"
@@ -196,7 +203,7 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
     if isFailed {
         amountColor = "red"
     }
-    let displayedSubtitleText = isFailed ? L.wallet.transactionRowItemFailed : subtitleText
+    let displayedSubtitleText = isFailed ? L.wallet.transactionRowItemFailed : transaction.stakingAction == nil ? subtitleText : ""
 
     let dateText = walletTransactionDateText(transaction.timestamp, environment: environment)
 
@@ -212,7 +219,7 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
     let amountIcon: String
     let isRepricing = showsGiftPriceChange && itemDirection == .unknown
     let showsCurrencyAmount = offer != nil || transaction.collectible == nil || (giftAction != nil && (!usesGiftLayout || giftAction == .buy || isRepricing))
-    if isRepricing || (showsGiftCount && transaction.amount == 0) {
+    if (transaction.stakingAction != nil && animation == nil) || isRepricing || (showsGiftCount && transaction.amount == 0) {
         amountText = ""
         amountIcon = ""
     } else if !showsCurrencyAmount {
@@ -226,7 +233,7 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
         amountIcon = "walletHome:asset:Wallet_TransactionCollectible" + walletHomeColorSuffix(amountColor)
     } else {
         let isKeyChange = transaction.kind == .keyChange
-        let absoluteAmount = isKeyChange ? abs(transaction.amount) + transaction.fee : abs(transaction.amount)
+        let absoluteAmount = isKeyChange ? abs(transaction.amount) + transaction.fee : Int64(clamping: transaction.amount.magnitude)
         switch transaction.currency {
         case .ton:
             amountText = amountPrefix + formatTonAmountText(absoluteAmount, maxDecimalPositions: transaction.onchainGiftAction != nil ? nil : (isKeyChange ? 5 : 3))
@@ -280,7 +287,7 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
     } else if case let .onramp(_, _, providerName) = transaction.peer, walletTransactionOnrampImage(providerName: providerName) != nil {
         avatar = "walletHome:avatar:onramp:" + providerName
     } else if let peerId {
-        avatar = LoomPeerAvatars.name(peerId)
+        avatar = FeaturePeerAvatars.name(peerId)
     } else {
         let direction: WalletContext.Transaction.Direction = showsGiftCount ? (collectibleIncoming ? .outgoing : .incoming) : (usesGiftLayout ? itemDirection : displayedDirection)
         let suffix = showsGiftCount ? ":exchange" : ""
@@ -322,6 +329,8 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
     var fields: [String: Value] = [
         "id": .string(elementId),
         "tx": .string(transaction.presentationId),
+        "stakingAction": transaction.stakingAction.map { .int(Int($0.rawValue)) } ?? .null,
+        "rawAmount": .int(Int(transaction.amount)),
         "title": .string(titleText),
         "chip": .list(titleAddress.map { walletTransactionAddressTitleGroups($0).map { .string($0) } } ?? []),
         "chipScale": .double(Double(chipScale)),
@@ -359,13 +368,15 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
 
     if let animation {
         let titleSize = walletHomeMeasured(.initialize(string: titleText, color: .black, font: .medium(.title)), lines: 1, width: titleWidth)
-        let subtitleSize = walletHomeMeasured(.initialize(string: displayedSubtitleText, color: .black, font: .normal(.text)), lines: showsGiftPriceChange ? nil : 1, width: textWidth)
+        let measuredSubtitleText = transaction.stakingAction == nil || isFailed ? displayedSubtitleText : L.wallet.stakingDeposit
+        let subtitleSize = walletHomeMeasured(.initialize(string: measuredSubtitleText, color: .black, font: .normal(.text)), lines: showsGiftPriceChange ? nil : 1, width: textWidth)
         let dateSize = walletHomeMeasured(.initialize(string: dateText, color: .black, font: .normal(.text)), lines: 1, width: textWidth)
+        let titleHeight = transaction.stakingAction == nil ? titleSize.height : max(titleSize.height, walletTransactionAddressTitleContentSize.height * chipScale)
         let height: CGFloat
         if hasCollectible {
             height = 132 + chipHeight - walletHomeChipMinimumHeight
         } else {
-            height = max(58, 7 + titleSize.height + 2 + subtitleSize.height + 3 + dateSize.height + 7)
+            height = max(58, 7 + titleHeight + 2 + subtitleSize.height + 3 + dateSize.height + 7)
         }
         let width = walletHomeRowWidth
         let avatarY = hasCollectible ? 7 : walletHomeFloorPixel((height - 40) / 2)
@@ -375,7 +386,8 @@ func walletHomeTransactionRecord(_ transaction: WalletContext.Transaction, eleme
         let iconY = amountY + walletHomeFloorPixel((amountSize.height - 18) / 2) - 2
         let iconMid = NSMakePoint(iconX + 9, iconY + 9)
         let amountFrame = NSMakeRect(amountX, amountY, amountSize.width, amountSize.height)
-        let verticalOffset = height / 2 - amountFrame.midY
+        let displayedAmountMidY = 7 + walletHomeFloorPixel((titleHeight - amountSize.height) / 2) + amountSize.height / 2
+        let verticalOffset = height / 2 - displayedAmountMidY
         var pending = NSMakePoint(width - walletHomeLeftInset - 18.5, height * 0.5)
         if animation.isCollectible {
             let transform = walletPendingTransferAmountTransform(expansion: 1, width: amountFrame.width, verticalOffset: verticalOffset, isCollectible: true)

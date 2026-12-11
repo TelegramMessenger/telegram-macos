@@ -18,16 +18,18 @@ final class ChatListFoldersFlowTests: XCTestCase {
         var picked: [Int] = []
     }
 
-    private func tab(_ id: Int, _ title: String, badge: String = "", emoji: String? = nil, titleHeight: Int = 19) -> Value {
+    private func tab(_ id: Int, _ title: String, unread: Int = 0, matchesSelection: Bool = false, emoji: String? = nil, titleHeight: Int = 19) -> Value {
+        let badge = unread > 0 ? String(unread) : ""
         var spans: [Value] = [.record(["text": .string(title)])]
         if let emoji {
             spans.append(.record(["text": .string("*"), "emoji": .string(emoji)]))
         }
         return .record([
-            "id": .string("\(id)"), "spans": .list(spans), "titleWidth": .int(50), "titleHeight": .int(titleHeight),
+            "id": .string("\(id)"), "spans": .list(spans), "titleWidth": .int(title.isEmpty ? 0 : 50), "titleHeight": .int(titleHeight),
             "badgeSpans": .list([.record(["text": .string(badge), "host": .string("badge.\(id)")])]),
-            "badgeWidth": .int(badge.isEmpty ? 0 : 20), "badgeHeight": .int(20), "badgeTop": .int(9),
-            "label": .string(badge.isEmpty ? title : title + ", " + badge + " unread"),
+            "badgeWidth": .int(badge.isEmpty ? 0 : 20), "badgeHeight": .int(20),
+            "title": .string(title), "unreadCount": .int(unread),
+            "matchesSelection": .bool(matchesSelection), "isAgents": .bool(id == 1_000_000_001),
         ])
     }
 
@@ -42,7 +44,7 @@ final class ChatListFoldersFlowTests: XCTestCase {
         libraries.implementAction("chatListChrome.menuPick") { args, _ in calls.picked.append(args[0].asInt ?? -1) }
         libraries.implementAction("ui.menu") { args, _ in calls.shown.append(args) }
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
-        return LoomRuntime(document: try Document(data: document.encoded()), libraries: libraries, trust: .app)
+        return LoomRuntime(document: try Document(data: document.encoded()), environment: try EnglishFlowEnvironment(), libraries: libraries, trust: .app)
     }
 
     private func elements(_ runtime: LoomRuntime) -> [Element] {
@@ -82,9 +84,14 @@ final class ChatListFoldersFlowTests: XCTestCase {
         return out
     }
 
-    private func load(_ runtime: LoomRuntime, selected: Int = 0, lo: Int = 1, hi: Int = 3) {
-        let tabs: Value = .list([tab(0, "All Chats", badge: "12"), tab(1, "Work", badge: "3"), tab(2, "Family", emoji: "5368324170671202286"), tab(3, "Agents")])
-        XCTAssertTrue(runtime.handle("folders", [tabs, .int(selected), .int(lo), .int(hi), .bool(true), .bool(true)]))
+    private func load(_ runtime: LoomRuntime, selected: Int = 0, premium: Bool = false) {
+        let tabs: Value = .list([
+            tab(0, "All Chats", unread: 12, matchesSelection: selected == 0),
+            tab(1, "Work", unread: 1, matchesSelection: selected == 1),
+            tab(2, "Family", matchesSelection: selected == 2, emoji: "5368324170671202286"),
+            tab(1_000_000_001, "Agents", matchesSelection: selected == 3),
+        ])
+        XCTAssertTrue(runtime.handle("folders", [tabs, .bool(premium), true, true]))
         _ = runtime.flush()
     }
 
@@ -101,23 +108,36 @@ final class ChatListFoldersFlowTests: XCTestCase {
         XCTAssertEqual(badge.style.height, 20)
         XCTAssertEqual(badge.style.offsetY, 9)
         XCTAssertEqual(badge.style.accessibilityRole, "none")
-        XCTAssertEqual(all.style.accessibilityLabel, "All Chats, 12 unread")
+        XCTAssertEqual(all.style.accessibilityLabel, "All Chats, 12 unread messages")
         XCTAssertEqual(all.style.accessibilityValue, .bool(true))
         XCTAssertEqual(all.style.pressOpacity, 1)
         let work = try find(runtime, "folder.1")
-        XCTAssertTrue(texts(work).contains("3"))
+        XCTAssertTrue(texts(work).contains("1"))
+        XCTAssertEqual(work.style.accessibilityLabel, "Work, 1 unread message")
         XCTAssertEqual(work.style.accessibilityValue, .bool(false))
         XCTAssertEqual(work.style.pressOpacity, 0.8)
         let family = try find(runtime, "folder.2")
-        XCTAssertFalse(texts(family).contains("3"))
-        XCTAssertNoThrow(try find(runtime, "folder.3"))
+        XCTAssertEqual(texts(family), ["Family*"])
+        XCTAssertNoThrow(try find(runtime, "folder.1000000001"))
         XCTAssertNil(elements(runtime).first { $0.style.id == "folder.4" })
+    }
+
+    func testTitlelessBadgePreservesItsPositionAndLabel() throws {
+        let runtime = try makeRuntime(Calls())
+        let tabs: Value = .list([tab(12, "", unread: 2, matchesSelection: true, titleHeight: 0)])
+        XCTAssertTrue(runtime.handle("folders", [tabs, false, true, false]))
+        _ = runtime.flush()
+        let tab = try find(runtime, "folder.12")
+        let badge = try XCTUnwrap(elements(runtime).first { $0.kind == .text })
+        XCTAssertEqual(texts(tab), ["2"])
+        XCTAssertEqual(tab.style.accessibilityLabel, ", 2 unread messages")
+        XCTAssertEqual(badge.style.offsetY, 10)
     }
 
     func testTitleTallerThanTheStripCentersWithoutAZeroClamp() throws {
         let runtime = try makeRuntime(Calls())
         let list: Value = .list([tab(0, "A\nB\nC", titleHeight: 57)])
-        XCTAssertTrue(runtime.handle("folders", [list, 0, 0, 0, true, true]))
+        XCTAssertTrue(runtime.handle("folders", [list, true, true, true]))
         _ = runtime.flush()
         let title = try XCTUnwrap(elements(runtime).first { $0.kind == .text })
         XCTAssertEqual(title.style.height, 57)
@@ -134,7 +154,7 @@ final class ChatListFoldersFlowTests: XCTestCase {
             runtime.perform(action: try XCTUnwrap(element.style.onTap), on: element)
         }
         XCTAssertEqual(calls.selected, [2, 1, 0])
-        for id in ["folder.0", "folder.3"] {
+        for id in ["folder.0", "folder.1000000001"] {
             let element = try find(runtime, id)
             runtime.perform(action: try XCTUnwrap(element.style.onMenu), on: element)
         }
@@ -149,12 +169,12 @@ final class ChatListFoldersFlowTests: XCTestCase {
     func testOnlyTheMovableRangeReordersWithAbsoluteIndexes() throws {
         let calls = Calls()
         let runtime = try makeRuntime(calls)
-        load(runtime, lo: 1, hi: 3)
+        load(runtime)
         let loops = elements(runtime).filter { $0.style.onMove != nil }
         XCTAssertEqual(loops.count, 1)
         runtime.perform(action: try XCTUnwrap(loops[0].style.onMove), on: loops[0], arguments: [0, 1])
         XCTAssertEqual(calls.moved, [[1, 2]])
-        load(runtime, lo: 0, hi: 3)
+        load(runtime, premium: true)
         let premium = elements(runtime).filter { $0.style.onMove != nil }
         runtime.perform(action: try XCTUnwrap(premium.first?.style.onMove), on: premium[0], arguments: [0, 2])
         XCTAssertEqual(calls.moved, [[1, 2], [0, 2]])
@@ -172,22 +192,22 @@ final class ChatListFoldersFlowTests: XCTestCase {
 
     func testStripStaysAtLeadingEdgeUntilSelectedContentChanges() throws {
         let runtime = try makeRuntime(Calls())
-        let list: Value = .list([tab(0, "All Chats"), tab(17, "Work"), tab(42, "Family")])
-        XCTAssertTrue(runtime.handle("folders", [list, 2, 1, 3, false, false]))
+        let list: Value = .list([tab(0, "All Chats"), tab(17, "Work"), tab(42, "Family", matchesSelection: true)])
+        XCTAssertTrue(runtime.handle("folders", [list, false, false, false]))
         _ = runtime.flush()
         XCTAssertEqual(elements(runtime).first(where: { $0.kind == .hscroll })?.style.text, "folder.start")
         XCTAssertEqual(try find(runtime, "folder.42").style.accessibilityValue, .bool(true))
 
-        XCTAssertTrue(runtime.handle("folders", [list, 2, 1, 3, true, false]))
+        XCTAssertTrue(runtime.handle("folders", [list, false, true, false]))
         _ = runtime.flush()
         XCTAssertEqual(elements(runtime).first(where: { $0.kind == .hscroll })?.style.text, "")
 
-        XCTAssertTrue(runtime.handle("folders", [list, 2, 1, 3, true, true]))
+        XCTAssertTrue(runtime.handle("folders", [list, false, true, true]))
         _ = runtime.flush()
         XCTAssertEqual(elements(runtime).first(where: { $0.kind == .hscroll })?.style.text, "folder.center.42")
         XCTAssertNoThrow(try find(runtime, "folder.center.42"))
 
-        XCTAssertTrue(runtime.handle("folders", [list, 2, 1, 3, true, true]))
+        XCTAssertTrue(runtime.handle("folders", [list, false, true, true]))
         _ = runtime.flush()
         XCTAssertEqual(elements(runtime).first(where: { $0.kind == .hscroll })?.style.text, "folder.42")
     }

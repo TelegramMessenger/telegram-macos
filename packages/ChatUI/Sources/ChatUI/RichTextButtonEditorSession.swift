@@ -6,7 +6,7 @@ import Postbox
 import RichTextEditorCore
 import TelegramContext
 import TelegramTheme
-import InstantPageUI
+import InstantPageRendering
 import LoomCore
 import LoomUI
 

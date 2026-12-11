@@ -20,5 +20,6 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"),
             ],
             path: "Sources/DiceCache"),
+        .testTarget(name: "DiceCacheTests", dependencies: ["DiceCache"]),
     ]
 )

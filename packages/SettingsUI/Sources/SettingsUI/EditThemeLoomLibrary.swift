@@ -1,13 +1,10 @@
 import AlertsUI
-import ChatHistoryModel
 import Cocoa
 import ColorPalette
-import FilePanels
 import FoundationUtils
 import ImageIO
 import InAppSettings
 import InputDataUI
-import Localization
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -39,6 +36,11 @@ enum EditThemeLoomLibrary {
                 draft.active = false
                 draft.operation.set(nil)
             }
+        }
+        libraries.implementSource("editTheme.preparePreview") { args, _, update in
+            draft.previewCopy = args[0]
+            update(.bool(!draft.previewCopy.isNull))
+            return {}
         }
         libraries.implementSource("editTheme.checkSlug") { args, _, update in
             guard let slug = args.first?.asString else {
@@ -80,10 +82,9 @@ enum EditThemeLoomLibrary {
             return ui
         }
         return Editor(environment: previewEnvironment, libraries: libraries, media: { element, _ in
-            guard draft.isPreview(element) else { return nil }
-            return draft.preview?.makeControl()
+            draft.previewFor(element)?.makeControl()
         }, measure: { element, width in
-            guard draft.isPreview(element), width.isFinite, width > 0, let preview = draft.preview else { return nil }
+            guard width.isFinite, width > 0, let preview = draft.previewFor(element) else { return nil }
             return CGSize(width: width, height: preview.height(width: width))
         })
     }
@@ -93,9 +94,11 @@ private final class EditThemeDraft {
     private let context: any AccountContextProtocol
     private let telegramTheme: TelegramTheme
     private let originalPresentation: TelegramPresentationTheme
-    let preview: AppearanceDrawnPreview?
+    private let preview: AppearanceDrawnPreview?
     private var presentation: TelegramPresentationTheme
     private var revision = 0
+    var previewCopy: Value = .null
+    private var previewRevision: Int?
     let state: ValuePromise<Value>
     let operation = MetaDisposable()
     var active = false
@@ -107,7 +110,6 @@ private final class EditThemeDraft {
         self.presentation = presentation
         self.preview = SettingsHooks.shared.makeEditThemeChatPreview(context)
         self.state = ValuePromise(.null, ignoreRepeated: true)
-        preview?.update(entries: editThemePreviewEntries(presentation), presentation: presentation)
         publish()
     }
 
@@ -121,7 +123,7 @@ private final class EditThemeDraft {
             "ready": .bool(true),
             "title": .string(telegramTheme.title),
             "slug": .string(telegramTheme.slug),
-            "prefix": .string(context.meUrlPrefix + "addtheme/"),
+            "linkPrefix": .string(context.meUrlPrefix),
             "hasFile": .bool(telegramTheme.file != nil),
             "revision": .int(revision),
             "dark": .bool(colors.isDark)
@@ -144,12 +146,17 @@ private final class EditThemeDraft {
         return .color(presentation.colors.background.cgColor)
     }
 
-    func isPreview(_ element: Element) -> Bool {
-        element.style.image.hasPrefix("editThemePreview:")
+    func previewFor(_ element: Element) -> AppearanceDrawnPreview? {
+        guard element.style.image.hasPrefix("editThemePreview:"), let preview else { return nil }
+        if previewRevision != revision {
+            preview.update(messages: editThemePreviewMessages(previewCopy), bubbled: presentation.bubbled, presentation: presentation)
+            previewRevision = revision
+        }
+        return preview
     }
 
     func choosePalette(event: String, call: LoomCall) {
-        filePanel(with: ["palette"], allowMultiple: false, for: context.window, completion: { [weak self] paths in
+        SettingsHooks.shared.openFilePanel(["palette"], false, false, context.window) { [weak self] paths in
             guard let self, active else { return }
             guard let path = paths?.first else {
                 call.send(event, [.string("cancelled")])
@@ -171,8 +178,7 @@ private final class EditThemeDraft {
                 call.send(event, [.string("applied")])
                 return
             }
-            guard case let .wallpaper(_, _, preview) = AppActions.perform(.settingsInAppLink, context, url as NSString) ?? .other,
-                  case let .slug(slug, settings) = preview else {
+            guard case let .wallpaperSlug(slug, settings) = AppActions.perform(.settingsInAppLink, context, url as NSString) ?? .other else {
                 call.send(event, [.string("generic")])
                 return
             }
@@ -190,12 +196,11 @@ private final class EditThemeDraft {
             run(wallpaper, event: event, call: call, success: "applied", result: { [weak self] wallpaper in
                 self?.apply(updated.withUpdatedWallpaper(wallpaper))
             }, failure: { _ in "generic" })
-        })
+        }
     }
 
     private func apply(_ presentation: TelegramPresentationTheme) {
         self.presentation = presentation
-        preview?.update(entries: editThemePreviewEntries(presentation), presentation: presentation)
         self.revision += 1
         publish()
     }
@@ -305,7 +310,11 @@ public func showEditThemeModalController(context: any AccountContextProtocol, th
     }
 }
 
-func editThemePreviewEntries(_ presentation: TelegramPresentationTheme) -> [ChatHistoryEntry] {
+private func editThemePreviewMessages(_ copy: Value) -> [Message] {
+    guard case let .record(copy) = copy,
+          let replyTime = copy["replyTime"]?.asInt.flatMap(Int32.init(exactly:)),
+          let incomingTime = copy["incomingTime"]?.asInt.flatMap(Int32.init(exactly:)) else { return [] }
+
     func previewUser(_ id: Int64, _ name: String) -> TelegramUser {
         TelegramUser(
             id: PeerId(id), accessHash: nil, firstName: name, lastName: "", username: nil, phone: nil, photo: [],
@@ -315,16 +324,14 @@ func editThemePreviewEntries(_ presentation: TelegramPresentationTheme) -> [Chat
         )
     }
 
-    let replyTime: Int32 = 60 * 22 + 60 * 60 * 18
-    let incomingTime: Int32 = 60 * 20 + 60 * 60 * 18
-    let firstUser = previewUser(1, L.appearanceSettings.chatPreviewUserName1)
-    let secondUser = previewUser(2, L.appearanceSettings.chatPreviewUserName2)
+    let firstUser = previewUser(1, copy["firstUser"]?.text ?? "")
+    let secondUser = previewUser(2, copy["secondUser"]?.text ?? "")
     let peers = SimpleDictionary<PeerId, Peer>([firstUser.id: firstUser, secondUser.id: secondUser])
     let reply = Message(
         stableId: 2, stableVersion: 0, id: MessageId(peerId: firstUser.id, namespace: 0, id: 1),
         globallyUniqueId: 0, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: replyTime,
         flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: firstUser,
-        text: L.appearanceSettings.chatPreviewZeroText, attributes: [], media: [], peers: peers,
+        text: copy["reply"]?.text ?? "", attributes: [], media: [], peers: peers,
         associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
         associatedThreadInfo: nil, associatedStories: [:]
     )
@@ -332,7 +339,7 @@ func editThemePreviewEntries(_ presentation: TelegramPresentationTheme) -> [Chat
         stableId: 0, stableVersion: 0, id: MessageId(peerId: firstUser.id, namespace: 0, id: 0),
         globallyUniqueId: 0, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: incomingTime,
         flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: secondUser,
-        text: L.appearanceSettings.chatPreviewFirstText,
+        text: copy["incoming"]?.text ?? "",
         attributes: [ReplyMessageAttribute(messageId: reply.id, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)],
         media: [], peers: peers, associatedMessages: SimpleDictionary([reply.id: reply]), associatedMessageIds: [],
         associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
@@ -341,15 +348,9 @@ func editThemePreviewEntries(_ presentation: TelegramPresentationTheme) -> [Chat
         stableId: 1, stableVersion: 0, id: MessageId(peerId: firstUser.id, namespace: 0, id: 1),
         globallyUniqueId: 0, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: replyTime,
         flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: firstUser,
-        text: L.appearanceSettings.chatPreviewSecondText, attributes: [], media: [], peers: peers,
+        text: copy["outgoing"]?.text ?? "", attributes: [], media: [], peers: peers,
         associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
         associatedThreadInfo: nil, associatedStories: [:]
     )
-    return [incoming, outgoing].map { message in
-        .MessageEntry(
-            message, MessageIndex(message), true, presentation.bubbled ? .bubble : .list,
-            .Full(rank: nil, rankType: .none, header: .normal), nil,
-            ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings)
-        )
-    }
+    return [incoming, outgoing]
 }

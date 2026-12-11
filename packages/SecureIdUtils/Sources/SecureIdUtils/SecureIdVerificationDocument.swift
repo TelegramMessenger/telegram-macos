@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import TelegramCore
 
 
@@ -48,12 +49,12 @@ public struct SecureIdVerificationLocalDocument {
     }
 }
 
-public enum SecureIdVerificationDocumentId: Hashable {
+public enum SecureIdVerificationDocumentId: Hashable, ValueEquatable {
     case remote(Int64)
     case local(Int64)
     
-    public static func ==(lhs: SecureIdVerificationDocumentId, rhs: SecureIdVerificationDocumentId) -> Bool {
-        switch lhs {
+    public func isValueEqual(to rhs: SecureIdVerificationDocumentId) -> Bool {
+        switch self {
             case let .remote(id):
                 if case .remote(id) = rhs {
                     return true
@@ -79,7 +80,7 @@ public enum SecureIdVerificationDocumentId: Hashable {
     }
 }
 
-public enum SecureIdVerificationDocument : Equatable {
+public enum SecureIdVerificationDocument : ValueEquatable {
     case remote(SecureIdFileReference)
     case local(SecureIdVerificationLocalDocument)
     
@@ -117,7 +118,7 @@ public enum SecureIdVerificationDocument : Equatable {
                 }
         }
     }
-    public static func ==(lhs: SecureIdVerificationDocument, rhs: SecureIdVerificationDocument) -> Bool {
-        return lhs.isEqual(to: rhs)
+    public func isValueEqual(to rhs: SecureIdVerificationDocument) -> Bool {
+        return self.isEqual(to: rhs)
     }
 }

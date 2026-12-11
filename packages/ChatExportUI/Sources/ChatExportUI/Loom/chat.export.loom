@@ -132,7 +132,7 @@ Screen {
         }.onTap { chatExport.pickFolder("folderPicked") }
     }
     if folder != nil {
-        Text(folder.path).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+        Text(folder.path).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
     }
 
     SectionGap()

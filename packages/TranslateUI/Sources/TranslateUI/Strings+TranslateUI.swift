@@ -58,7 +58,7 @@ enum L {
         static var dailyLimitInfo: String { Localization.translate(key: "Translate.DailyLimitInfo", hash: 0xba573d06c4588cf0) }
         static var dailyLimitReached: String { Localization.translate(key: "Translate.DailyLimitReached", hash: 0x1fc319697ea3611a) }
         static var emojify: String { Localization.translate(key: "Translate.Emojify", hash: 0xbaa66753c0d81ffa) }
-        static var from: String { Localization.translate(key: "Translate.From", hash: 0x960ac490e7632da5) }
+        static func from(_ p1: String) -> String { Localization.translate(key: "Translate.From", hash: 0x960ac490e7632da5, [p1]) }
         static var languageAuto: String { Localization.translate(key: "Translate.Language.auto", hash: 0xcc31019ef25e783a) }
         static var modalControllerSavedStyle: String { Localization.translate(key: "Translate.ModalController.SavedStyle", hash: 0x1d84cf98ad0bc181) }
         static var original: String { Localization.translate(key: "Translate.Original", hash: 0xb4f40bfc7243fe22) }
@@ -74,7 +74,7 @@ enum L {
         static var tabStyle: String { Localization.translate(key: "Translate.TabStyle", hash: 0x448556f48b7c0ae5) }
         static var tabTranslate: String { Localization.translate(key: "Translate.TabTranslate", hash: 0x79311bc1f6ab7c44) }
         static var title: String { Localization.translate(key: "Translate.Title", hash: 0xddd521efd07f0a4a) }
-        static var to: String { Localization.translate(key: "Translate.To", hash: 0xed8923798ed3a02b) }
+        static func to(_ p1: String) -> String { Localization.translate(key: "Translate.To", hash: 0xed8923798ed3a02b, [p1]) }
         static var tone: String { Localization.translate(key: "Translate.Tone", hash: 0xf981c47909cf20d2) }
         static var translateEntireChat: String { Localization.translate(key: "Translate.TranslateEntireChat", hash: 0x1385241043e6f669) }
     }

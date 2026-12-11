@@ -96,7 +96,7 @@ component TouchIdBlock() {
 
 component RecoveryPanel(text, retry, actions) {
     VStack(spacing: 0, alignment: .center) {
-        Text(text).font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: 360).padding(h: 20).id("recovery")
+        Text(text).font(size: 13).color(.secondary).textAlign(.center).frame(maxWidth: 360).padding(h: pageInset).id("recovery")
         if retry != "" {
             Button {
                 Text(retry).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center)

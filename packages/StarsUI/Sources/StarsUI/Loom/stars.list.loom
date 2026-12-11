@@ -274,12 +274,12 @@ component OptionCard(opt) {
             Spacer()
             Text(opt.formattedPrice).font(.body).color(.secondary).lineLimit(1).padding(trailing: 10)
         }.frame(height: 40).fillWidth().pixelCenter()
-            .background(.card).cornerRadius(20).clip()
+            .background(.card).cornerRadius(cardCornerRadius).clip()
             .pressColor(.highlight).pressScale(1.03)
             .accessibility(title, role: "button", value: opt.formattedPrice)
             .onTap { starsList.buy(opt.id) }
             .id("option." + opt.id)
-    }.padding(h: 20)
+    }.padding(h: pageInset)
 }
 
 component SubscriptionRow(sub) {
@@ -452,7 +452,7 @@ component ShowMoreListRow(id, text) {
         }.frame(width: 42)
         RowTitle(text: text, color: "accent")
         Spacer()
-    }.padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).mask("row").id(id)
+    }.padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).mask("row").id(id)
 }
 
 ZStack(alignment: .top) {
@@ -472,10 +472,10 @@ ZStack(alignment: .top) {
                     }
                     VStack(spacing: 10, alignment: .center) {
                         Text(headerTitle()).font(size: 15, weight: .medium).color(.text).markdown("medium").textAlign(.center)
-                            .padding(h: 20).fillWidth().aboveNatives().id("header-title")
+                            .padding(h: pageInset).fillWidth().aboveNatives().id("header-title")
                         Text(headerInfo()).font(.body).color(.text).markdown("medium").textAlign(.center)
                             .onLink { emit("headerLink", url) }
-                            .padding(h: 20).fillWidth().aboveNatives().id("header-info")
+                            .padding(h: pageInset).fillWidth().aboveNatives().id("header-info")
                     }.padding(top: 130, bottom: 20).fillWidth()
                 }.fillWidth().id("header")
 
@@ -562,7 +562,7 @@ ZStack(alignment: .top) {
                                         .onTap { starsList.loadMoreTransactions() }
                                 }
                             } else {
-                                Text(l10n(txEmptyKey())).font(.body).color(.text).padding(h: 14, v: 12).fillWidth().id("tx-empty")
+                                Text(l10n(txEmptyKey())).font(.body).color(.text).padding(h: rowInset, v: 12).fillWidth().id("tx-empty")
                             }
                         }
                     }

@@ -30,6 +30,44 @@ func mixed(recent, favorite) {
         count(peers) >= 8 || contains(map(peers, "id"), peer.id) ? peers : peers + [peer])
 }
 
+func userTitle(peer) {
+    let firstName = peer.firstName ?? ""
+    let lastName = peer.lastName ?? ""
+    let phone = peer.phone ?? ""
+    return peer.anonymous ? l10n("ChatList.AuthorHidden")
+        : firstName != "" ? firstName
+        : lastName != "" ? lastName
+        : phone != "" ? phone
+        : peer.firstName == nil && peer.lastName == nil ? l10n("Peer.DeletedUser")
+        : " "
+}
+
+func filterTitle(category) {
+    let titles = [
+        "1": l10n("ChatList.Filter.Contacts"),
+        "2": l10n("ChatList.Filter.NonContacts"),
+        "4": l10n("ChatList.Filter.Groups"),
+        "8": l10n("ChatList.Filter.Channels"),
+        "16": l10n("ChatList.Filter.Bots"),
+        "64": l10n("ChatList.Filter.ReadChats"),
+        "128": l10n("ChatList.Filter.MutedChats"),
+        "256": l10n("ChatList.Filter.Archive"),
+        "512": l10n("ChatList.Filter.ExistingChats"),
+        "1024": l10n("ChatList.Filter.NewChats"),
+        "2048": l10n("ChatList.Filter.PremiumUsers"),
+        "4096": l10n("ChatList.Filter.MiniApps"),
+    ]
+    return titles[str(category)] ?? ""
+}
+
+func compactTitle(peer) {
+    let title = peer.kind == "filter" ? filterTitle(peer.category) : (peer.title ?? "")
+    return peer.kind == "user" ? userTitle(peer)
+        : peer.kind == "storyRepost" ? l10n("Peer.ReportStory")
+        : title != "" ? title
+        : " "
+}
+
 component SectionButton(tab, selected, choices) {
     HStack(alignment: .center, spacing: 4) {
         Image("icon.widgetPeers." + tab.id + (selected ? ".active" : "")).frame(width: 20, height: 20)
@@ -48,8 +86,8 @@ component SectionButton(tab, selected, choices) {
 
 component PeerTile(peer) {
     VStack(alignment: .center, spacing: 6) {
-        Image(peer.avatar).frame(width: 56, height: 56)
-        Text(peer.title).font(size: 11, weight: .medium).lineLimit(1).textAlign(.center).padding(leading: 4, trailing: 4)
+        Image("peer:" + peer.id).frame(width: 56, height: 56)
+        Text(compactTitle(peer)).font(size: 11, weight: .medium).lineLimit(1).textAlign(.center).padding(leading: 4, trailing: 4)
         Spacer()
     }
     .pixelCenter("round")
@@ -60,8 +98,10 @@ component PeerTile(peer) {
 }
 
 ZStack(alignment: .topLeading) {
-    let available = tabs(!isEmpty(data.favorite), !isEmpty(data.recent))
-    let peers = section == "favorite" ? data.favorite : (section == "recent" ? data.recent : mixed(data.recent, data.favorite))
+    let favorite = slice(data.favorite, 0, 8)
+    let recent = slice(data.recent, 0, 8)
+    let available = tabs(!isEmpty(favorite), !isEmpty(recent))
+    let peers = section == "favorite" ? favorite : (section == "recent" ? recent : mixed(recent, favorite))
     VStack(alignment: .center, spacing: 0) {
         Text(l10n("Widget.Recent.Title")).font(size: 13, weight: .medium)
     }.pixelCenter("round").padding(leading: 15, top: 18, trailing: 15).frame(width: 320)

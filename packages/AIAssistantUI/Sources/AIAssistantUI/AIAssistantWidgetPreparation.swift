@@ -1,6 +1,5 @@
 import Cocoa
 import ChatModeTypes
-import HTMLBubbles
 import LocalAgent
 import Localization
 import TelegramTheme
@@ -115,7 +114,7 @@ final class AIAssistantWidgetPreparation {
             let locale = appCurrentLanguage.languageCode
             let render: (String?) -> Void = { html in
                 guard let html else { return complete(nil) }
-                HTMLWidgetSnapshot.render(html: html, data: widget.data, width: widget.width, height: widget.height, presentation: presentation, locale: locale) { image, size in
+                AIAssistantWidgetHooks.shared.renderHTMLWidgetSnapshot(html, widget.data, widget.width, widget.height, presentation, locale) { image, size in
                     complete(image.map { .html($0, size) })
                 }
             }

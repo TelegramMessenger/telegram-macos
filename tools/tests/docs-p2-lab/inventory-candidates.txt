@@ -44,7 +44,7 @@ packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift:1
 packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderController.swift:3438:                if let attributed = (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)) ?? (try? NSAttributedString(data: data, options: [NSAttributedString.DocumentReadingOptionKey.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))  {
 Telegram-Mac/updater/AppUpdateViewController.swift:1119:            return try NSAttributedString(data: data,
 packages/WalletUI/Sources/WalletUI/WalletTransactionRowItem.swift:124:    if let url = Bundle.module.url(forResource: "WalletTransactionKey", withExtension: "pdf"), let image = NSImage(contentsOf: url) {
-packages/PremiumStatusUI/Sources/PremiumStatusUI/PremiumStatusControl.swift:21:        return NSImage(contentsOfFile: path)?._cgImage
+packages/PremiumStatusViews/Sources/PremiumStatusViews/PremiumStatusControl.swift:21:        return NSImage(contentsOfFile: path)?._cgImage
 packages/LocalAgent/Sources/LocalAgent/Areas/StoriesAndStickersActions.swift:390:        let parsed = AIAssistantMarkdown.parse(text)
 packages/LocalAgent/Sources/LocalAgent/Areas/StoriesAndStickersActions.swift:439:        let parsed = AIAssistantMarkdown.parse(caption)
 packages/LocalAgent/Sources/LocalAgent/Areas/StoriesAndStickersActions.swift:445:        let parsed = AIAssistantMarkdown.parse(caption)

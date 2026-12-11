@@ -11,3 +11,4 @@ size_t ImageDecodeWebPBudgetBytes(ImageDecodeWebPBudget *budget);
 size_t ImageDecodeWebPBudgetPeak(ImageDecodeWebPBudget *budget);
 size_t ImageDecodeWebPBudgetLimit(ImageDecodeWebPBudget *budget);
 bool ImageDecodeWebPBudgetExceeded(ImageDecodeWebPBudget *budget);
+bool ImageDecodeWebPBudgetInvalidFree(ImageDecodeWebPBudget *budget);

@@ -1,4 +1,5 @@
 import Cocoa
+import ChatActivityDrawing
 import Foundation
 import Postbox
 import LoomNative

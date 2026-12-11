@@ -6,14 +6,16 @@ meta structuralAnimation = 0
 import peerMediaPolls
 import ui
 
-state data = ["ready": false, "loading": true, "wallpaper": false, "rows": []] from peerMediaPolls.state()
+state data = ["ready": false, "rows": nil, "bubbled": false, "embeddedInProfile": false] from peerMediaPolls.state()
+
+func isLoading() = data.rows == nil
 
 on scrollEnd() {
-    if !data.loading { peerMediaPolls.page("older") }
+    if !isLoading() { peerMediaPolls.page("older") }
 }
 
 on pollsScrollTop() {
-    if !data.loading { peerMediaPolls.page("newer") }
+    if !isLoading() { peerMediaPolls.page("newer") }
 }
 
 on pollsVote(id, options, submit) { peerMediaPolls.vote(id, options, submit) }
@@ -22,9 +24,9 @@ on pollsReveal(id) { peerMediaPolls.reveal(id) }
 on pollsVoteFailed() { ui.info(l10n("UnknownError")) }
 
 ZStack {
-    if data.wallpaper { Wallpaper().fillWidth().fillHeight() }
+    if data.bubbled && !data.embeddedInProfile { Wallpaper().fillWidth().fillHeight() }
     ScrollView {
-        if data.loading {
+        if isLoading() {
             LoadingState().id("polls_loading").accessibility(l10n("VoiceOver.Common.Loading"))
         } else if count(data.rows) == 0 {
             EmptyState(text: l10n("Chat.EmptyChat")).id("polls_empty")

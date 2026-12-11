@@ -40,11 +40,21 @@ func rankText(role, rank) = rank != nil ? rank : (role == "member" ? "" : l10n(r
 func trustLabel(title, trust) = trust == "" ? "" : title + ", " + trust
 func menuItem(id, title, icon, destructive) = ["id": id, "title": l10n(title), "icon": icon, "destructive": destructive]
 func editItem() = menuItem("editTag", "Channel.Member.EditTag", "menu_tag_rename", false)
-func memberMenu(row) = (row.editTag ? [editItem()] : [])
-    + (row.restrict ? [menuItem("restrict", "Channel.Member.Restrict", "menu_restrict", false)] : [])
-    + (row.promote ? [menuItem("promote", "Channel.Member.Promote", "menu_promote", false)] : [])
-    + (row.remove && row.channelParticipant ? [["separator": true]] : [])
-    + (row.remove ? [menuItem("remove", "PeerInfo.Group.Menu.Delete", "menu_delete", true)] : [])
+func canEditTag(row) = row.channelParticipant && (data.channelRights.manageRanks || (row.id == data.accountId && data.channelRights.editRank))
+func canRemoveBasic(row) = row.id != data.accountId && (data.basicRole == "owner"
+    || (row.role == "member" && (data.basicRole == "admin" || row.invitedBy == data.accountId)))
+func memberMenu(row) {
+    let otherChannelMember = row.channelParticipant && row.id != data.accountId && row.role != "owner"
+    let restrict = otherChannelMember && data.channelRights.banMembers
+        && (row.role == "member" || data.channelRights.isCreator || row.promotedBy == data.accountId)
+    let promote = otherChannelMember && data.channelRights.addAdmins && row.role == "member"
+    let remove = data.basicGroup ? canRemoveBasic(row) : restrict
+    return (canEditTag(row) ? [editItem()] : [])
+        + (restrict ? [menuItem("restrict", "Channel.Member.Restrict", "menu_restrict", false)] : [])
+        + (promote ? [menuItem("promote", "Channel.Member.Promote", "menu_promote", false)] : [])
+        + (restrict ? [["separator": true]] : [])
+        + (remove ? [menuItem("remove", "PeerInfo.Group.Menu.Delete", "menu_delete", true)] : [])
+}
 
 func memberStyle(row) {
     let hasAccess = row.botAccess || (data.highlightAdmins && row.role != "member")
@@ -93,12 +103,11 @@ component MemberRow(row, index) {
             if row.activity {
                 Media("groupMemberActivity:" + row.id).frame(height: 16).fillWidth().offset(x: -2, y: 9)
             }
-        }.padding(leading: 10)
-        Spacer()
+        }.padding(leading: 10, trailing: rank != "" ? 8 : 0).fillWidth().grow()
         if rank != "" {
             let pill = row.role != "member"
             let rankColor = row.role == "owner" ? data.ownerColor : (row.role == "admin" ? data.adminColor : secondary)
-            if row.editTag || row.channelParticipant {
+            if row.channelParticipant {
                 Button {
                     Text(rank).font(size: 12.5).color(rankColor).lineLimit(1)
                 }.spacing(0).padding(h: pill ? 5 : 0, v: pill ? 1 : 0)
@@ -158,7 +167,7 @@ on picked(action) {
 
 on tag(id) {
     let row = member(id)
-    if row.editTag {
+    if canEditTag(row) {
         menuPeer = id
         ui.menu("picked", [editItem()])
     } else if row.channelParticipant && data.highlightAdmins && rankText(row.role, row.rank) != "" {

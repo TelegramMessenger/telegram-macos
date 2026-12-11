@@ -7,7 +7,7 @@ import TGUIKit
 import CoreGraphics
 import TelegramVoip
 import TelegramCallsCore
-import AlertsUI
+import BasicAlerts
 import SystemPermissions
 import TelegramUtils
 import Localization

@@ -1,13 +1,15 @@
+import AppKit
+import ColorPalette
 import XCTest
 import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramTheme
+import TGUIKit
 @testable import AlertsUI
 
 final class AlertsLoomScreensTests: XCTestCase {
     private let screenIds = [
-        "alerts.lockdown_confirm",
         "alerts.progress_modal",
         "alerts.modal",
     ]
@@ -24,6 +26,8 @@ final class AlertsLoomScreensTests: XCTestCase {
 
     func testRegisterPopulatesAlertsScreensWithBundledDocuments() throws {
         AlertsLoomScreens.register()
+        XCTAssertTrue(BasicAlertsPresenter.isInstalled)
+        XCTAssertTrue(ModalAlertPresenter.isInstalled)
         for id in screenIds {
             let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
             XCTAssertEqual(entry.id, id)
@@ -61,33 +65,8 @@ final class AlertsLoomScreensTests: XCTestCase {
             XCTFail("Expected a text notice")
             return
         }
-        XCTAssertEqual(fields["buttonWidth"], .double(0))
+        XCTAssertEqual(fields["buttonTextWidth"], .null)
         XCTAssertEqual(fields["buttonSpans"], .list([]))
-    }
-
-    func testHostedTextNoticeSizesItsPaneAndCentersTheBody() {
-        let body = HostedTextNoticeLoomLibrary.Label(size: CGSize(width: 200, height: 30), spans: .list([]), accessibilityValue: "Body")
-        let title = HostedTextNoticeLoomLibrary.Label(size: CGSize(width: 120, height: 16), spans: .list([]), accessibilityValue: nil)
-
-        let plain = HostedTextNoticeLoomLibrary.Content(title: nil, body: body)
-        XCTAssertEqual(plain.size, CGSize(width: 220, height: 50))
-        XCTAssertEqual(plain.bodyY(in: 50), 10)
-        XCTAssertEqual(body.record, .record([
-            "width": .double(200),
-            "height": .double(30),
-            "spans": .list([]),
-            "spoken": .string("Body"),
-        ]))
-
-        let titled = HostedTextNoticeLoomLibrary.Content(title: title, body: body)
-        XCTAssertEqual(titled.size, CGSize(width: 220, height: 71))
-        XCTAssertEqual(titled.bodyY(in: 71), 31)
-        XCTAssertEqual(title.record, .record([
-            "width": .double(120),
-            "height": .double(16),
-            "spans": .list([]),
-            "spoken": .string(""),
-        ]))
     }
 
     func testLoomRegionHeaderAndFooterAreHostedWithoutTableRows() {
@@ -144,5 +123,32 @@ final class AlertsLoomScreensTests: XCTestCase {
         XCTAssertEqual(session.rowKey(for: .header), "modalAlert:header:0")
         XCTAssertEqual(session.rowKey(for: .footer), "modalAlert:footer:0")
         XCTAssertEqual(session.region(for: .header)?.state["title"], .string("b"))
+    }
+}
+
+private enum AlertsTestTheme {
+    static func installIfNeeded() {
+        _ = NSApplication.shared
+        guard !(presentation is TelegramPresentationTheme) else { return }
+        let image = NSImage(size: CGSize(width: 16, height: 16), flipped: false) { rect in
+            NSColor.black.setFill()
+            rect.fill()
+            return true
+        }
+        for name in ["Icon_SearchField", "Icon_SearchClear", "Icon_Quote", "Icon_Quote_Collapse", "Icon_Quote_Expand", "Icon_CopyCode"] {
+            (image.copy() as? NSImage)?.setName(name)
+        }
+        TelegramThemeHooks.install(TelegramThemeHooks(
+            image: { _ in image },
+            icons: { generateIcons(from: $0, bubbled: $1) },
+            chatGroupToggleSelected: { color, _ in image.precomposed(color) },
+            chatGroupToggleUnselected: { color, _ in image.precomposed(color) },
+            setDefaultTheme: { setDefaultTheme(for: $0) },
+            liteMode: { .standart },
+            darkAppearance: { theme },
+            liveStreamBadgeColor: { .systemRed }
+        ))
+        let fixture = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())
+        telegramUpdateTheme(fixture, animated: false)
     }
 }

@@ -1,9 +1,15 @@
 import Cocoa
 import TGUIKit
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import AudioPlayerCore
+
+public enum AudioPlayerHistoryUpdate {
+    case loading
+    case history(earlierId: MessageIndex?, laterId: MessageIndex?, messages: [Message])
+}
 
 public struct AudioPlayerUIHooks {
     public let gotoMessage: (any AccountContextProtocol, Message) -> Void
@@ -12,6 +18,8 @@ public struct AudioPlayerUIHooks {
     public let endInlinePlayer: ((any AccountContextProtocol)?, Bool) -> Void
     public let getAudioPlayer: (any AccountContextProtocol) -> APController?
     public let focusSearch: (any AccountContextProtocol, String) -> Void
+    public var enqueueMedia: (TelegramMediaFile, any AccountContextProtocol, PeerId) -> Void = { _, _, _ in }
+    public var musicHistoryView: (any AccountContextProtocol, PeerId, MessageIndex, Int, TableSavingSide, ChatLocationInput?) -> Signal<AudioPlayerHistoryUpdate, NoError> = { _, _, _, _, _, _ in .complete() }
 
     public init(gotoMessage: @escaping (any AccountContextProtocol, Message) -> Void,
                 showChatPlayerList: @escaping (InlineAudioPlayerView, APChatMusicController, any AccountContextProtocol, Message, Window) -> Void,

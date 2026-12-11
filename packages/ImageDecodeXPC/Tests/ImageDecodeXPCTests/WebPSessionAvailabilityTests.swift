@@ -1,4 +1,5 @@
 import XCTest
+import ImageDecodeNative
 import IOSurface
 import libwebp
 @testable import ImageDecodeXPC
@@ -219,6 +220,17 @@ final class WebPSessionAvailabilityTests: XCTestCase {
             body += chunk("ANMF", header + frame.dropFirst(12))
         }
         return Data("RIFF".utf8) + little(body.count, bytes: 4) + body
+    }
+
+    func testStaticDecoderKeepsTheFrameAndReleasesItsAnimationBuffers() throws {
+        let decoder = try XCTUnwrap(ImageDecodeWebP(data: webP(animated: false)))
+        let metadataBytes = decoder.nativeAllocationBytes
+        let first = try XCTUnwrap(decoder.createFrame(at: 0))
+        let second = try XCTUnwrap(decoder.createFrame(at: 0))
+        XCTAssertEqual(decoder.nativeAllocationBytes, metadataBytes)
+        XCTAssertEqual(decoder.decodedFrameCount, 1)
+        XCTAssertNil(decoder.createFrame(at: 1))
+        XCTAssertEqual(try XCTUnwrap(first.dataProvider?.data as Data?), try XCTUnwrap(second.dataProvider?.data as Data?))
     }
 
     private func options() throws -> DecodeOptions {

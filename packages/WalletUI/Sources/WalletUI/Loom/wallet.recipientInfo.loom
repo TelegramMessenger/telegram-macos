@@ -39,14 +39,14 @@ ScrollView {
             let info = linkText == nil ? [plain(l10n("Wallet.LinkedRecipientRowItem.NotLinked"))] :
                 optionalPlain(first(parts)) + [link] + optionalPlain(join(slice(parts, 1, count(parts)), "%@"))
             Text(spans: info).font(size: 13).textAlign("center").onLink { emit("openPeer") }.id("info")
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         Spacer().frame(height: 16)
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .center) {
                 Text(spans: addressSpans).textAlign("center").padding(h: 16, v: 12).fillWidth()
             }.fillWidth().background("card").cornerRadius(10).pressScale(1.03).pressOpacity(1)
                 .accessibility(l10n("VoiceOver.Common.Copy"), value: address, role: "button").onTap { emit("copy") }.id("address")
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         Spacer().frame(height: 20)
         VStack(spacing: 0) {
             AlertButton(title: l10n("Modal.OK"), color: "accentText", tint: "accent").onTap { emit("primary") }.id("primary")

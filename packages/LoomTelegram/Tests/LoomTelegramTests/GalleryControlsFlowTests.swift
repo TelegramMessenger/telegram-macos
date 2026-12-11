@@ -7,12 +7,8 @@ import LoomTelegram
 // - updatePeer/updateInterface: the author's avatar (60 pt at x 80, centred, opacity 0.7, 1 while hovered) and name (medium 18, #999999, white while hovered, cut to 30 characters)
 // - updateInterface: the date (14, #999999, white while hovered) 2 pt under the middle and the name 2 pt above it; no date (timestamp 0) centres the name
 // - GalleryModernControls.update: nothing happens for entries without interfaceState; the timestamp is reduced by timeDifference (library side, GalleryControlsLoomLibrary.update, not asserted here)
-// - GalleryModernControls.update: share is shown from entry.canShare && interactions.canShare() once the author has loaded (the formula is library side; the file's use of canShare is asserted)
-// - updatePeer: name cut with prefixWithDots(30), deleted-user fallback only without a peer (library side)
-// - updateControlsVisible: the entry classification (ad, image, video with HLS, graphic, other file, playable webpage, photo with video, direct media) is GalleryControlsLoomLibrary.entryFacts (library side); the matrix it feeds is asserted here
 // - updateControlsVisible: the per-entry button matrix, sticky for branches that set nothing (instant media that is neither photo nor video, unplayable webpages, direct media that is neither photo nor video keeps rotate)
 // - updateControlsVisible: an ad hides zoom, rotate, fast save, share and more
-// - GalleryModernControls.update: zoom out is enabled while magnify > min, zoom in while magnify < max (the comparison is library side; the enabled flags are asserted)
 // - layout: more at width - 140, share left of it, fast save left of share (or more), rotate 60 pt further left, zoom in left of rotate (or 120 pt left of share/more), zoom out left of zoom in
 // - button handlers: share, more (menus anchored to the button), rotate left, zoom in, zoom out, fast save
 // - mouseUp: avatar or name opens the author (only with a peer), the date opens the message, anywhere else outside the strip dismisses
@@ -40,19 +36,16 @@ final class GalleryControlsFlowTests: XCTestCase {
     ]
 
     private final class Feed {
+        static let author: Value = ["avatar": "peer:287", "title": "Gallery Author", "date": "Today at 10:00"]
         var update: ((Value) -> Void)?
         var calls: [(String, [Value])] = []
         var data: [String: Value] = [
-            "phase": .string("in"),
-            "entry": .record(["kind": .string("image"), "noSave": .bool(false), "photoVideo": .bool(false)]),
-            "canShare": .bool(true),
-            "hasPeer": .bool(true),
-            "avatar": .string("peer:287"),
-            "name": .string("Gallery Author"),
-            "author": .string("Gallery Author"),
-            "date": .string("Today at 10:00"),
-            "zoomIn": .bool(true),
-            "zoomOut": .bool(true),
+            "phase": "in",
+            "entry": ["kind": "message", "media": ["kind": "image"]],
+            "entryCanShare": true,
+            "galleryCanShare": true,
+            "author": Feed.author,
+            "zoom": ["value": 2, "min": 1, "max": 4],
         ]
 
         func send(_ values: [String: Value]) {
@@ -60,8 +53,12 @@ final class GalleryControlsFlowTests: XCTestCase {
             update?(.record(data))
         }
 
-        func entry(_ kind: String, noSave: Bool = false, photoVideo: Bool = false) {
-            send(["entry": .record(["kind": .string(kind), "noSave": .bool(noSave), "photoVideo": .bool(photoVideo)])])
+        func message(_ media: Value, ad: Bool = false, protected: Bool = false) {
+            send(["entry": ["kind": "message", "ad": .bool(ad), "copyProtected": .bool(protected), "media": media]])
+        }
+
+        func zoom(_ value: Int) {
+            send(["zoom": ["value": .int(value), "min": 1, "max": 4]])
         }
     }
 
@@ -79,7 +76,7 @@ final class GalleryControlsFlowTests: XCTestCase {
             libraries.implementAction("galleryControls.\(name)") { args, _ in feed.calls.append((name, args)) }
         }
         libraries.implementSource("galleryThumbs.state") { _, _, update in
-            update(.record(["items": .list([]), "selected": .string(""), "revision": .int(0), "animated": .bool(false)]))
+            update(.record(["items": .list([]), "selectedKey": .null, "revision": .int(0), "animated": .bool(false)]))
             return {}
         }
         libraries.implementAction("galleryThumbs.select") { _, _ in }
@@ -178,22 +175,24 @@ final class GalleryControlsFlowTests: XCTestCase {
         XCTAssertEqual(date.minY, 77, legacyBehaviors[1])
         XCTAssertEqual(element("date", runtime)?.style.font.size, 14, legacyBehaviors[1])
 
-        feed.send(["date": .string("")])
+        feed.send(["author": ["avatar": "peer:287", "title": "Gallery Author", "date": ""]])
         XCTAssertNil(element("date", runtime), legacyBehaviors[1])
         let centred = try absoluteFrame("name", runtime)
         XCTAssertEqual(centred.minX, 150, legacyBehaviors[1])
         XCTAssertEqual(centred.midY, 75, legacyBehaviors[1])
     }
 
-    func testShareFollowsCanShare() throws {
+    func testShareFollowsPermissions() throws {
         let feed = Feed()
         let runtime = try makeRuntime(feed)
         XCTAssertTrue(visible(runtime).contains("share"), legacyBehaviors[2])
-        feed.send(["canShare": .bool(false)])
+        feed.send(["entryCanShare": false])
         XCTAssertFalse(visible(runtime).contains("share"), legacyBehaviors[2])
-        feed.entry("video")
+        feed.message(["kind": "file", "video": true])
         XCTAssertFalse(visible(runtime).contains("share"), legacyBehaviors[2])
-        feed.send(["canShare": .bool(true)])
+        feed.send(["entryCanShare": true, "galleryCanShare": false])
+        XCTAssertFalse(visible(runtime).contains("share"), legacyBehaviors[2])
+        feed.send(["galleryCanShare": true])
         XCTAssertTrue(visible(runtime).contains("share"), legacyBehaviors[2])
     }
 
@@ -203,49 +202,50 @@ final class GalleryControlsFlowTests: XCTestCase {
         let all: Set<String> = ["zoomIn", "zoomOut", "rotate", "fastSave", "share", "more"]
         XCTAssertEqual(visible(runtime), all, legacyBehaviors[3])
 
-        feed.entry("image", noSave: true)
+        feed.message(["kind": "image"], protected: true)
         XCTAssertEqual(visible(runtime), all.subtracting(["fastSave"]), legacyBehaviors[3])
-        feed.entry("keep")
+        feed.message(["kind": "webpage", "playable": false])
         XCTAssertEqual(visible(runtime), all.subtracting(["fastSave"]), legacyBehaviors[3])
-        feed.entry("graphic")
+        feed.message(["kind": "file", "graphic": true])
         XCTAssertEqual(visible(runtime), all, legacyBehaviors[3])
-        feed.entry("video", noSave: true)
+        feed.message(["kind": "file", "video": true, "hls": true])
         XCTAssertEqual(visible(runtime), all.subtracting(["fastSave"]), legacyBehaviors[3])
-        feed.entry("file")
+        feed.message(["kind": "file"])
         XCTAssertEqual(visible(runtime), all.subtracting(["rotate"]), legacyBehaviors[3])
-        feed.entry("file", noSave: true)
+        feed.message(["kind": "file"], protected: true)
         XCTAssertEqual(visible(runtime), all.subtracting(["rotate", "fastSave"]), legacyBehaviors[3])
-        feed.entry("webVideo")
+        feed.message(["kind": "webpage", "playable": true])
         XCTAssertEqual(visible(runtime), all.subtracting(["rotate", "fastSave"]), legacyBehaviors[3])
-        feed.entry("none")
+        feed.message(.null)
         XCTAssertEqual(visible(runtime), ["share", "more"], legacyBehaviors[3])
-        feed.entry("keep")
+        feed.send(["entry": ["kind": "instantMedia", "media": ["kind": "file"]]])
         XCTAssertEqual(visible(runtime), ["share", "more"], legacyBehaviors[3])
-        feed.entry("photo", photoVideo: true)
+        feed.send(["entry": ["kind": "photo", "videoCount": 1]])
         XCTAssertEqual(visible(runtime), all.subtracting(["rotate"]), legacyBehaviors[3])
-        feed.entry("photo")
+        feed.send(["entry": ["kind": "photo", "videoCount": 0]])
         XCTAssertEqual(visible(runtime), all, legacyBehaviors[3])
-        feed.entry("mediaRotate")
+        feed.send(["entry": ["kind": "media", "media": ["kind": "image"]]])
         XCTAssertEqual(visible(runtime), all.subtracting(["fastSave"]), legacyBehaviors[3])
-        feed.entry("file")
-        feed.entry("media")
+        feed.message(["kind": "file"])
+        feed.send(["entry": ["kind": "media", "media": ["kind": "file"]]])
         XCTAssertEqual(visible(runtime), all.subtracting(["rotate", "fastSave"]), legacyBehaviors[3])
-        feed.entry("all")
+        feed.send(["entry": ["kind": "instantMedia", "media": ["kind": "file", "video": true]]])
         XCTAssertEqual(visible(runtime), all, legacyBehaviors[3])
-        feed.entry("media")
+        feed.send(["entry": ["kind": "media", "media": ["kind": "file"]]])
         XCTAssertEqual(visible(runtime), all.subtracting(["fastSave"]), legacyBehaviors[3])
     }
 
     func testAdHidesEveryButton() throws {
         let feed = Feed()
         let runtime = try makeRuntime(feed)
-        feed.entry("ad")
+        feed.message(.null, ad: true)
         XCTAssertEqual(visible(runtime), [], legacyBehaviors[4])
-        feed.send(["canShare": .bool(true)])
+        feed.send(["entryCanShare": false])
+        feed.send(["entryCanShare": true])
         XCTAssertEqual(visible(runtime), [], legacyBehaviors[4])
-        feed.entry("keep")
+        feed.message(["kind": "webpage", "playable": false])
         XCTAssertEqual(visible(runtime), ["share", "more"], legacyBehaviors[4])
-        feed.entry("image")
+        feed.message(["kind": "image"])
         XCTAssertEqual(visible(runtime), ["zoomIn", "zoomOut", "rotate", "fastSave", "share", "more"], legacyBehaviors[4])
     }
 
@@ -254,10 +254,10 @@ final class GalleryControlsFlowTests: XCTestCase {
         let runtime = try makeRuntime(feed)
         XCTAssertEqual(element("zoomIn", runtime)?.style.disabled, false, legacyBehaviors[5])
         XCTAssertEqual(element("zoomOut", runtime)?.style.disabled, false, legacyBehaviors[5])
-        feed.send(["zoomOut": .bool(false)])
+        feed.zoom(1)
         XCTAssertEqual(element("zoomOut", runtime)?.style.disabled, true, legacyBehaviors[5])
         XCTAssertEqual(element("zoomIn", runtime)?.style.disabled, false, legacyBehaviors[5])
-        feed.send(["zoomOut": .bool(true), "zoomIn": .bool(false)])
+        feed.zoom(4)
         XCTAssertEqual(element("zoomIn", runtime)?.style.disabled, true, legacyBehaviors[5])
         XCTAssertEqual(element("zoomOut", runtime)?.style.disabled, false, legacyBehaviors[5])
     }
@@ -276,14 +276,14 @@ final class GalleryControlsFlowTests: XCTestCase {
             return result
         }
         XCTAssertEqual(try xs(), ["more": 760, "share": 700, "fastSave": 640, "rotate": 520, "zoomIn": 460, "zoomOut": 400], legacyBehaviors[6])
-        feed.send(["canShare": .bool(false)])
+        feed.send(["entryCanShare": false])
         XCTAssertEqual(try xs(), ["more": 760, "fastSave": 700, "rotate": 580, "zoomIn": 520, "zoomOut": 460], legacyBehaviors[6])
-        feed.entry("image", noSave: true)
+        feed.message(["kind": "image"], protected: true)
         XCTAssertEqual(try xs(), ["more": 760, "rotate": 640, "zoomIn": 580, "zoomOut": 520], legacyBehaviors[6])
-        feed.entry("file")
+        feed.message(["kind": "file"])
         XCTAssertEqual(try xs(), ["more": 760, "fastSave": 700, "zoomIn": 640, "zoomOut": 580], legacyBehaviors[6])
-        feed.entry("webVideo")
-        feed.send(["canShare": .bool(true)])
+        feed.message(["kind": "webpage", "playable": true])
+        feed.send(["entryCanShare": true])
         XCTAssertEqual(try xs(), ["more": 760, "share": 700, "zoomIn": 580, "zoomOut": 520], legacyBehaviors[6])
     }
 
@@ -302,11 +302,11 @@ final class GalleryControlsFlowTests: XCTestCase {
     func testClicksOnAuthorDateAndEmptyOverlay() throws {
         let feed = Feed()
         let runtime = try makeRuntime(feed)
-        feed.send(["hasPeer": .bool(false)])
+        feed.send(["author": .null])
         try tap("photo", runtime)
         try tap("name", runtime)
         XCTAssertTrue(feed.calls.isEmpty, legacyBehaviors[8])
-        feed.send(["hasPeer": .bool(true)])
+        feed.send(["author": Feed.author])
         try tap("photo", runtime)
         try tap("name", runtime)
         try tap("date", runtime)

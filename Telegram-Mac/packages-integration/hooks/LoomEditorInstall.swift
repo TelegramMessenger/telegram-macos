@@ -30,9 +30,20 @@ enum LoomEditorTools {
         LoomDeveloperHooks.previewConfiguration = { target in previewConfiguration(target) }
         LoomDemoBrowser.install()
         LoomEditorPermissions.install()
+        #if DEBUG
+        bundledSourcesQueue.async {
+            let empty = bundledSources.isEmpty
+            DispatchQueue.main.async {
+                if empty {
+                    loomBaselineSources()?.cached { catalog in baseline = catalog }
+                }
+            }
+        }
+        #else
         if bundledSources.isEmpty {
             loomBaselineSources()?.cached { catalog in baseline = catalog }
         }
+        #endif
     }
 
     static var imageNames: [String] {
@@ -41,7 +52,20 @@ enum LoomEditorTools {
 
     private static var baseline: LoomBaselineSources.Catalog?
 
-    private static let bundledSources: [String: URL] = Dictionary(LoomScreenCatalog.bundledScreens().filter { $0.url.pathExtension == "loom" }.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
+    private static let bundledSourcesQueue = DispatchQueue(label: "loom-editor-catalog", qos: .utility)
+    private static let bundledSourcesLock = NSLock()
+    private static var scannedSources: [String: URL]?
+
+    private static var bundledSources: [String: URL] {
+        bundledSourcesLock.lock()
+        defer { bundledSourcesLock.unlock() }
+        if let scannedSources {
+            return scannedSources
+        }
+        let found = Dictionary(LoomScreenCatalog.bundledScreens().filter { $0.url.pathExtension == "loom" }.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
+        scannedSources = found
+        return found
+    }
 
     static var screenSources: [String: URL] {
         guard bundledSources.isEmpty else {

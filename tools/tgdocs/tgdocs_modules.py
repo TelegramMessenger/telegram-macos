@@ -1,9 +1,11 @@
+import json
 import os
 import re
 
 SKIP_DIRS = {".build", ".swiftpm", "node_modules", "Fixtures", "fixtures", ".git", "__pycache__", "DerivedData"}
 HUBS = ("TGUIKit", "TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI")
-LIBRARIES_PATH = "packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift"
+LIBRARIES_PATH = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
+DICTATOR_PACKAGES = "tools/agent-harness/Packages"
 CARD_BUDGET = 9000
 
 TUPLE_DEP = re.compile(r'\(\s*"([A-Za-z0-9_]+)"\s*,\s*"(\.\.?/[^"]+)"\s*\)')
@@ -19,10 +21,10 @@ REGISTER = re.compile(r'LoomScreenRegistry\.register\(\s*"([^"]+)"')
 MAKE_BUNDLED = re.compile(r'\.bundled\(id:\s*"([^"]+)"')
 IMPLEMENT = re.compile(r'\.implement(?:Source|Action|Async|Stream|Value)?\(\s*"([A-Za-z0-9_]+)\.([A-Za-z0-9_.]+)"')
 LIB_REF = re.compile(r"LoomTelegramLibraries\.([a-zA-Z0-9_]+)")
+LIB_LOOKUP = re.compile(r'LoomTelegramLibraries\.library\("([a-zA-Z0-9_]+)"\)')
 TEST_CLASS = re.compile(r"class[ \t]+(\w+)[ \t]*:[ \t]*XCTestCase")
 LOOM_IMPORT = re.compile(r"^import[ \t]+([A-Za-z0-9_.]+)", re.M)
-LIBRARY_DECL = re.compile(r'public static let (\w+) = LoomLibrary\(name: "([^"]+)", summary: "((?:[^"\\]|\\.)*)"')
-FUNCTION_DECL = re.compile(r'LoomFunction\("([^"]+)"(?:,\s*\[([^\]]*)\])?(.*?)summary: "((?:[^"\\]|\\.)*)"')
+DECLARATION_NAME = re.compile(r'(?<!\\)"name"\s*:\s*"')
 INSTALL_HOOK = re.compile(r"\b([A-Z]\w*Hooks)\.(?:install\(|shared\s*=|current\s*=|set\()")
 REGISTER_ACTION = re.compile(r"AppActions\.register\(\s*\.(\w+)")
 REGISTER_SCREENS = re.compile(r"\b([A-Z]\w*LoomScreens)\.register\(\)")
@@ -112,6 +114,8 @@ def parse_manifest(root, manifest_path):
         parts = resolved.split(os.sep)
         if parts[0] == "packages" and len(parts) == 2:
             dep = parts[1]
+        elif parts[:3] == DICTATOR_PACKAGES.split("/") and len(parts) == 4:
+            dep = parts[3]
         elif parts[0] == "tools":
             dep = "/".join(parts[:3]) if len(parts) > 2 and parts[1] == "perflab" else "/".join(parts[:2])
             labs.append(dep)
@@ -242,8 +246,8 @@ def scan_sources(root, top):
             if os.path.basename(path).endswith("LoomLibrary.swift"):
                 library_files.append(path)
         if "LoomTelegramLibraries." in text:
-            for match in LIB_REF.finditer(text):
-                library_refs.add(match.group(1))
+            library_refs.update(symbol for symbol in LIB_REF.findall(text) if symbol != "library")
+            library_refs.update(LIB_LOOKUP.findall(text))
     return {"types": types, "funcs": funcs, "hooks": hooks, "actions": actions, "registered": registered, "made": made,
             "implemented": {k: sorted(v) for k, v in implemented.items()}, "library_refs": sorted(library_refs),
             "library_files": sorted(set(library_files)), "tests": tests, "doc_comments": doc_comments,
@@ -266,25 +270,17 @@ class LineCounter:
 
 
 def library_declarations(root):
-    text = read(os.path.join(root, LIBRARIES_PATH)) or ""
+    text = read(os.path.join(root, LIBRARIES_PATH)) or "[]"
+    line_of = LineCounter(text)
+    lines = (line_of(match.start()) for match in DECLARATION_NAME.finditer(text))
     libraries = {}
-    current = None
-    for number, line in enumerate(text.split("\n"), 1):
-        match = LIBRARY_DECL.search(line)
-        if match:
-            current = match.group(2)
-            libraries[current] = {"symbol": match.group(1), "line": number, "summary": match.group(3).replace('\\"', '"'), "functions": []}
-        if current is None:
-            continue
-        for function in FUNCTION_DECL.finditer(line):
-            options = function.group(3)
-            kind = re.search(r"kind:\s*\.(\w+)", options)
-            access = re.search(r"access:\s*\.(\w+)", options)
-            libraries[current]["functions"].append([function.group(1), (function.group(2) or "").replace('"', "").replace(" ", ""),
-                                                    kind.group(1) if kind else "pure", access.group(1) if access else "app",
-                                                    function.group(4).replace('\\"', '"'), number])
-        if line.strip() == "])":
-            current = None
+    for entry in json.loads(text):
+        name = entry["name"]
+        line = next(lines)
+        functions = [[function["name"], ",".join(function.get("parameters", [])),
+                      function["kind"], function["access"], function["summary"], next(lines)]
+                     for function in entry["functions"]]
+        libraries[name] = {"symbol": entry.get("symbol", name), "line": line, "summary": entry["summary"], "functions": functions}
     return libraries
 
 
@@ -317,8 +313,12 @@ def scan_all(root):
     watch_files = []
     watch_dirs = ["packages", "Telegram-Mac", "tools", "tools/perflab"]
     packages = os.path.join(root, "packages")
-    for name in sorted(os.listdir(packages)):
-        package_dir = os.path.join(packages, name)
+    dictator_packages = os.path.join(root, DICTATOR_PACKAGES)
+    package_dirs = [os.path.join(packages, name) for name in sorted(os.listdir(packages))]
+    if os.path.isdir(dictator_packages):
+        package_dirs += [os.path.join(dictator_packages, name) for name in sorted(os.listdir(dictator_packages))]
+    for package_dir in package_dirs:
+        name = os.path.basename(package_dir)
         if not os.path.isfile(os.path.join(package_dir, "Package.swift")):
             continue
         modules[name] = scan_package(root, package_dir)
@@ -701,6 +701,8 @@ def card_notes(data, module):
         notes.append("Untrusted bytes are parsed only in the service; the app admits bounded, validated results (docs/START_HERE.md §10).")
     if name == "Loom":
         notes.append("Submodule (TelegramMessenger/Loom): commit inside packages/Loom, push there, then commit the gitlink.")
+    if module.get("path", "").startswith(DICTATOR_PACKAGES + "/"):
+        notes.append("Lives in Dictator (TelegramMessenger/Dictator) at %s: commit inside tools/agent-harness, push to main, then commit the gitlink; its strings stay in Telegram-Mac/en.lproj/Localizable.strings (tools/l10n gen)." % module["path"])
     if module["kind"] == "harness":
         notes.append("Submodule (TelegramMessenger/Dictator): commit inside tools/agent-harness, push to main, then commit the gitlink.")
     return notes
@@ -791,7 +793,7 @@ def render_card(card):
         lines.append("")
         lines.append("Loom libraries implemented here:")
         for library in card["libraries"][:8]:
-            lines.append("  %s — %s" % (library["name"], library["summary"][:150] or "(not in TelegramLibraries.swift)"))
+            lines.append("  %s — %s" % (library["name"], library["summary"][:150] or "(no summary)"))
             lines.append("      in %s%s" % (", ".join(library["implemented_in"][:3]), ("; declared " + library["declared_at"]) if library["declared_at"] else ""))
         if len(card["libraries"]) > 8:
             lines.append("  … %d more: %s" % (len(card["libraries"]) - 8, ", ".join(l["name"] for l in card["libraries"][8:40])))

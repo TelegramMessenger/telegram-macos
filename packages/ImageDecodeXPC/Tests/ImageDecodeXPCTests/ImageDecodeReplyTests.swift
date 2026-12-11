@@ -3,17 +3,18 @@ import IOSurface
 @testable import ImageDecodeXPC
 
 private final class ReplyService: NSObject, NSXPCListenerDelegate, ImageDecodeServiceXPC {
+    let surface: IOSurface?
     let pixels: Data?
     let metadata: NSDictionary
     private let lock = NSLock()
     private var connections: [NSXPCConnection] = []
 
-    init(pixels: Data?, metadata: NSDictionary) { self.pixels = pixels; self.metadata = metadata }
+    init(surface: IOSurface? = nil, pixels: Data?, metadata: NSDictionary) { self.surface = surface; self.pixels = pixels; self.metadata = metadata }
     func ping(reply: @escaping (Bool) -> Void) { reply(true) }
     func memory(reply: @escaping (UInt64) -> Void) { reply(0) }
     func loadedFrameworks(reply: @escaping ([String], [String]) -> Void) { reply([], []) }
     func attachBoard(_ board: IOSurface) {}
-    func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) { reply(nil, pixels, metadata) }
+    func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping (IOSurface?, Data?, NSDictionary?) -> Void) { reply(surface, pixels, metadata) }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = ImageDecodeLimits.interface()
@@ -33,8 +34,8 @@ final class ImageDecodeReplyTests: XCTestCase {
         return ["width": 64, "height": 64, "count": 1, "orientation": 1, "pixelWidth": 64, "pixelHeight": 64, "rowBytes": 256, "type": "public.png", "properties": ["PixelWidth": Int.max, "PixelHeight": Int.max, "Orientation": Int.max]]
     }
 
-    private func response(_ metadata: [String: Any], pixels: Data?, options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeResult? {
-        let service = ReplyService(pixels: pixels, metadata: metadata as NSDictionary)
+    private func response(_ metadata: [String: Any], surface: IOSurface? = nil, pixels: Data?, options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeResult? {
+        let service = ReplyService(surface: surface, pixels: pixels, metadata: metadata as NSDictionary)
         let listener = NSXPCListener.anonymous()
         listener.delegate = service
         listener.resume()
@@ -78,5 +79,25 @@ final class ImageDecodeReplyTests: XCTestCase {
         XCTAssertNil(response(metadata, pixels: Data(count: 64 * 256)))
         metadata["properties"] = ["large": Array(repeating: 1, count: 257)]
         XCTAssertNil(response(metadata, pixels: Data(count: 64 * 256)))
+    }
+
+    func testServiceValuesOnTheReplySurfaceAreNeverRead() throws {
+        let surface = try XCTUnwrap(IOSurface(properties: [.width: 64, .height: 64, .bytesPerElement: 4, .bytesPerRow: 256, .pixelFormat: 0x42475241]))
+        let hostile = Data(repeating: 0x41, count: 4096) as CFData
+        IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile)
+        IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
+        IOSurfaceSetValue(surface, "IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)
+        var metadata = self.metadata
+        metadata.removeValue(forKey: "rowBytes")
+        metadata.removeValue(forKey: "pixelWidth")
+        metadata.removeValue(forKey: "pixelHeight")
+        let result = try XCTUnwrap(response(metadata, surface: surface, pixels: nil))
+        for key in [kIOSurfaceICCProfile, kIOSurfaceColorSpace, "IOSurfaceGammaLevel" as CFString] {
+            XCTAssertNil(IOSurfaceCopyValue(surface, key))
+        }
+        let image = try XCTUnwrap(result.image)
+        XCTAssertEqual(image.colorSpace?.name, CGColorSpace.sRGB)
+        XCTAssertEqual(image.width, 64)
+        XCTAssertEqual(image.height, 64)
     }
 }

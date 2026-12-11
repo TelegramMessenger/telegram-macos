@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import LoomDeveloperBridge
 import LoomPlugins
 import LoomUI
 
@@ -47,18 +48,28 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     private let compile: LoomPluginPackage.Compile
     private var installedID: String?
     private var watchedDigest: String?
+    private var watchedIdentities: [String: DeveloperDirectory.FileIdentity]?
+    private var polling = false
+    private var cleanSources: String?
     private var timer: Timer?
     private var generation = 0
     private var checkGeneration = 0
+    private var folderWatchObserver: NSObjectProtocol?
     private static let maxLog = 200
 
     public init(projects: LoomDeveloperProjects, compile: @escaping LoomPluginPackage.Compile = LoomPluginPackage.compileIsolated) {
         self.projects = projects
         self.compile = compile
+        folderWatchObserver = NotificationCenter.default.addObserver(forName: LoomDeveloperFolderWatch.didLog, object: nil, queue: .main) { [weak self] note in
+            guard let self, let text = note.userInfo?["text"] as? String, let project = note.userInfo?["project"] as? String else { return }
+            self.append(text, error: note.userInfo?["error"] as? Bool == true, project: project)
+            self.onChange?()
+        }
     }
 
     deinit {
         timer?.invalidate()
+        folderWatchObserver.map(NotificationCenter.default.removeObserver)
     }
 
     public func record(_ key: String) -> LoomPluginRecord? {
@@ -77,16 +88,28 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     public func check(_ key: String) {
         checkGeneration += 1
         let ticket = checkGeneration
-        guard let files = try? projects.files(key) else { diagnostics = []; onChange?(); return }
+        guard projects.project(key) != nil else { diagnostics = []; onChange?(); return }
         let compile = self.compile
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let diagnostics = LoomDeveloperProjects.diagnose(files, compile: compile)
+        let clean = cleanSources
+        let folder = URL(fileURLWithPath: key, isDirectory: true)
+        Self.detached { [weak self] in
+            let sources = try? LoomDeveloperProjects.readFolder(folder, including: LoomDeveloperProjects.isSource)
+            let digest = sources.map { LoomPluginPackage.hash($0) }
+            let diagnostics = sources.map { digest == clean ? [] : LoomDeveloperProjects.diagnose($0, compile: compile) } ?? []
             DispatchQueue.main.async {
                 guard let self, self.checkGeneration == ticket else { return }
+                if diagnostics.isEmpty, let digest { self.cleanSources = digest }
                 self.diagnostics = diagnostics
                 self.onChange?()
             }
         }
+    }
+
+    static func detached(_ body: @escaping () -> Void) {
+        let thread = Thread(block: body)
+        thread.stackSize = 8 << 20
+        thread.qualityOfService = .userInitiated
+        thread.start()
     }
 
     public func run(_ key: String) {
@@ -226,11 +249,25 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     func reloadIfChanged() {
-        guard let key = runningKey, phase != .installing, let files = try? projects.files(key) else { return }
-        let digest = LoomPluginPackage.hash(DraftStore.packageFiles(files))
-        guard digest != watchedDigest else { return }
-        watchedDigest = digest
-        install(key, opening: false, reason: "Reloaded after a change")
+        guard let key = runningKey, phase != .installing, !polling else { return }
+        polling = true
+        let ticket = generation
+        let known = watchedIdentities
+        let folder = URL(fileURLWithPath: key, isDirectory: true)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let identities = try? LoomDeveloperProjects.fileIdentities(folder)
+            let changed = identities == nil || identities != known
+            let digest = changed ? (try? LoomDeveloperProjects.readFolder(folder)).map { LoomPluginPackage.hash(DraftStore.packageFiles($0)) } : nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.polling = false
+                guard self.generation == ticket, self.runningKey == key, self.phase != .installing else { return }
+                self.watchedIdentities = identities
+                guard let digest, digest != self.watchedDigest else { return }
+                self.watchedDigest = digest
+                self.install(key, opening: false, reason: "Reloaded after a change")
+            }
+        }
     }
 
     private func install(_ key: String, opening: Bool, reason: String?) {
@@ -244,21 +281,40 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
         generation += 1
         let ticket = generation
         phase = .installing
+        watchedIdentities = nil
         onChange?()
-        let files: [String: Data]
-        do {
-            files = try projects.files(key)
-        } catch {
-            fail(Self.describe(error))
+        guard projects.project(key) != nil else {
+            fail(Self.describe(StudioError("The project is unavailable", kind: "missing")))
             return
         }
-        watchedDigest = LoomPluginPackage.hash(DraftStore.packageFiles(files))
         let access = self.access(key)
         guard access != .app || LoomPluginRecord.allowsAppTrust else {
             fail("App access is available only in Debug builds")
             return
         }
-        build(files, trust: access.trust, prepared: false) { [weak self] result, diagnostics in
+        let folder = URL(fileURLWithPath: key, isDirectory: true)
+        let compile = self.compile
+        Self.detached { [weak self] in
+            let read = Result { () throws -> (files: [String: Data], digest: String) in
+                let files = try LoomDeveloperProjects.readFolder(folder)
+                return (files, LoomPluginPackage.hash(DraftStore.packageFiles(files)))
+            }
+            DispatchQueue.main.async {
+                guard let self, self.generation == ticket, self.runningKey == key else { return }
+                switch read {
+                case let .failure(error):
+                    self.fail(Self.describe(error))
+                case let .success(read):
+                    self.watchedDigest = read.digest
+                    self.build(key, files: read.files, access: access, compile: compile, registry: registry, host: host, ticket: ticket, opening: opening, reason: reason)
+                }
+            }
+        }
+    }
+
+    private func build(_ key: String, files: [String: Data], access: LoomDeveloperAccess, compile: @escaping LoomPluginPackage.Compile,
+                       registry: LoomPluginRegistry, host: LoomDeveloperRunHost, ticket: Int, opening: Bool, reason: String?) {
+        Self.build(files, trust: access.trust, compile: compile, prepared: false) { [weak self] result, diagnostics in
             guard let self, self.generation == ticket, self.runningKey == key else { return }
             self.diagnostics = diagnostics
             switch result {
@@ -316,28 +372,28 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
         }
     }
 
-    private func build(_ files: [String: Data], trust: LoomTrust, prepared: Bool,
-                       completion: @escaping (Result<LoomPluginPackage, Error>, [LoomDeveloperDiagnostic]) -> Void) {
-        let compile = trust == .app ? LoomPluginPackage.compileAppInProcess : self.compile
-        let thread = Thread {
-            let diagnostics = LoomDeveloperProjects.diagnose(files, compile: compile)
+    static func build(_ files: [String: Data], trust: LoomTrust, compile: @escaping LoomPluginPackage.Compile, prepared: Bool,
+                      completion: @escaping (Result<LoomPluginPackage, Error>, [LoomDeveloperDiagnostic]) -> Void) {
+        let compiler = trust == .app ? LoomPluginPackage.compileAppInProcess : compile
+        detached {
+            let diagnostics = LoomDeveloperProjects.diagnose(files, compile: compiler)
             let result: Result<LoomPluginPackage, Error>
             if diagnostics.isEmpty {
                 result = Result {
                     let packageFiles = try LoomDeveloperProjects.packageFiles(files)
                     return trust == .app ? try LoomPluginPackage(developmentFiles: packageFiles, trust: .app)
-                        : try LoomPluginPackage(files: packageFiles, development: true, compile: compile)
+                        : try LoomPluginPackage(files: packageFiles, development: true, compile: compiler)
                 }
             } else {
                 result = .failure(StudioError("The project has errors"))
             }
             DispatchQueue.main.async {
                 if case let .failure(pending as LoomPluginMetadataPending) = result, !prepared {
-                    LoomPluginMetadata.prepare(pending.inputs) { [weak self] error in
+                    LoomPluginMetadata.prepare(pending.inputs) { error in
                         if let error {
                             completion(.failure(error), diagnostics)
                         } else {
-                            self?.build(files, trust: trust, prepared: true, completion: completion)
+                            build(files, trust: trust, compile: compile, prepared: true, completion: completion)
                         }
                     }
                     return
@@ -345,9 +401,6 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
                 completion(result, diagnostics)
             }
         }
-        thread.stackSize = 8 << 20
-        thread.qualityOfService = .userInitiated
-        thread.start()
     }
 
     private func startWatching() {

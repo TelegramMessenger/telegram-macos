@@ -17,15 +17,29 @@ public struct DeveloperBridgeError: LocalizedError {
 public enum DeveloperMethod: String, CaseIterable {
     case hello, pair, list_projects, create_project, open_folder, list_files, read_file, write_file, delete_file
     case run, stop, diagnostics, logs, screenshot, tree, docs
+    case list_screens, current_screen, read_screen, edit_screen, write_screen, revert_screen
+    case read_components, write_components, history, undo, redo, goto
+
+    public static let screenMethods: Set<DeveloperMethod> = [.list_screens, .current_screen, .read_screen, .edit_screen, .write_screen, .revert_screen,
+                                                             .read_components, .write_components, .history, .undo, .redo, .goto]
+
+    public var changesScreen: Bool {
+        [.edit_screen, .write_screen, .revert_screen, .write_components, .undo, .redo, .goto].contains(self)
+    }
 
     public var required: [String] {
         switch self {
-        case .hello, .list_projects, .stop: return []
+        case .hello, .list_projects, .stop, .list_screens, .current_screen, .read_components: return []
         case .pair: return ["name"]
         case .create_project: return ["kind", "name"]
         case .open_folder: return ["path"]
         case .docs: return ["query"]
         case .write_file, .delete_file, .read_file: return ["project", "path"]
+        case .read_screen, .revert_screen, .history, .undo, .redo: return ["id"]
+        case .edit_screen: return ["id", "edits"]
+        case .write_screen: return ["id", "source"]
+        case .write_components: return ["source"]
+        case .goto: return ["id", "version"]
         default: return ["project"]
         }
     }
@@ -34,6 +48,9 @@ public enum DeveloperMethod: String, CaseIterable {
         switch self {
         case .logs: return ["since"]
         case .write_file: return ["text", "base64"]
+        case .edit_screen, .write_components: return ["request", "dry_run"]
+        case .write_screen: return ["request"]
+        case .undo, .redo: return ["steps"]
         default: return []
         }
     }
@@ -48,11 +65,20 @@ public enum DeveloperMethod: String, CaseIterable {
                   case "name": return self == .pair ? Self.validName(value) : Self.validProjectName(value)
                   case "kind": return ["plugin", "screen"].contains(value)
                   case "since": return Double(value).map { $0.isFinite && $0 >= 0 } == true
+                  case "source", "edits": return !value.isEmpty && value.utf8.count <= DeveloperWire.screenLimit && !value.utf8.contains(0)
+                  case "id": return Self.validScreenID(value)
+                  case "dry_run": return value == "true" || value == "false"
+                  case "steps", "version": return (1...7).contains(value.utf8.count) && value.utf8.allSatisfy { (48...57).contains($0) }
                   default: return !value.isEmpty && value.utf8.count <= 4096 && !value.utf8.contains(0)
                   }
               }), self != .write_file || (params["text"] == nil) != (params["base64"] == nil) else {
             throw DeveloperBridgeError("invalid_params", "Invalid arguments for \(rawValue).")
         }
+    }
+
+    public static func validScreenID(_ value: String) -> Bool {
+        (1...96).contains(value.utf8.count) && !value.hasPrefix(".") && !value.contains("..")
+            && value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 46 || $0 == 95 || $0 == 45 }
     }
 
     public static func validName(_ value: String) -> Bool {
@@ -84,6 +110,7 @@ public struct DeveloperRequest: Codable {
 public enum DeveloperWire {
     public static let frameLimit = 8 << 20
     public static let fileLimit = 4 << 20
+    public static let screenLimit = 1 << 20
 
     public static func response(id: String?, result: Any) -> [String: Any] {
         ["v": 1, "id": id as Any? ?? NSNull(), "ok": true, "result": result]

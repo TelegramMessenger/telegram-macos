@@ -4,4 +4,26 @@ meta foldersWidth = 90
 meta foldersCollapsedWidth = 90
 meta foldersUnderWindowButtons = true
 
+func splitSide(side) = side == "trailing" ? "trailing" : "leading"
+
+func splitWidth(value) {
+    let width = value - 0
+    return width >= 40 && width - width == 0 ? round(width) : nil
+}
+
+func splitLayout(metadata) {
+    let width = splitWidth(metadata.foldersWidth) ?? 90
+    return [
+        "layout": splitSide(metadata.layout),
+        "foldersSide": splitSide(metadata.foldersSide),
+        "foldersWidth": width,
+        "foldersCollapsedWidth": splitWidth(metadata.foldersCollapsedWidth) ?? width,
+        "foldersUnderWindowButtons": metadata.foldersUnderWindowButtons != false
+    ]
+}
+
+on resolveMainSplit(metadata) {
+    emit("mainSplitLayout", splitLayout(metadata))
+}
+
 Spacer().fillWidth().fillHeight()

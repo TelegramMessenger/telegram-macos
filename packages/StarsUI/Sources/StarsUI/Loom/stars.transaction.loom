@@ -149,9 +149,16 @@ on convertStars() {
 }
 
 on convertConfirmed() {
-    starTransaction.convertToStars()
-    ui.done()
-    ui.toast(l10n("Star.Transaction.StarGift.ConvertToStars.Alert"))
+    starTransaction.convertToStars("convertResult")
+}
+
+on convertResult(converted) {
+    if converted {
+        ui.done()
+        ui.toast(l10n("Star.Transaction.StarGift.ConvertToStars.Alert"))
+    } else {
+        ui.toast(l10n("Star.Transaction.ConvertAlert.TooLate"))
+    }
 }
 
 on toggleProfile() {
@@ -251,14 +258,14 @@ ScrollView {
                     }
 
                     let title = tx.title
-                    Text(title).font(size: 18, weight: .medium).color(tx.isUniqueGift ? "white" : "text").textAlign(.center).padding(h: 20, bottom: 2).accessibility(title, role: "staticText", value: tx.headerA11yValue).id("headerTitle")
+                    Text(title).font(size: 18, weight: .medium).color(tx.isUniqueGift ? "white" : "text").textAlign(.center).padding(h: pageInset, bottom: 2).accessibility(title, role: "staticText", value: tx.headerA11yValue).id("headerTitle")
 
                     let author = tx.authorName == nil ? "" : l10n("Star.Transaction.Released.By", tx.authorName)
                     if author != "" {
                         Spacer().frame(height: 5)
                         Button {
                             Text(author).font(.body).color(.secondary).lineLimit(1).lineBreak(.middle).padding(bottom: 1)
-                        }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress().padding(h: 20).onTap { starTransaction.openAuthorMenu("authorPeerPicked") }.id("author")
+                        }.spacing(0).pressScale(1.03).pressOpacity(1).tapOnPress().padding(h: pageInset).onTap { starTransaction.openAuthorMenu("authorPeerPicked") }.id("author")
                     }
 
                     if tx.hasInfo || tx.isRefund {
@@ -275,12 +282,12 @@ ScrollView {
                             if tx.hasResale {
                                 Text(spans: tx.resaleSpans).font(size: 15, weight: .medium).color("white@0.8").textAlign(.center).padding(top: 16, bottom: 2).id("resaleInfo")
                             }
-                        }.padding(h: 20)
+                        }.padding(h: pageInset)
                     }
 
                     if tx.hasDesc {
                         Spacer().frame(height: tx.hasInfo || tx.isRefund ? 5 : 12)
-                        Text(spans: tx.descSpans).font(.body).color(.text).textAlign(.center).onLink { emit("descLink", url) }.padding(h: 20, bottom: 1).id("headerDesc")
+                        Text(spans: tx.descSpans).font(.body).color(.text).textAlign(.center).onLink { emit("descLink", url) }.padding(h: pageInset, bottom: 1).id("headerDesc")
                     }
 
                     if tx.headerBottomPad > 0 {
@@ -345,12 +352,12 @@ ScrollView {
                             }.justify(.start).pixelCenter("round").frame(height: row.height).padding(leading: row.left != nil ? tx.tableLeftWidth + 10 : 10, trailing: 10).fillWidth()
                         }.pixelCenter("round").frame(height: row.height).fillWidth().border(.separator, bottom: i < count(tx.rows) - 1 ? 1 : 0).id("row." + row.id)
                     }
-                }.frame(width: tx.tableWidth ?? 300).background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().margin(h: 20).id("detailsTable")
+                }.frame(width: tx.tableWidth ?? 300).background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().margin(h: pageInset).id("detailsTable")
             }
 
             if tx.showProfileFooter {
                 Spacer().frame(height: 10)
-                Text(l10n(tx.savedToProfile ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile")).font(.body).color(.listGray).markdown().textAlign(.center).onLink { emit("toggleProfile") }.padding(h: 20, top: 4, bottom: 3).fillWidth().id("profileFooter")
+                Text(l10n(tx.savedToProfile ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile")).font(.body).color(.listGray).markdown().textAlign(.center).onLink { emit("toggleProfile") }.padding(h: pageInset, top: 4, bottom: 3).fillWidth().id("profileFooter")
             }
 
             if tx.showTosFooter {
@@ -362,7 +369,7 @@ ScrollView {
             TextButton(title: l10n(tx.buttonTitleKey), size: 13, weight: "medium", color: "accentText", radius: 20, height: 40, scale: 1.03)
                 .fillWidth()
                 .glass(radius: 20, tint: "accent")
-                .margin(h: 20, top: 10, bottom: 20)
+                .margin(h: pageInset, top: 10, bottom: 20)
                 .onTap { emit("action") }
                 .id("actionButton")
         }

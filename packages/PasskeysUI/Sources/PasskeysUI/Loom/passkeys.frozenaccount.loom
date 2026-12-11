@@ -33,7 +33,7 @@ Screen {
         VStack(spacing: 15, alignment: .center) {
             Media("lottie:freeze_duck").frame(width: 100, height: 100)
             Text(l10n("FreezeAccount.Title")).font(size: 14, weight: "medium").color(.text).textAlign(.center)
-        }.padding(h: 20, top: 20).fillWidth().pixelCenter("round")
+        }.padding(h: pageInset, top: 20).fillWidth().pixelCenter("round")
         //TODOLOOM(K-004) Match the legacy interactive liquid glass close button.
         ModalChromeButton(image: "icon.glassClose").margin(top: 10, leading: 10)
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { ui.done() }
@@ -45,5 +45,5 @@ Screen {
         let deadlineText = deadline > 0 ? frozenAccount.formatDeadline(deadline) : ""
         let appealText = deadlineText == "" ? l10n("FreezeAccount.Option3.NoDeadline") : l10n("FreezeAccount.Option3.Text", deadlineText)
         FrozenAccountOption(image: "icon.frozenAccountAppeal", title: l10n("FreezeAccount.Option3.Title"), text: appealText, id: "appeal", links: true)
-    }.padding(h: 20, v: 15).fillWidth().id("options")
+    }.padding(h: pageInset, v: 15).fillWidth().id("options")
 }

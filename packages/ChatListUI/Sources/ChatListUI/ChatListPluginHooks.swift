@@ -1,4 +1,5 @@
 import AppKit
+import LocalAnimations
 import LoomUI
 import Postbox
 import TelegramContext
@@ -6,8 +7,51 @@ import TGUIKit
 
 public enum ChatListPluginHooks {
     public static var menu: ((any AccountContextProtocol, PeerId) -> [ContextMenuItem])?
+    public static var headerMenu: ((any AccountContextProtocol) -> [ContextMenuItem])?
     public static var hasBadges: ((any AccountContextProtocol) -> Bool)?
     public static var badge: ((any AccountContextProtocol, PeerId) -> NSView?)?
+
+    public static func headerMenuItems(_ groups: [ChatListPluginMenuGroup]) -> [ContextMenuItem] {
+        groups.flatMap { group -> [ContextMenuItem] in
+            var items = group.items.map(headerMenuItem)
+            if !group.more.isEmpty {
+                let more = ContextMenuItem(group.moreTitle, itemImage: MenuAnimation.menu_apps.value)
+                let submenu = ContextMenu()
+                for entry in group.more {
+                    submenu.addItem(headerMenuItem(entry))
+                }
+                more.submenu = submenu
+                items.append(more)
+            }
+            return items
+        }
+    }
+
+    private static func headerMenuItem(_ entry: ChatListPluginMenuEntry) -> ContextMenuItem {
+        ContextMenuItem(entry.title, handler: entry.open, itemImage: MenuAnimation.menu_apps.value)
+    }
+}
+
+public struct ChatListPluginMenuEntry {
+    public let title: String
+    public let open: () -> Void
+
+    public init(title: String, open: @escaping () -> Void) {
+        self.title = title
+        self.open = open
+    }
+}
+
+public struct ChatListPluginMenuGroup {
+    public let items: [ChatListPluginMenuEntry]
+    public let more: [ChatListPluginMenuEntry]
+    public let moreTitle: String
+
+    public init(items: [ChatListPluginMenuEntry], more: [ChatListPluginMenuEntry], moreTitle: String) {
+        self.items = items
+        self.more = more
+        self.moreTitle = moreTitle
+    }
 }
 
 extension ChatListController {

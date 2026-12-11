@@ -1,0 +1,455 @@
+test "Loading" {
+    set(installer: nil)
+    expect(element("").text == "")
+    expect(!element("artwork").exists)
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(!element("uninstall").exists)
+}
+
+test "Install" {
+    set(installer: [
+        "app": nil,
+        "task": ["kind": "idle"], "notice": nil,
+        "enabled": true, "connection": ["kind": "notRunning"],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator",
+        "An AI assistant for Telegram that works on this Mac, in its own virtual machine. It reads, writes and acts in Telegram by the rules you set.",
+        "Install Dictator",
+        "Telegram downloads the newest Dictator from its update channel, checks that Telegram signed it and puts it in Applications.",
+    ], " "))
+    expect(element("install").exists && !element("install").disabled)
+    expect(!element("update").exists)
+    expect(!element("uninstall").exists)
+    tap("install")
+    expectCall("dictator.install", args: ["releaseOpening"])
+}
+
+test "Download" {
+    set(installer: [
+        "app": nil,
+        "task": ["kind": "idle"], "notice": nil,
+        "enabled": false, "connection": ["kind": "notRunning"],
+        "managesApp": false, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator",
+        "An AI assistant for Telegram that works on this Mac, in its own virtual machine. It reads, writes and acts in Telegram by the rules you set.",
+        "Download Dictator",
+        "Telegram opens the newest Dictator release from its update channel. Download the file there, open it and move Dictator to Applications.",
+    ], " "))
+    expect(element("install").exists && !element("install").disabled)
+    expect(!element("update").exists)
+    expect(!element("uninstall").exists)
+    tap("install")
+    handle("releaseOpening")
+    expectCall("dictator.install", args: ["releaseOpening"])
+    expectCall("ui.done", args: [])
+}
+
+test "Checking" {
+    set(installer: [
+        "app": nil,
+        "task": ["kind": "checking"], "notice": nil,
+        "enabled": true, "connection": ["kind": "notRunning"],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator",
+        "An AI assistant for Telegram that works on this Mac, in its own virtual machine. It reads, writes and acts in Telegram by the rules you set.",
+        "Install Dictator", "Checking…",
+        "Telegram downloads the newest Dictator from its update channel, checks that Telegram signed it and puts it in Applications.",
+    ], " "))
+    expect(element("install").exists && element("install").disabled)
+    expect(!element("update").exists)
+    expect(!element("uninstall").exists)
+    handle("open", args: ["install"])
+    handle("open", args: ["check"])
+    expectCall("dictator.install", count: 0)
+    expectCall("dictator.check", count: 0)
+}
+
+test "Downloading" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "downloading", "progress": 30], "notice": nil,
+        "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Online", "Open Dictator", "Check for Updates", "Downloading 30%",
+        "ON THIS MAC", "App", "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator",
+        "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && element("uninstall").disabled)
+    tap("open")
+    tap("app")
+    tap("data")
+    handle("open", args: ["check"])
+    handle("open", args: ["update"])
+    handle("open", args: ["uninstall"])
+    handle("uninstallConfirmed")
+    expectCall("dictator.open", args: [])
+    expectCall("dictator.showInFinder", args: [false])
+    expectCall("dictator.showInFinder", args: [true])
+    expectCall("dictator.check", count: 0)
+    expectCall("dictator.update", count: 0)
+    expectCall("ui.confirm", count: 0)
+    expectCall("dictator.uninstall", count: 0)
+}
+
+test "Zero progress" {
+    set(installer: [
+        "app": nil,
+        "task": ["kind": "downloading", "progress": 0], "notice": nil,
+        "enabled": true, "connection": ["kind": "notRunning"],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator",
+        "An AI assistant for Telegram that works on this Mac, in its own virtual machine. It reads, writes and acts in Telegram by the rules you set.",
+        "Install Dictator", "Downloading 0%",
+        "Telegram downloads the newest Dictator from its update channel, checks that Telegram signed it and puts it in Applications.",
+    ], " "))
+    expect(element("install").exists && element("install").disabled)
+    expect(!element("update").exists)
+    expect(!element("uninstall").exists)
+    handle("open", args: ["install"])
+    expectCall("dictator.install", count: 0)
+}
+
+test "Installing" {
+    set(installer: [
+        "app": nil,
+        "task": ["kind": "installing"], "notice": nil,
+        "enabled": true, "connection": ["kind": "notRunning"],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator",
+        "An AI assistant for Telegram that works on this Mac, in its own virtual machine. It reads, writes and acts in Telegram by the rules you set.",
+        "Install Dictator", "Installing…",
+        "Telegram downloads the newest Dictator from its update channel, checks that Telegram signed it and puts it in Applications.",
+    ], " "))
+    expect(element("install").exists && element("install").disabled)
+    expect(!element("update").exists)
+    expect(!element("uninstall").exists)
+    handle("open", args: ["install"])
+    expectCall("dictator.install", count: 0)
+}
+
+test "Quitting" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "quitting"], "notice": ["build": 43, "kind": "available", "sizeText": "10 MB", "version": "1.3"],
+        "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Online", "Open Dictator", "Check for Updates",
+        "Quitting Dictator…",
+        "Dictator 1.3 (43) is available. Updating quits Dictator, replaces it and opens it again.", "ON THIS MAC",
+        "App", "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator",
+        "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && element("uninstall").disabled)
+    handle("open", args: ["update"])
+    handle("open", args: ["check"])
+    expectCall("dictator.update", count: 0)
+    expectCall("dictator.check", count: 0)
+}
+
+test "Removing" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "removing"], "notice": nil,
+        "enabled": false, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running", "Open Dictator", "Check for Updates", "Moving to the Trash…",
+        "ON THIS MAC", "App", "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator",
+        "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && element("uninstall").disabled)
+    handle("open", args: ["uninstall"])
+    handle("uninstallConfirmed")
+    expectCall("ui.confirm", count: 0)
+    expectCall("dictator.uninstall", count: 0)
+}
+
+test "Managed update" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "idle"], "notice": ["build": 43, "kind": "available", "sizeText": "10 MB", "version": "1.3"],
+        "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Online", "Open Dictator", "Update to 1.3 (43)", "10 MB",
+        "Check for Updates", "Update available",
+        "Dictator 1.3 (43) is available. Updating quits Dictator, replaces it and opens it again.", "ON THIS MAC",
+        "App", "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator",
+        "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(element("update").exists && !element("update").disabled)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+    tap("open")
+    tap("update")
+    tap("check")
+    tap("app")
+    tap("data")
+    tap("uninstall")
+    handle("uninstallConfirmed")
+    expectCall("dictator.open", args: [])
+    expectCall("dictator.update", args: ["releaseOpening", 43])
+    expectCall("dictator.check", args: [])
+    expectCall("dictator.showInFinder", args: [false])
+    expectCall("dictator.showInFinder", args: [true])
+    expectCall("ui.confirm", args: ["uninstallConfirmed", "Uninstall Dictator?", "Dictator quits and moves to the Trash. Its data and virtual machine stay on this Mac.", "Uninstall"])
+    expectCall("dictator.uninstall", args: [])
+}
+
+test "Unmanaged update" {
+    set(installer: [
+        "app": [
+            "build": parseInt("9007199254740993"),
+            "path": "/Users/test/Applications/إملاء 👩🏽‍💻.app",
+            "running": true,
+            "version": "إصدار تجريبي طويل جدًا لاختبار اتجاه النص مع Dictator وشكل رقم البناء",
+        ],
+        "task": ["kind": "idle"], "notice": ["build": 44, "kind": "available", "sizeText": nil, "version": "نسخة %d 🪿"],
+        "enabled": true, "connection": ["kind": "unreachable"],
+        "managesApp": false, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator",
+        "Version إصدار تجريبي طويل جدًا لاختبار اتجاه النص مع Dictator وشكل رقم البناء (9007199254740993)",
+        "Running · Offline", "Open Dictator", "Update to نسخة %d 🪿 (44)", "Check for Updates", "Update available",
+        "Dictator نسخة %d 🪿 (44) is available. Telegram opens the release so you can download it and replace the copy in Applications.",
+        "ON THIS MAC", "App", "~/Applications/إملاء 👩🏽‍💻.app",
+        "To remove Dictator, quit it and move it from Applications to the Trash. Its data and virtual machine stay on this Mac.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(element("update").exists && !element("update").disabled)
+    expect(element("check").exists && !element("check").disabled)
+    expect(!element("uninstall").exists)
+    tap("open")
+    tap("update")
+    tap("check")
+    tap("app")
+    handle("uninstallConfirmed")
+    expectCall("dictator.open", args: [])
+    expectCall("dictator.update", args: ["releaseOpening", 44])
+    expectCall("dictator.check", args: [])
+    expectCall("dictator.showInFinder", args: [false])
+    expectCall("dictator.uninstall", count: 0)
+}
+
+test "Negative size" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "idle"], "notice": ["build": 0, "kind": "available", "sizeText": nil, "version": ""],
+        "enabled": true, "connection": ["kind": "notRunning"],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Off", "Open Dictator", "Update to  (0)", "Check for Updates",
+        "Update available", "Dictator  (0) is available. Updating quits Dictator, replaces it and opens it again.",
+        "ON THIS MAC", "App", "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator",
+        "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(element("update").exists && !element("update").disabled)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+    tap("update")
+    expectCall("dictator.update", args: ["releaseOpening", 0])
+}
+
+test "Local build" {
+    set(installer: [
+        "app": ["build": 1, "path": "/Users/test/Applications/Dictator.app", "running": false, "version": ""],
+        "task": ["kind": "idle"], "notice": ["kind": "local"],
+        "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version  · Local build", "Not running", "Open Dictator", "Check for Updates", "Up to date",
+        "Dictator is up to date. This copy was built on this Mac, so Telegram doesn't replace it with a published build.",
+        "ON THIS MAC", "App", "~/Applications/Dictator.app", "Data and VM",
+        "~/Library/Application Support/Dictator", "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+    tap("app")
+    expectCall("dictator.showInFinder", args: [false])
+}
+
+test "Up to date" {
+    set(installer: [
+        "app": ["build": 0, "path": "/Users/test-other/Dictator.app", "running": true, "version": "0"],
+        "task": ["kind": "idle"], "notice": ["kind": "upToDate"],
+        "enabled": true, "connection": ["kind": "notRunning"],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 0 · Local build", "Running · Off", "Open Dictator", "Check for Updates", "Up to date",
+        "Dictator is up to date.", "ON THIS MAC", "App", "/Users/test-other/Dictator.app", "Data and VM",
+        "~/Library/Application Support/Dictator", "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+    tap("check")
+    expectCall("dictator.check", args: [])
+}
+
+test "Removed" {
+    set(installer: [
+        "app": nil,
+        "task": ["kind": "idle"], "notice": ["kind": "uninstalled"],
+        "enabled": true, "connection": ["kind": "notRunning"],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator",
+        "An AI assistant for Telegram that works on this Mac, in its own virtual machine. It reads, writes and acts in Telegram by the rules you set.",
+        "Install Dictator", "Dictator was moved to the Trash.",
+    ], " "))
+    expect(element("install").exists && !element("install").disabled)
+    expect(!element("update").exists)
+    expect(!element("uninstall").exists)
+}
+
+test "Installed notice" {
+    set(installer: [
+        "app": ["build": -1, "path": "/Users/test", "running": true, "version": "Dev"],
+        "task": ["kind": "idle"], "notice": ["kind": "installed", "title": ""],
+        "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": false, "phase": "ready", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version Dev · Local build", "Running · Not connected", "Open Dictator", "Check for Updates",
+        "Dictator  is installed.", "ON THIS MAC", "App", "/Users/test", "Data and VM",
+        "~/Library/Application Support/Dictator", "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+}
+
+test "Updated notice" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "idle"], "notice": ["kind": "updated", "title": "نص تم تحديثه (٥٢)"],
+        "enabled": true, "connection": ["hasKey": false, "kind": "connected", "paired": true, "phase": "ready", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Choose a Model", "Open Dictator", "Check for Updates",
+        "Up to date", "Dictator was updated to نص تم تحديثه (٥٢).", "ON THIS MAC", "App",
+        "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator", "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+}
+
+test "Failed notice" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "idle"], "notice": ["kind": "failed", "title": "Could not open «إملاء»."],
+        "enabled": true, "connection": ["hasKey": false, "kind": "connected", "paired": true, "phase": "failed", "ready": true, "signInEnded": true],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Sign In Again", "Open Dictator", "Check for Updates",
+        "Could not open «إملاء».", "ON THIS MAC", "App", "/Applications/Dictator.app", "Data and VM",
+        "~/Library/Application Support/Dictator", "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+    handle("open", args: ["update"])
+    expectCall("dictator.update", count: 0)
+}
+
+test "Connecting" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "idle"], "notice": nil,
+        "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "ready", "ready": false, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Connecting", "Open Dictator", "Check for Updates", "ON THIS MAC",
+        "App", "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator",
+        "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+}
+
+test "Unknown phase" {
+    set(installer: [
+        "app": ["build": 42, "path": "/Applications/Dictator.app", "running": true, "version": "1.2"],
+        "task": ["kind": "idle"], "notice": nil,
+        "enabled": true, "connection": ["hasKey": true, "kind": "connected", "paired": true, "phase": "stopped", "ready": true, "signInEnded": false],
+        "managesApp": true, "dataPath": "/Users/test/Library/Application Support/Dictator", "homePath": "/Users/test",
+    ])
+    expect(element("").text == join([
+        "Dictator", "Version 1.2 (42)", "Running · Connecting", "Open Dictator", "Check for Updates", "ON THIS MAC",
+        "App", "/Applications/Dictator.app", "Data and VM", "~/Library/Application Support/Dictator",
+        "Uninstall Dictator",
+        "Dictator is moved to the Trash. Its data and virtual machine stay on this Mac, so installing it again picks up where you left off.",
+    ], " "))
+    expect(!element("install").exists)
+    expect(!element("update").exists)
+    expect(element("check").exists && !element("check").disabled)
+    expect(element("data").exists && !element("data").disabled)
+    expect(element("uninstall").exists && !element("uninstall").disabled)
+}

@@ -11,8 +11,6 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import Localization
-import CommunityUI
-import ShareUI
 
 final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     let rows: [PeerInfoRowItem]
@@ -25,6 +23,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     let locationIndex: Int?
     let addressOnlyIndex: Int?
     var infoRows: [TextAndLabelItem] { rows.compactMap { $0 as? TextAndLabelItem } }
+    var sectionTextRows: [PeerInfoSectionTextItem] { rows.compactMap { $0 as? PeerInfoSectionTextItem } }
     let context: any AccountContextProtocol
     let environment: LoomUIEnvironment
     let aboutIndex: Int?
@@ -225,17 +224,12 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         return record
     }
 
-    func record(resizeDuration: Double, profileText: PeerInfoProfileRowText, scale: CGFloat) -> Value {
-        let record: Value
+    func record(profileText: PeerInfoProfileRowText, scale: CGFloat) -> Value {
         if usesHostedRowText {
-            record = makeRecord(profileText: profileText, scale: scale)
-        } else {
-            profileText.reset()
-            record = self.record()
+            return makeRecord(profileText: profileText, scale: scale)
         }
-        guard resizeDuration > 0, case var .record(fields) = record else { return record }
-        fields["resizeDuration"] = .double(resizeDuration)
-        return .record(fields)
+        profileText.reset()
+        return record()
     }
 
     override var height: CGFloat {
@@ -330,6 +324,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         guard takesAppearance, self.appearance != appearance else { return false }
         self.appearance = appearance
         infoRows.forEach { $0.updateProfileText(appearance) }
+        sectionTextRows.forEach { $0.updateProfileText(appearance) }
         measureActionTitles()
         cachedRecord = nil
         return true

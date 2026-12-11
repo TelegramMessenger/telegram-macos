@@ -59,7 +59,8 @@ final class ChatListMoveMotionTests: XCTestCase {
         let source = try String(contentsOf: url, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatList.rows") { _, _, _ in {} }
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                     modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent()))
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
         let view = LoomView(document: document, context: context, frame: viewport, images: Avatars(), trust: .app, rendersInitially: false)

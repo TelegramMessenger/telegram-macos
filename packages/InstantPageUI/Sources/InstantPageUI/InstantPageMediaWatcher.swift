@@ -4,7 +4,8 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
 
 final class InstantPageMediaWatcher {
     private final class Memory {

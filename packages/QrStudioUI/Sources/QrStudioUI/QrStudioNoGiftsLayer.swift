@@ -1,6 +1,6 @@
 import Foundation
 import Cocoa
-import TelegramMedia
+import LottiePlayer
 import LoomCore
 import LoomUI
 

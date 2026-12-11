@@ -8,7 +8,9 @@ import SwiftSignalKit
 import ChatModeTypes
 import InputTextView
 import Localization
-import PremiumUI
+import FeatureNavigation
+import InputDataUI
+import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -639,7 +641,7 @@ public class ChatEmptyPeerView: HostedRowView {
             view.scaleOnClick = true
             view.set(handler: { [weak item, weak view] _ in
                 if let context = item?.chatInteraction.interactionContext {
-                    prem(with: PremiumBoardingController(context: context, source: .business_intro), for: context.window, morphSource: { view })
+                    AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .businessIntro, false, nil, { view }))
                 }
             }, for: .Click)
             self.addSubview(view)
@@ -663,7 +665,7 @@ public class ChatEmptyPeerView: HostedRowView {
             button.scaleOnClick = true
             button.set(handler: { [weak self, weak button] _ in
                 if let context = (self?.item as? ChatEmptyPeerItem)?.chatInteraction.interactionContext {
-                    prem(with: PremiumBoardingController(context: context), for: context.window, morphSource: { button })
+                    AppActions.perform(.featureShowPremiumBoardingPrompt, context, (context.window, .settings, false, nil, { button }))
                 }
             }, for: .Click)
             bgView.addSubview(button)

@@ -3,20 +3,20 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import HiddenChats
-
+import HiddenChatHooks
+import InputDataUI
 func peerInfoMainPeer(_ view: PeerView, context: any AccountContextProtocol) -> Peer? {
     guard let peer = peerViewMainPeer(view) else {
         return nil
     }
-    if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peer.id) {
-        return hiddenChatsStrangerPeer(peer)
+    if FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(peer.id) {
+        return FeatureHiddenChatsHooks.strangerPeer(peer)
     }
     return peer
 }
 
 func visibleCommonGroupsCount(context: any AccountContextProtocol, peerId: PeerId) -> Signal<Int32?, NoError> {
-    let hiddenChats = HiddenChatsContext.context(for: context.account)
+    let hiddenChats = FeatureHiddenChatsHooks.context(for: context.account)
     let account = context.account
     return hiddenChats.visibility
     |> map { !$0.isPrivate && $0.hiddenPeerIds.isEmpty }

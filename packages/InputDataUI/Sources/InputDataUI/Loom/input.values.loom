@@ -42,7 +42,7 @@ VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         Text(v.title).font(.row).color(.text).lineLimit(1)
                         Spacer()
-                    }.pixelCenter("round").padding(h: 20).frame(height: 40).fillWidth().border(.separator, bottom: 1)
+                    }.pixelCenter("round").padding(h: pageInset).frame(height: 40).fillWidth().border(.separator, bottom: 1)
                         .pressColor(.highlight).accessibility(v.title, role: "button").id("value-" + index)
                         .onTap { emit("pick", index) }
                 }

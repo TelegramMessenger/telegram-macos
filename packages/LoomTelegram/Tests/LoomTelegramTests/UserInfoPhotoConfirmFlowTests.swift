@@ -46,7 +46,10 @@ final class UserInfoPhotoConfirmFlowTests: XCTestCase {
 
     private func preview(name: String, proposed: String = "contactPhoto:proposed") -> Value {
         .record([
-            "name": .string(name),
+            "firstName": .string(name),
+            "lastName": .null,
+            "phone": .null,
+            "anonymous": .bool(false),
             "current": .string("contactPhoto:current"),
             "proposed": .string(proposed),
         ])

@@ -1,0 +1,116 @@
+test "loading keeps the preview skeleton and ignores input" {
+    scenario("loading")
+    expect(element("theme_preview").frame.height == 176)
+    expect(element("theme_list").frame.height == 99)
+    expect(element("theme_accent_list").frame.height == 60)
+    expect(element("theme_wallpaper").exists)
+    expect(!element("theme.dayClassic").exists && !element("dock_icon").exists)
+    expect(element("theme_font_family").text == "Font")
+    expect(element("theme_auto_night").text == "Auto-Night Mode")
+    handle("open", args: ["theme_wallpaper"])
+    handle("toggle", args: ["theme_night_mode"])
+    handle("select", args: ["theme_text_size", 3])
+    handle("rightButton")
+    expectCall("appearance.chatBackground", count: 0)
+    expectCall("appearance.toggleDark", count: 0)
+    expectCall("appearance.fontSize", count: 0)
+    expectCall("ui.menu", count: 0)
+}
+
+test "a classic theme with no saved themes or dock icons keeps the built-in order" {
+    expect(element("theme.monochrome").text == "Dictator")
+    expect(element("theme.dayClassic").text == "Day Classic")
+    expect(element("theme.monochrome").frame.x < element("theme.dayClassic").frame.x)
+    expect(element("theme.dayClassic").frame.x < element("theme.day").frame.x)
+    expect(element("theme.day").frame.x < element("theme.nightAccent").frame.x)
+    expect(element("theme.nightAccent").frame.x < element("theme.system").frame.x)
+    expect(element("theme_accent_list").visible && !element("dock_icon").exists)
+    expect(!element("theme_wallpaper").exists && !element("theme_monochrome_content").exists)
+    expect(element("theme_font_family").text == "Font System")
+    expect(element("theme_auto_night").text == "Auto-Night Mode Disabled")
+    handle("select", args: ["theme_text_size", 2])
+    expectCall("appearance.fontSize", args: [13])
+}
+
+test "one saved theme preserves its long RTL title and creator menu" {
+    scenario("single")
+    expect(element("theme.c7").text == "سمة المساء الطويلة جدًا لإعدادات المظهر — مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر ")
+    expect(element("theme.system").frame.x < element("theme.c7").frame.x)
+    expect(element("theme_preview").frame.height == 1)
+    expect(!element("theme_accent_list").exists)
+    expect(element("theme_auto_night").text == "Auto-Night Mode Scheduled")
+    expect(element("dock_icon").frame.height == 140)
+    handle("open", args: ["c7"])
+    expectCall("appearance.pickTheme", args: ["c7"])
+    handle("menu", args: ["c7"])
+    expectCall("ui.menu", args: ["themeMenu", [
+        ["title": "Edit", "id": "edit", "icon": "menu_edit"],
+        ["title": "Share", "id": "share", "icon": "menu_share"],
+        ["separator": true],
+        ["title": "Remove", "id": "remove", "destructive": true, "icon": "menu_delete"]
+    ]])
+    handle("themeMenu", args: ["remove"])
+    expectCall("ui.confirm", args: ["removeConfirmed", "Theme", "Are you sure you want to remove this theme?", "Remove"])
+    handle("removeConfirmed")
+    expectCall("appearance.removeTheme", args: ["c7"])
+}
+
+test "cloud accents stay in the swatch strip and share by swatch ID" {
+    scenario("many")
+    expect(element("theme.c5").exists && element("theme.c5").text == "")
+    expect(element("theme.c5").frame.x < element("theme.c7").frame.x)
+    expect(!element("theme.c13").exists && !element("theme.c20").exists)
+    expect(!element("theme.c9223372036854775807").exists)
+    expect(element("theme_font_family").text == "Font Rounded")
+    expect(element("theme_auto_night").text == "Auto-Night Mode System")
+    expect(element("theme_accent_list").frame.height == 60)
+    handle("menu", args: ["dayClassic"])
+    expectCall("ui.menu", args: ["themeMenu", [
+        ["title": "Edit", "id": "edit", "icon": "menu_edit"],
+        ["title": "Share", "id": "share", "icon": "menu_share"],
+        ["separator": true],
+        ["title": "Remove", "id": "remove", "destructive": true, "icon": "menu_delete"]
+    ]])
+    set(pendingTheme: "a8")
+    handle("themeMenu", args: ["share"])
+    expectCall("appearance.shareTheme", args: ["a8"])
+}
+
+test "six dock icons use two grid rows" {
+    scenario("many")
+    expect(element("dock_icon").frame.height == 210)
+}
+
+test "an active theme missing from the saved list is appended unchanged" {
+    scenario("missing")
+    expect(element("theme.monochromeDark").exists && !element("theme.monochrome").exists)
+    expect(element("theme.c5").frame.x < element("theme.c-11").frame.x)
+    expect(element("theme.c-11").text == "Missing from saved themes")
+    expect(!element("theme_accent_list").exists)
+    expect(element("dock_icon").frame.height == 140)
+    handle("open", args: ["c-11"])
+    expectCall("appearance.pickTheme", args: ["c-11"])
+}
+
+test "monochrome dark shows the content switch and keeps the dark palette last" {
+    scenario("dark")
+    expect(element("theme.system").frame.x < element("theme.monochromeDark").frame.x)
+    expect(!element("theme.monochrome").exists && !element("theme.c20").exists)
+    expect(element("theme_monochrome_content").text == "Monochrome")
+    expect(!element("theme_accent_list").exists && !element("dock_icon").exists)
+    handle("toggle", args: ["theme_monochrome_content"])
+    expectCall("appearance.monochrome", args: [true])
+    handle("select", args: ["theme_text_size", 7])
+    expectCall("appearance.fontSize", args: [18])
+}
+
+test "112 saved themes render newest first and retain their original IDs" {
+    scenario("longList")
+    expect(element("theme.c212").text == "Theme 112")
+    expect(element("theme.c211").text == "Theme 111")
+    expect(element("theme.c101").text == "Theme 1")
+    expect(element("theme.c212").frame.x < element("theme.c211").frame.x)
+    expect(element("theme.c211").frame.x < element("theme.c101").frame.x)
+    handle("open", args: ["c212"])
+    expectCall("appearance.pickTheme", args: ["c212"])
+}

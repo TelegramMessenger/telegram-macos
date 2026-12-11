@@ -1,6 +1,5 @@
 import AppAnalytics
 import ChatHistoryModel
-import ChatUI
 import InputDataUI
 import Postbox
 import SwiftSignalKit
@@ -9,7 +8,7 @@ import TelegramCore
 import TelegramUtils
 import TGUIKit
 
-public func PeerMediaListLoomController(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, tags: MessageTags, chatInteraction: ChatInteraction, search: PeerMediaListSearch, profileTheme: Signal<PeerMediaProfileColors?, NoError>, analyticsContext: AnalyticsContext) -> LoomScreenController? {
+public func PeerMediaListLoomController(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, tags: MessageTags, chatInteraction: any PeerMediaChatInteraction, search: PeerMediaListSearch, profileTheme: Signal<PeerMediaProfileColors?, NoError>, analyticsContext: AnalyticsContext) -> LoomScreenController? {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let fileEnvironment = tags == .file ? environment.derived {
         var context = environment.refreshTheme()

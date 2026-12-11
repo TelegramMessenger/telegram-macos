@@ -38,9 +38,11 @@ func draftEmoji(reaction, builtins) {
     return ["fileId": id, "text": reaction.customId != nil ? "🤡" : (reaction.emoji ?? "")]
 }
 
+func activeReactions() = filter(available, entry => entry.enabled != false)
+
 func initialEmojis() {
-    let builtins = groupBy(filter(available, entry => entry.reaction.emoji != nil), entry => entry.reaction.emoji)
-    let reactions = allowed == "all" || allowed == "empty" ? map(available, "reaction") : (allowed ?? [])
+    let builtins = groupBy(filter(activeReactions(), entry => entry.reaction.emoji != nil), entry => entry.reaction.emoji)
+    let reactions = allowed == "all" || allowed == "empty" ? map(activeReactions(), "reaction") : (allowed ?? [])
     let matches = map(reactions, reaction => draftEmoji(reaction, builtins))
     let star = paid == true ? [["fileId": paidId, "text": "⭐"]] : []
     return star + filter(matches, item => item.fileId != nil && item.text != "")
@@ -155,7 +157,7 @@ FillScreen(bottom: 20) {
         if enabled {
             SectionGap()
             if boostLevel != nil && customCount() > boostLevel {
-                Text(l10n("ChannelReactions.LevelRequired", customCount())).font(.caption).color(.red).padding(leading: 34, top: 4, bottom: 7, trailing: 20)
+                Text(l10n("ChannelReactions.LevelRequired", customCount())).font(.caption).color(.red).padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
             }
             Card {
                 ReactionInputRow(text: $text, id: "emojies", entities: entities, placeholder: l10n("ChannelReactions.Placeholder"), level: boostLevel, builtin: builtinIds + [paidId])

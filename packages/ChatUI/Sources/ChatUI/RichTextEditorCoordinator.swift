@@ -5,7 +5,7 @@ import SwiftSignalKit
 import UniformTypeIdentifiers
 import TelegramCore
 import Postbox
-import RichTextEditorUI
+import RichTextEditorViews
 import RichTextEditorCore
 import InAppSettings
 import TelegramMediaResources
@@ -16,13 +16,31 @@ import TelegramMedia
 import TelegramMediaUtils
 import ChatHistoryModel
 import AlertsUI
-import FilePanels
+import FilePanelHooks
 import InputDataUI
 import InputTextView
-import InstantPageUI
+import InstantPageRendering
 import LocalAnimations
 import InputView
 import LoomCore
+
+@available(macOS 12, *)
+extension InstantPageV2SlideshowView: MediaGroupSliderSelectionProviding {}
+
+@available(macOS 12, *)
+extension ChatInteractiveContentView: RichTextMediaBlockResizing {
+    public func resizeMediaBlock(toWidth width: CGFloat, maxHeight: CGFloat) -> Bool {
+        guard let media = media, parent == nil, parameters?.forceSpoiler != true else { return false }
+        var size = RichTextEditorCoordinator.mediaContentSize(media: media, width: width)
+        size.height = min(size.height, maxHeight)
+        parameters?.makeLabelsForWidth(width)
+        cachesImageTransform = false
+        setContent(size: size, animated: false)
+        update(size: size)
+        layout()
+        return true
+    }
+}
 
 @available(macOS 12, *)
 public final class RichTextEditorCoordinator {
@@ -179,7 +197,7 @@ public final class RichTextEditorCoordinator {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
-        filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], allowMultiple: false, for: context.window, analyticsContext: origin, completion: { [editor] paths in
+        FeatureFilePanelsHooks.filePanel(with: ["mp3", "m4a", "aac", "flac", "ogg", "wav", "opus"], allowMultiple: false, for: context.window, analyticsContext: origin, completion: { [editor] paths in
             let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
             let analyticsPresentation = current.beginPresentation()
             defer { analyticsPresentation.end() }
@@ -203,38 +221,45 @@ public final class RichTextEditorCoordinator {
         }
     }
 
+    fileprivate static func mediaContentSize(media: Media, width: CGFloat) -> NSSize {
+        if let file = media as? TelegramMediaFile, file.isVideo,
+           let dimensions = file.dimensions?.size, dimensions.width > 0, dimensions.height > 0 {
+            return NSMakeSize(width, floor(width * dimensions.height / dimensions.width))
+        } else if media is TelegramMediaMap {
+            return NSMakeSize(width, floor(width * (120.0 / 320.0)))
+        } else if let image = media as? TelegramMediaImage,
+                  let dimensions = image.representations.last?.dimensions.size, dimensions.width > 0, dimensions.height > 0 {
+            return NSMakeSize(width, floor(width * dimensions.height / dimensions.width))
+        } else {
+            return ChatLayoutUtils.contentSize(for: media, with: width)
+        }
+    }
+
     public static func makeMediaContentView(media: Media, width: CGFloat, spoiler: Bool = false, context: any AccountContextProtocol, interaction: ChatInteraction) -> NSView {
         let parameters: ChatMediaLayoutParameters
-        let size: NSSize
+        let size = mediaContentSize(media: media, width: width)
         if let file = media as? TelegramMediaFile {
             parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: false, chatInteraction: interaction,
                                                           presentation: .make(theme: theme), automaticDownload: true,
                                                           isIncoming: false, autoplayMedia: AutoplayMediaPreferences.defaultSettings)
-            if file.isVideo, let dim = file.dimensions?.size, dim.width > 0, dim.height > 0 {
-                size = NSMakeSize(width, floor(width * dim.height / dim.width))
-            } else {
-                size = ChatLayoutUtils.contentSize(for: media, with: width)
-            }
         } else if let map = media as? TelegramMediaMap {
-            let mapSize = NSMakeSize(width, floor(width * (120.0 / 320.0)))
-            var pw = max(1, Int(mapSize.width * 2)); var ph = max(1, Int(mapSize.height * 2))
+            var pw = max(1, Int(size.width * 2)); var ph = max(1, Int(size.height * 2))
             let maxW = 1280
             if pw > maxW { ph = Int(CGFloat(ph) * CGFloat(maxW) / CGFloat(pw)); pw = maxW }
             let resource = MapSnapshotMediaResource(latitude: map.latitude, longitude: map.longitude, width: Int32(pw), height: Int32(ph), zoom: 15)
             parameters = ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: .make(theme: theme),
-                                                      automaticDownload: true, execute: {}, imageSize: mapSize)
-            size = mapSize
-        } else if let image = media as? TelegramMediaImage,
-                  let dim = image.representations.last?.dimensions.size, dim.width > 0, dim.height > 0 {
-            parameters = ChatMediaLayoutParameters(presentation: .make(theme: theme), media: media)
-            size = NSMakeSize(width, floor(width * dim.height / dim.width))
+                                                      automaticDownload: true, execute: {}, imageSize: size)
         } else {
             parameters = ChatMediaLayoutParameters(presentation: .make(theme: theme), media: media)
-            size = ChatLayoutUtils.contentSize(for: media, with: width)
         }
         parameters.makeLabelsForWidth(width)
         parameters.forceSpoiler = spoiler
-        let view = ChatLayoutUtils.contentNode(for: media).init(frame: NSRect(origin: .zero, size: size))
+        let view: ChatMediaContentView
+        if media is TelegramMediaImage {
+            view = RichTextEditorImageContentView(frame: NSRect(origin: .zero, size: size))
+        } else {
+            view = ChatLayoutUtils.contentNode(for: media).init(frame: NSRect(origin: .zero, size: size))
+        }
         view.update(with: media, size: size, context: context, parent: nil, parameters: parameters, animated: false)
         return view
     }
@@ -272,6 +297,8 @@ public final class RichTextEditorCoordinator {
         if height <= 0 { height = 240 }
         let size = NSMakeSize(width, height)
         let view = existingView ?? InstantPageV2SlideshowView(frame: CGRect(origin: .zero, size: size))
+        let previousIndex = view.currentMediaIndex
+        let previousMedia = view.currentMedia
         view.setFrameSize(size)
         view.cornerRadius = 0
         view.configure(medias: medias, context: context, config: { media, _, index, _ in
@@ -283,6 +310,13 @@ public final class RichTextEditorCoordinator {
             parameters.forceSpoiler = spoilers.indices.contains(index) && spoilers[index]
             return (parent, parameters)
         }, size: size)
+        if let previousIndex {
+            let index = previousMedia.flatMap { previous in
+                (medias.first(where: { $0.index == previousIndex && $0.media.isEqual(to: previous) })
+                    ?? medias.first(where: { $0.media.isEqual(to: previous) }))?.index
+            } ?? medias.last(where: { $0.index <= previousIndex })?.index ?? medias[0].index
+            view.selectMedia(at: index)
+        }
         return view
     }
 
@@ -534,12 +568,14 @@ public final class RichTextEditorCoordinator {
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
         let isGroup = (ctx.kind == .collage || ctx.kind == .slider)
+        guard let tileIndex = editor.mediaTileIndex(forBlock: ctx.blockID, controlIndex: tileIndex) else { return }
         let tileArg: Int? = isGroup ? tileIndex : nil
-        let mediaID = editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg)
-        let isImage = mediaID.flatMap { cache.media[$0] as? TelegramMediaImage } != nil
-        let isVideo = (mediaID.flatMap { cache.media[$0] as? TelegramMediaFile })?.isVideo == true
+        guard let mediaID = editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg) else { return }
+        let isImage = cache.media[mediaID] is TelegramMediaImage
+        let isVideo = (cache.media[mediaID] as? TelegramMediaFile)?.isVideo == true
         var items: [ContextMenuItem] = []
-        if isImage, let mid = mediaID {
+        if isImage {
+            let mid = mediaID
             items.append(ContextMenuItem(L.richTextEditor.edit, handler: {
                 presentMediaEditor(editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup, mediaID: mid,
                                    accountContext: context, cache: cache, disposable: disposable, analyticsContext: analyticsContext)
@@ -548,15 +584,17 @@ public final class RichTextEditorCoordinator {
         if isImage || isVideo {
             let on = editor.isMediaSpoiler(blockID: ctx.blockID, tileIndex: tileArg)
             items.append(ContextMenuItem(on ? L.previewSender.spoilerTooltipDisable : L.previewSender.spoilerTooltipEnable, handler: {
+                guard editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg) == mediaID else { return }
                 editor.makeEditorFirstResponder()
                 editor.setMediaSpoiler(blockID: ctx.blockID, tileIndex: tileArg, spoiler: !on)
             }, state: on ? .on : nil, itemImage: (on ? MenuAnimation.menu_eye : MenuAnimation.menu_eye_slash).value))
         }
         items.append(ContextMenuItem(L.richTextEditor.replace, handler: {
-            presentReplacePicker(editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup,
+            presentReplacePicker(editor, ctx: ctx, tileIndex: tileIndex, isGroup: isGroup, originalMediaID: mediaID,
                                  accountContext: context, cache: cache, disposable: disposable, analyticsContext: analyticsContext)
         }, itemImage: MenuAnimation.menu_shared_media.value))
         items.append(ContextMenuItem(L.richTextEditor.delete, handler: {
+            guard editor.mediaID(forBlock: ctx.blockID, tileIndex: tileArg) == mediaID else { return }
             if isGroup { editor.makeEditorFirstResponder(); editor.removeCollageTile(groupID: ctx.blockID, index: tileIndex) }
             else { editor.removeMediaBlock(blockID: ctx.blockID) }
         }, itemMode: .destruct, itemImage: MenuAnimation.menu_delete.value))
@@ -566,13 +604,13 @@ public final class RichTextEditorCoordinator {
     }
 
     private static func presentReplacePicker(_ editor: RichTextEditorView, ctx: MediaControlsContext,
-                                             tileIndex: Int, isGroup: Bool, accountContext context: any AccountContextProtocol,
+                                             tileIndex: Int, isGroup: Bool, originalMediaID: String, accountContext context: any AccountContextProtocol,
                                              cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let analyticsPresentation = origin.beginPresentation()
         defer { analyticsPresentation.end() }
         guard let window = editor.window,
-              let originalMediaID = editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) else { return }
+              editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == originalMediaID else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image, .movie]
         panel.allowsMultipleSelection = false
@@ -585,7 +623,8 @@ public final class RichTextEditorCoordinator {
             let analyticsPresentation = current.beginPresentation()
             defer { analyticsPresentation.end() }
             Analytics.shared.screens.hideStandalone(owner: panel)
-            guard resp == .OK, let url = panel.url else { return }
+            guard resp == .OK, let url = panel.url,
+                  editor.mediaID(forBlock: ctx.blockID, tileIndex: isGroup ? tileIndex : nil) == originalMediaID else { return }
             disposable.set(current.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: url.path, isFile: false),
                                                                                account: context.account, isSecretRelated: false)
                                                           |> deliverOnMainQueue).start(next: { [weak editor] media, _ in
@@ -701,4 +740,16 @@ private final class RichTextMenuIcon: NSView, AppMenuItemImageDrawable {
     func setColor(_ color: NSColor) { imageView.image = icon.precomposed(color) }
 
     func isEqual(to other: ContextMenuItem) -> Bool { false }
+}
+
+private final class RichTextEditorImageContentView: ChatInteractiveContentView {
+    private var appliedImageSize: NSSize?
+
+    override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+        super.updateLayout(size: size, transition: transition)
+        if media != nil, size.width > 0, size.height > 0, appliedImageSize != size {
+            appliedImageSize = size
+            update(size: size)
+        }
+    }
 }

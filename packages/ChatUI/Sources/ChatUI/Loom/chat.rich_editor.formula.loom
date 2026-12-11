@@ -46,7 +46,7 @@ Screen {
                     .fillWidth()
             }
         }
-        .padding(h: 14, v: 16)
+        .padding(h: rowInset, v: 16)
         .frame(minHeight: 60)
         .fillWidth()
         .id("preview")

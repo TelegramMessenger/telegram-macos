@@ -9,6 +9,7 @@ import TelegramUtils
 import TelegramMedia
 import InputView
 import InputTextView
+import InAppSettings
 import ChatModeTypes
 import LoomUI
 import UniqueGiftBackground
@@ -174,6 +175,14 @@ public struct StarsHooks {
     public var setReactionStatus: (any AccountContextProtocol, TelegramMediaFile, Peer, Int32, StarGift.UniqueGift) -> Void = { _, _, _, _, _ in }
     public var sendStarsReaction: (any AccountContextProtocol, MessageId, Int, TelegramPaidReactionPrivacy, NSRect?) -> Void = { _, _, _, _, _ in }
     public var forceSendStarReactions: (any AccountContextProtocol) -> Void = { _ in }
+    public var openPremiumLimitedGift: (any AccountContextProtocol, StarGift.Gift, Window) -> Void = { _, _, _ in }
+    public var openPremiumEmojiStatus: (any AccountContextProtocol, Window) -> Void = { _, _ in }
+    public var makePremiumBoardingFeaturesController: (any AccountContextProtocol, PremiumValue, PremiumPromoConfiguration, NSRect, @escaping () -> Void) -> ViewController? = { _, _, _, _, _ in nil }
+    public var makeGiftPromoSlideView: (NSSize) -> (view: NSView, setup: (any AccountContextProtocol, TelegramMediaFile?) -> Void)? = { _ in nil }
+    public var makePremiumDiamondSceneView: (CGRect, (any AccountContextProtocol)?) -> (view: NSView, setBackground: (NSColor) -> Void, updateLayout: (CGSize, ContainedViewLayoutTransition) -> Void)? = { _, _ in nil }
+    public var premiumValueIcon: (PremiumValue, Int) -> CGImage? = { _, _ in nil }
+    public var premiumValueTitleAndInfo: (PremiumValue, PremiumLimitConfig) -> (title: String, info: String) = { _, _ in ("", "") }
+    public var premiumValueIsBusiness: (PremiumValue) -> Bool = { _ in false }
     public var restrictGiftResaleToStars = false
 
     public func allowsGiftResaleListing(_ gift: StarGift.UniqueGift) -> Bool {

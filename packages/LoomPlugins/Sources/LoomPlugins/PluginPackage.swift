@@ -6,7 +6,7 @@ import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
-import LoomTelegram
+import LoomTelegramAddons
 import LoomAudioPayload
 import LoomModelPayload
 import LoomUI
@@ -37,15 +37,47 @@ public struct LoomPluginPackage {
     let signature: LoomPluginSignature?
     public let files: [String: Data]
     public let importedModels: [String: Data]
-    public let importedSounds: [String: Data]
+    public private(set) var importedSounds: [String: Data]
     private let localizations: [String: [String: String]]
     private let documentBinaries: [String: Data]
 
+    public var budget: LoomPluginBudget { .engine(manifest.minimumEngineVersion) }
+
     public var budgetSummary: [String: String] {
-        documentBinaries.compactMapValues { binary in
+        let budget = self.budget
+        return documentBinaries.compactMapValues { binary in
             guard let doc = try? Document(data: binary) else { return nil }
-            return "nodes=\(doc.nodes.count)/\(LoomPluginLimits.nodes) exprs=\(doc.exprs.count)/\(LoomPluginLimits.expressions) actions=\(doc.actions.count)/\(LoomPluginLimits.actions) sources=\(doc.sources.count)/\(LoomPluginLimits.sources) state=\(doc.state.count)/\(LoomPluginLimits.stateSlots) bytes=\(binary.count)/\(LoomPluginLimits.documentBytes)"
+            return "nodes=\(doc.nodes.count)/\(budget.nodes) exprs=\(doc.exprs.count)/\(budget.expressions) actions=\(doc.actions.count)/\(budget.actions) sources=\(doc.sources.count)/\(budget.sources) state=\(doc.state.count)/\(budget.stateSlots) bytes=\(binary.count)/\(budget.documentBytes)"
         }
+    }
+
+    func overruns(_ limits: LoomPluginBudget) -> [String] {
+        var found: [String] = []
+        let sourceFiles = files.filter { !$0.key.hasPrefix("assets/") && $0.key != "signature.json" }
+        if let (path, data) = sourceFiles.sorted(by: { $0.key < $1.key }).first(where: { $0.value.count > limits.sourceBytes }) {
+            found.append("\(path) at \(data.count) bytes (\(limits.sourceBytes) per source file)")
+        }
+        let total = files.values.reduce(0) { $0 + $1.count }
+        if total > limits.packageBytes { found.append("\(total) bytes in the package (\(limits.packageBytes))") }
+        let models = files.keys.filter(Self.isModelAsset).count
+        if models > limits.modelAssets { found.append("\(models) 3D models (\(limits.modelAssets))") }
+        for (name, payload) in importedModels.sorted(by: { $0.key < $1.key }) {
+            if let clips = try? ModelPreviewPayload.decode(payload, limits: .plugin).animations.count, clips > limits.modelClips {
+                found.append("\(clips) animation clips in \(name) (\(limits.modelClips))")
+            }
+        }
+        if let hashes = manifest.assetHashes, hashes.count > limits.assetHashes { found.append("\(hashes.count) assetHashes entries (\(limits.assetHashes))") }
+        let sounds = files.filter { Self.isAudioAsset($0.key) }
+        if sounds.count > limits.audioAssets { found.append("\(sounds.count) sounds (\(limits.audioAssets))") }
+        let soundBytes = sounds.values.reduce(0) { $0 + $1.count }
+        if soundBytes > limits.audioBytes { found.append("\(soundBytes) bytes of sounds (\(limits.audioBytes))") }
+        let decodedBytes = importedSounds.values.reduce(0) { $0 + $1.count }
+        if decodedBytes > limits.decodedAudioBytes { found.append("\(decodedBytes) bytes of decoded sounds (\(limits.decodedAudioBytes))") }
+        for (id, binary) in documentBinaries.sorted(by: { $0.key < $1.key }) {
+            if binary.count > limits.documentBytes { found.append("\(binary.count) compiled bytes in \(id) (\(limits.documentBytes))") }
+            if let doc = try? Document(data: binary), let overrun = limits.overrun(doc) { found.append("\(overrun) in \(id)") }
+        }
+        return found
     }
 
     public static let maxArchive = LoomAssetArchivePayload.maximumInputBytes
@@ -55,15 +87,11 @@ public struct LoomPluginPackage {
     public static let modelAssetExtensions = ModelPreviewLimits.pluginExtensions
     public static let maxModelAssetBytes = Int(ModelPreviewLimits.plugin.maxFileSize)
     public static let maxTotalModelAssetBytes = 6 * 1024 * 1024
-    public static let maxModelAssets = 16
     public static let maxImportedModelPayloadBytes = ModelPreviewLimits.plugin.maxPayloadBytes
     public static let maxTotalImportedModelPayloadBytes = 32 * 1024 * 1024
     public static let audioAssetExtensions = LoomAudioContainer.pluginExtensions
     public static let maxAudioAssetBytes = LoomAudioLimits.plugin.maxFileBytes
-    public static let maxTotalAudioAssetBytes = 6 * 1024 * 1024
-    public static let maxAudioAssets = 32
     public static let maxImportedAudioPayloadBytes = LoomAudioLimits.plugin.maxPayloadBytes
-    public static let maxTotalImportedAudioPayloadBytes = 48 * 1024 * 1024
 
     public static func compileIsolated(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
         guard LoomCompilerClient.isServiceBundled else { throw LoomPluginError.unavailable("Loom compiler service is missing") }
@@ -118,7 +146,7 @@ public struct LoomPluginPackage {
         try self.init(files: Self.readFiles(folder), development: development, verifier: verifier, compile: compile, importModel: importModel, decodeAudio: decodeAudio)
     }
 
-    static func readFiles(_ folder: URL) throws -> [String: Data] {
+    package static func readFiles(_ folder: URL) throws -> [String: Data] {
         let root = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard root >= 0 else { throw LoomPluginError.invalid("Package folder is unavailable") }
         defer { close(root) }
@@ -131,6 +159,10 @@ public struct LoomPluginPackage {
 
     public init(archive: Data, verifier: VerifySignature? = nil, compile: Compile? = nil, importModel: ImportModel? = nil, decodeAudio: DecodeAudio? = nil) throws {
         try self.init(files: LoomPluginArchive.files(archive), verifier: verifier, compile: compile, importModel: importModel, decodeAudio: decodeAudio)
+        let budget = self.budget
+        guard archive.count <= budget.packageBytes else {
+            throw budget.refusal("The archive is \(archive.count) bytes (limit \(budget.packageBytes))", fitsDoubled: true)
+        }
     }
 
     public init(files: [String: Data], development: Bool = false, verifier: VerifySignature? = nil, compile: Compile? = nil, importModel: ImportModel? = nil, decodeAudio: DecodeAudio? = nil) throws {
@@ -157,6 +189,8 @@ public struct LoomPluginPackage {
         try LoomPluginMetadata.require(Self.metadataInputs(files, signed: !development && verifier != nil))
         let manifest = try LoomPluginMetadata.decode(LoomPluginManifest.self, from: data, installed: installed)
         try manifest.validate()
+        let budget = LoomPluginBudget.engine(manifest.minimumEngineVersion)
+        try budget.admit(files: files)
         var localizations: [String: [String: String]] = [:]
         for (path, data) in files where path.hasPrefix("l10n/") && data.count <= Self.maxSource {
             let table: [String: String]
@@ -211,8 +245,8 @@ public struct LoomPluginPackage {
         guard modelPaths.isEmpty || manifest.requestedGrants.contains(LoomPluginManifest.modelAssetsPermission) else {
             throw LoomPluginError.denied("Declare assets.3d to bundle 3D models")
         }
-        guard modelPaths.count <= Self.maxModelAssets else {
-            throw LoomPluginError.budget("Plugin exceeds maximum of \(Self.maxModelAssets) 3D model assets")
+        guard modelPaths.count <= budget.modelAssets else {
+            throw budget.refusal("The package has \(modelPaths.count) 3D models (limit \(budget.modelAssets))", fitsDoubled: modelPaths.count <= LoomPluginBudget.doubled.modelAssets)
         }
         var totalRawBytes = 0
         let modelAssets = try modelPaths.map { path in
@@ -251,18 +285,22 @@ public struct LoomPluginPackage {
                 guard totalImportedBytes <= Self.maxTotalImportedModelPayloadBytes else {
                     throw LoomPluginError.budget("Total imported 3D payloads exceed size limit")
                 }
+                let clips: Int
                 do {
-                    _ = try ModelPreviewPayload.decode(payloadData, limits: .plugin)
+                    clips = try ModelPreviewPayload.decode(payloadData, limits: .plugin).animations.count
                 } catch ModelPreviewPayloadError.limitExceeded {
                     throw LoomPluginError.budget("Imported 3D model \(path) exceeds complexity limits")
                 } catch {
                     throw LoomPluginError.invalid("Imported 3D payload for \(path) is invalid")
                 }
+                guard clips <= budget.modelClips else {
+                    throw budget.refusal("3D model \(path) has \(clips) animation clips (limit \(budget.modelClips))", fitsDoubled: true)
+                }
                 let shortName = String(path.dropFirst("assets/".count))
                 imported[shortName] = payloadData
             }
         }
-        let sounds = try Self.importSounds(files: files, manifest: manifest, hasPackageIntegrity: hasPackageIntegrity, decode: decodeAudio)
+        let sounds = try Self.importSounds(files: files, manifest: manifest, budget: budget, hasPackageIntegrity: hasPackageIntegrity, decode: decodeAudio)
         var compiled: [String: Data] = [:]
         var invocable = Set<String>()
         let compiler: Compile
@@ -298,7 +336,11 @@ public struct LoomPluginPackage {
                 if installed && error.transient { throw error }
                 throw LoomPluginError.invalid("\(path):\(error.line):\(error.column): \(error.message)")
             }
-            guard binary.count <= (message ? LoomWidgetProfile.maximumDocumentBytes : LoomPluginLimits.documentBytes) else { throw LoomPluginError.budget("Compiled document exceeds 256 KiB") }
+            if message {
+                guard binary.count <= LoomWidgetProfile.maximumDocumentBytes else { throw LoomPluginError.budget("Compiled message document exceeds \(LoomWidgetProfile.maximumDocumentBytes >> 10) KiB") }
+            } else if binary.count > budget.documentBytes {
+                throw budget.refusal("\(path) compiles to \(binary.count) bytes (limit \(budget.documentBytes))", fitsDoubled: binary.count <= LoomPluginBudget.doubled.documentBytes)
+            }
             let doc = try Document(data: binary)
             if message {
                 do { try LoomWidgetProfile.validate(doc) }
@@ -377,8 +419,13 @@ public struct LoomPluginPackage {
             guard let key = keys[signature.keyID], key.isValidSignature(signature.signature, for: digest) else {
                 throw LoomPluginError.denied("Package signature is invalid or the publisher is unknown")
             }
-            return SHA256.hash(data: key.rawRepresentation).map { String(format: "%02x", $0) }.joined()
+            return signerID(key)
         }
+    }
+
+    @available(macOS 10.15, *)
+    static func signerID(_ key: Curve25519.Signing.PublicKey) -> String {
+        SHA256.hash(data: key.rawRepresentation).map { String(format: "%02x", $0) }.joined()
     }
 
     public static func hash(_ files: [String: Data]) -> String {
@@ -455,26 +502,34 @@ public struct LoomPluginPackage {
         return Self.modelAssetExtensions.contains(ext)
     }
 
+    mutating func replaceImportedSounds(_ sounds: [String: Data]) {
+        guard Set(sounds.keys) == Set(importedSounds.keys),
+              sounds.allSatisfy({ importedSounds[$0.key]?.count == $0.value.count }) else { return }
+        importedSounds = sounds
+    }
+
     static func isAudioAsset(_ path: String) -> Bool {
         guard path.hasPrefix("assets/") else { return false }
         return audioAssetExtensions.contains((path as NSString).pathExtension)
     }
 
-    static func importSounds(files: [String: Data], manifest: LoomPluginManifest, hasPackageIntegrity: Bool, decode: DecodeAudio?) throws -> [String: Data] {
+    static func importSounds(files: [String: Data], manifest: LoomPluginManifest, budget: LoomPluginBudget, hasPackageIntegrity: Bool, decode: DecodeAudio?) throws -> [String: Data] {
         let paths = files.keys.filter(Self.isAudioAsset).sorted()
         guard !paths.isEmpty else { return [:] }
         guard manifest.requestedGrants.contains(LoomPluginManifest.audioPermission) else {
             throw LoomPluginError.denied("Declare audio to bundle sounds")
         }
-        guard paths.count <= Self.maxAudioAssets else {
-            throw LoomPluginError.budget("Plugin exceeds maximum of \(Self.maxAudioAssets) sounds")
+        guard paths.count <= budget.audioAssets else {
+            throw budget.refusal("The package has \(paths.count) sounds (limit \(budget.audioAssets))", fitsDoubled: paths.count <= LoomPluginBudget.doubled.audioAssets)
         }
         var totalRaw = 0
         let assets = try paths.map { path -> (path: String, data: Data, ext: String, hash: String) in
             guard let data = files[path], !data.isEmpty else { throw LoomPluginError.invalid("Empty sound \(path)") }
             guard data.count <= Self.maxAudioAssetBytes else { throw LoomPluginError.budget("Sound \(path) exceeds size limit") }
             totalRaw += data.count
-            guard totalRaw <= Self.maxTotalAudioAssetBytes else { throw LoomPluginError.budget("Total sounds exceed size limit") }
+            guard totalRaw <= budget.audioBytes else {
+                throw budget.refusal("Sounds take \(totalRaw) bytes (limit \(budget.audioBytes))", fitsDoubled: totalRaw <= LoomPluginBudget.doubled.audioBytes)
+            }
             let hash = manifest.assetHashes?[path]
             guard hash != nil || hasPackageIntegrity else { throw LoomPluginError.invalid("Sound \(path) requires an integrity hash") }
             let ext = (path as NSString).pathExtension
@@ -499,7 +554,9 @@ public struct LoomPluginPackage {
             }
             guard payload.count <= Self.maxImportedAudioPayloadBytes else { throw LoomPluginError.budget("Decoded sound \(asset.path) exceeds size limit") }
             totalPayload += payload.count
-            guard totalPayload <= Self.maxTotalImportedAudioPayloadBytes else { throw LoomPluginError.budget("Total decoded sounds exceed size limit") }
+            guard totalPayload <= budget.decodedAudioBytes else {
+                throw budget.refusal("Decoded sounds take \(totalPayload) bytes (limit \(budget.decodedAudioBytes))", fitsDoubled: totalPayload <= LoomPluginBudget.doubled.decodedAudioBytes)
+            }
             do {
                 try LoomAudioPayload.validateEncoded(payload, limits: .plugin)
             } catch LoomAudioPayloadError.limitExceeded {

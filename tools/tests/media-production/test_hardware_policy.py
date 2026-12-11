@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parents[3]
 
 class HardwarePolicyTests(unittest.TestCase):
     def test_gif_decoder_respects_hardware_toggle(self):
-        source = (root / 'packages/TelegramMedia/Sources/SoftwareVideoLayerFrameManager.swift').read_text()
+        source = (root / 'packages/SoftwareVideoPlayer/Sources/SoftwareVideoPlayer/SoftwareVideoLayerFrameManager.swift').read_text()
         self.assertIn('useHardwareAcceleration: SoftwareVideoLayerFrameManager.usesHardwareDecoding', source)
 
     def test_service_propagates_policy_to_both_native_openers(self):

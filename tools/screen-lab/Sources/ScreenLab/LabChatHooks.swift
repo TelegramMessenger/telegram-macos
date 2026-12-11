@@ -15,10 +15,8 @@ private struct LabLink: ChatHistoryInAppLinkValue {
 }
 
 enum LabChatHooks {
-    private static let executor = TextViewInteractions()
-
     private static let installed: Void = {
-        LinkHooks.install(LinkHooks(callbackLink: { text, _ in text }, globalLinkExecutor: { executor }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }, linkPayload: { $0 as? String }, detectLinks: { _, _ in }))
+        LinkHooks.install(LinkHooks(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { link, _ in link }, linkPayload: { $0 as? String }, detectLinks: { _, _ in }))
         ChatUIHooks.install(.placeholder)
         ChatMediaUIHooks.install(.placeholder)
         ChatHistoryModelHooks.install(.placeholder)

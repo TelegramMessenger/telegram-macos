@@ -15,26 +15,24 @@ enum EditImageCutoutLoomLibrary {
         let rect: CGRect
         let id = UUID().uuidString
 
-        private var plainName: String { "cutout:plain:\(id)" }
-        private var outlinedName: String { "cutout:outlined:\(id)" }
-
         func image(named name: String) -> CGImage? {
             switch name {
-            case plainName: return plain
-            case outlinedName: return outlined
+            case "cutout:plain:\(id)": return plain
+            case "cutout:outlined:\(id)": return outlined
             default: return nil
             }
         }
 
-        private func record(_ image: CGImage, name: String) -> Value {
-            .record(["image": .string(name), "width": .int(image.width), "height": .int(image.height)])
+        private func dimensions(_ image: CGImage) -> Value {
+            .record(["width": .int(image.width), "height": .int(image.height)])
         }
 
         var value: Value {
             .record([
+                "id": .string(id),
                 "x": .double(rect.minX), "y": .double(rect.minY),
                 "w": .double(rect.width), "h": .double(rect.height),
-                "plain": record(plain, name: plainName), "outlined": record(outlined, name: outlinedName),
+                "plain": dimensions(plain), "outlined": dimensions(outlined),
                 "time": .double(CACurrentMediaTime()),
             ])
         }

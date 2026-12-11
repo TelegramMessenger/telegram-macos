@@ -14,42 +14,6 @@ enum L {
     enum channel {
         static var adminLogCanManageCalls: String { Localization.translate(key: "Channel.AdminLog.CanManageCalls", hash: 0x0e6b019a17e103ef) }
         static var adminLogCanManageTopics: String { Localization.translate(key: "Channel.AdminLog.CanManageTopics", hash: 0x8290c3e397244fcd) }
-        static var persmissionDeniedSendFileDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendFile.DefaultRestrictedText", hash: 0x742cae2c85a84a06) }
-        static var persmissionDeniedSendFileForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendFile.Forever", hash: 0xb3646eaf795a272a) }
-        static func persmissionDeniedSendFileUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendFile.Until", hash: 0xefaa4e067a0a2466, [p1]) }
-        static var persmissionDeniedSendGifsDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendGifs.DefaultRestrictedText", hash: 0xbf9341f11f310370) }
-        static var persmissionDeniedSendGifsForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendGifs.Forever", hash: 0x713dbf8497c2722e) }
-        static func persmissionDeniedSendGifsUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendGifs.Until", hash: 0xa1921688df52620e, [p1]) }
-        static var persmissionDeniedSendInlineDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendInline.DefaultRestrictedText", hash: 0x8d9daa57331f3907) }
-        static var persmissionDeniedSendInlineForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendInline.Forever", hash: 0xb30211a73faa4cc6) }
-        static func persmissionDeniedSendInlineUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendInline.Until", hash: 0xde490dbba31708dd, [p1]) }
-        static var persmissionDeniedSendInstantVideoDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendInstantVideo.DefaultRestrictedText", hash: 0x23122ad1a9f6aebc) }
-        static var persmissionDeniedSendInstantVideoForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendInstantVideo.Forever", hash: 0x6334dec9bcbdcd67) }
-        static func persmissionDeniedSendInstantVideoUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendInstantVideo.Until", hash: 0xc0e76e4e66281787, [p1]) }
-        static var persmissionDeniedSendMediaDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendMedia.DefaultRestrictedText", hash: 0x4eac4fe6ccc9cd36) }
-        static var persmissionDeniedSendMediaForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendMedia.Forever", hash: 0x990f27ba7af5dee1) }
-        static func persmissionDeniedSendMediaUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendMedia.Until", hash: 0xf7a5d82f1cb45ce2, [p1]) }
-        static var persmissionDeniedSendMessagesDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendMessages.DefaultRestrictedText", hash: 0xd951f065210d0b8e) }
-        static var persmissionDeniedSendMessagesForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendMessages.Forever", hash: 0x70e54d4cfc260de8) }
-        static func persmissionDeniedSendMessagesUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendMessages.Until", hash: 0x8d98e02ba0e0a4c7, [p1]) }
-        static var persmissionDeniedSendMusicDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendMusic.DefaultRestrictedText", hash: 0x461270ba9440ba34) }
-        static var persmissionDeniedSendMusicForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendMusic.Forever", hash: 0x71fffa6e6f75e73a) }
-        static func persmissionDeniedSendMusicUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendMusic.Until", hash: 0x982f0d66ea2e6ac3, [p1]) }
-        static var persmissionDeniedSendPhotoDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendPhoto.DefaultRestrictedText", hash: 0xdf43d20fdf206227) }
-        static var persmissionDeniedSendPhotoForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendPhoto.Forever", hash: 0x31fa7173e42bbaab) }
-        static func persmissionDeniedSendPhotoUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendPhoto.Until", hash: 0xb9196a4f01f82ec4, [p1]) }
-        static var persmissionDeniedSendPollDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendPoll.DefaultRestrictedText", hash: 0xceac9a6f35f8eb48) }
-        static var persmissionDeniedSendPollForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendPoll.Forever", hash: 0x53a374d9cb63ae98) }
-        static func persmissionDeniedSendPollUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendPoll.Until", hash: 0x94e6579b9a532e82, [p1]) }
-        static var persmissionDeniedSendStickersDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendStickers.DefaultRestrictedText", hash: 0x2775cda39123d6d1) }
-        static var persmissionDeniedSendStickersForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendStickers.Forever", hash: 0x00f1758a76ca539f) }
-        static func persmissionDeniedSendStickersUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendStickers.Until", hash: 0x37f7c97bcda1d0fb, [p1]) }
-        static var persmissionDeniedSendVideoDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendVideo.DefaultRestrictedText", hash: 0x7263a7583c28ba5a) }
-        static var persmissionDeniedSendVideoForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendVideo.Forever", hash: 0x8b08533f5a43ae67) }
-        static func persmissionDeniedSendVideoUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendVideo.Until", hash: 0x347e2558804ec3e5, [p1]) }
-        static var persmissionDeniedSendVoiceDefaultRestrictedText: String { Localization.translate(key: "Channel.Persmission.Denied.SendVoice.DefaultRestrictedText", hash: 0x428b32df6955d1c5) }
-        static var persmissionDeniedSendVoiceForever: String { Localization.translate(key: "Channel.Persmission.Denied.SendVoice.Forever", hash: 0x7d620c73aa90a781) }
-        static func persmissionDeniedSendVoiceUntil(_ p1: String) -> String { Localization.translate(key: "Channel.Persmission.Denied.SendVoice.Until", hash: 0xf7500cfc2883bde7, [p1]) }
         static func slowModeToolTip(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Channel.SlowMode.ToolTip", hash: 0xac30f68c82d5cc5d, [p1, p2]) }
         static var usernameUsernamePurchaseAvailable: String { Localization.translate(key: "Channel.Username.UsernamePurchaseAvailable", hash: 0x4b51c17dcdd582b3) }
     }
@@ -77,6 +41,13 @@ enum L {
         static var filterNonContacts: String { Localization.translate(key: "ChatList.Filter.NonContacts", hash: 0x6362fc2b6427f364) }
         static var filterPremiumUsers: String { Localization.translate(key: "ChatList.Filter.PremiumUsers", hash: 0xdc83e385e43f9721) }
         static var filterReadChats: String { Localization.translate(key: "ChatList.Filter.ReadChats", hash: 0xe2f7debcbc51fda1) }
+    }
+
+    enum connectionStatus {
+        static var connecting: String { Localization.translate(key: "ConnectionStatus.Connecting", hash: 0xb06e698cc07b829f) }
+        static var connectingToProxy: String { Localization.translate(key: "ConnectionStatus.ConnectingToProxy", hash: 0xdaf88fde057c3715) }
+        static var updating: String { Localization.translate(key: "ConnectionStatus.Updating", hash: 0x2598e43071d8a9e5) }
+        static var waitingForNetwork: String { Localization.translate(key: "ConnectionStatus.WaitingForNetwork", hash: 0xd0d0929d1a51d511) }
     }
 
     enum error {
@@ -122,29 +93,6 @@ enum L {
         static var timeoutShortDay: String { Localization.translate(key: "Format.TimeoutShort.day", hash: 0x6bd99c4dc718a8b4) }
         static var timeoutShortHour: String { Localization.translate(key: "Format.TimeoutShort.hour", hash: 0x9bcd711d38ebe272) }
         static var timeoutShortMinute: String { Localization.translate(key: "Format.TimeoutShort.minute", hash: 0x6154552e95cd7296) }
-    }
-
-    enum formattedDate {
-        static func daysAgo(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.DaysAgo_other", pluralHashes: .init(zeroHolder: 0x6842593c874e396e, zero: 0xe0b163f15c5a1f14, one: 0x3be7e49ecfe2ce03, two: 0x6c953f8a1dd97e91, few: 0x8a3e24a213c2fbd1, many: 0x3011bd927ecc850d, other: 0x63d8c4338b51cae2), [p1]) }
-        static func hoursAgo(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.HoursAgo_other", pluralHashes: .init(zeroHolder: 0x925bcf7b888ee536, zero: 0x8a5002c51fc55cbe, one: 0x091dba8e6438eb3f, two: 0x85e70184b2fb42ec, few: 0x336a8ebd8136f368, many: 0x8d7f7e726ee44a4b, other: 0x7b4981229739cdd6), [p1]) }
-        static func inDays(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.InDays_other", pluralHashes: .init(zeroHolder: 0x32c04da63bc88a53, zero: 0x6234fd1f631e23db, one: 0x99faa034cf46846e, two: 0x898e602127748015, few: 0x2edd87295f7f18ee, many: 0xd1f692f6296ce736, other: 0xab3daf18d7d648f2), [p1]) }
-        static func inHours(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.InHours_other", pluralHashes: .init(zeroHolder: 0x3220ec4ed32bdc5a, zero: 0xa9547de399743549, one: 0xba17b7be091e41e7, two: 0xb6491e00cb02a6ac, few: 0xa50212c70b073db8, many: 0xc07ca56a32acc2f5, other: 0x7da7f868af56e694), [p1]) }
-        static func inMinutes(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.InMinutes_other", pluralHashes: .init(zeroHolder: 0x0ab88bbfb9259529, zero: 0x4e4363c2325a5b59, one: 0x35bb572922574ecd, two: 0x87e92d3090b2d77b, few: 0x39eef1115d52dfec, many: 0x0a95fb09c4dfa2ed, other: 0x813f5a0a3b86c32a), [p1]) }
-        static func inSeconds(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.InSeconds_other", pluralHashes: .init(zeroHolder: 0xf4cc2f540ba8b189, zero: 0xdb723a114aed60bd, one: 0x32d090ec874ebb8d, two: 0xa21a5a8786bbf1d2, few: 0xd0d82161b2a457dd, many: 0x00c30357f196f64b, other: 0xc1801de58a267fa5), [p1]) }
-        static func longDateM1(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m1", hash: 0x5365c045be7af8a1, [p1, p2]) }
-        static func longDateM10(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m10", hash: 0x2e7019e4420a890b, [p1, p2]) }
-        static func longDateM11(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m11", hash: 0xac8b0ba2ae5d3b67, [p1, p2]) }
-        static func longDateM12(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m12", hash: 0x53a37677ba000316, [p1, p2]) }
-        static func longDateM2(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m2", hash: 0x1aa07df4027d7538, [p1, p2]) }
-        static func longDateM3(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m3", hash: 0xb126751620f02005, [p1, p2]) }
-        static func longDateM4(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m4", hash: 0xa62124d38a318b24, [p1, p2]) }
-        static func longDateM5(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m5", hash: 0x0e89f9938755b474, [p1, p2]) }
-        static func longDateM6(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m6", hash: 0xcbff483b52aa4311, [p1, p2]) }
-        static func longDateM7(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m7", hash: 0x2d33d900ceb1a069, [p1, p2]) }
-        static func longDateM8(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m8", hash: 0xa8ab316d36ec3989, [p1, p2]) }
-        static func longDateM9(_ p1: String, _ p2: String) -> String { Localization.translate(key: "FormattedDate.LongDate.m9", hash: 0x96957effc1af805e, [p1, p2]) }
-        static func minutesAgo(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.MinutesAgo_other", pluralHashes: .init(zeroHolder: 0xf52180fd33bd90ac, zero: 0xbb0e4e60a8f1aca7, one: 0x9003ac213fec0377, two: 0x552f375e57233bc9, few: 0xbc0716dda400a2a1, many: 0x41e2e5ed3a238d0f, other: 0x708c12531147de42), [p1]) }
-        static func secondsAgo(_ p1: Int) -> String { Localization.translate(key: "FormattedDate.SecondsAgo_other", pluralHashes: .init(zeroHolder: 0x8702ee6718ef5afb, zero: 0x51bfbd0314eefa7f, one: 0xdeb1ac52a554048e, two: 0x986e9fd1e04e69c1, few: 0x064357b4c80d95b6, many: 0x345731df55172eaa, other: 0x9fa5d21aae0f6a42), [p1]) }
     }
 
     enum lastSeen {
@@ -198,20 +146,7 @@ enum L {
     }
 
     enum time {
-        static func atPreciseDate(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Time.AtPreciseDate", hash: 0x3c052d8ba86e913f, [p1, p2]) }
         static var lastSeen: String { Localization.translate(key: "Time.last_seen", hash: 0xb8b0707f660ed619) }
-        static func preciseDateM1(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m1", hash: 0xb44a5424b4a142d3, [p1, p2, p3]) }
-        static func preciseDateM10(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m10", hash: 0x8a82541092efca9e, [p1, p2, p3]) }
-        static func preciseDateM11(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m11", hash: 0x4c70cc13bf4d1adf, [p1, p2, p3]) }
-        static func preciseDateM12(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m12", hash: 0x88f758758fbe5586, [p1, p2, p3]) }
-        static func preciseDateM2(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m2", hash: 0x1dec25a10c4f83e5, [p1, p2, p3]) }
-        static func preciseDateM3(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m3", hash: 0xade0d6983dedea1a, [p1, p2, p3]) }
-        static func preciseDateM4(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m4", hash: 0x990d48985e5b55d5, [p1, p2, p3]) }
-        static func preciseDateM5(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m5", hash: 0x56eb211aa40bf239, [p1, p2, p3]) }
-        static func preciseDateM6(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m6", hash: 0xf99a351c06571c8d, [p1, p2, p3]) }
-        static func preciseDateM7(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m7", hash: 0x7f010a83d122e067, [p1, p2, p3]) }
-        static func preciseDateM8(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m8", hash: 0xd925773cfe46b582, [p1, p2, p3]) }
-        static func preciseDateM9(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Time.PreciseDate_m9", hash: 0x4fd7a4d5e64dbcec, [p1, p2, p3]) }
         static func preciseMediumDateM1(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Time.PreciseMediumDate_m1", hash: 0x0940a8bf87c676e1, [p1, p2]) }
         static func preciseMediumDateM10(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Time.PreciseMediumDate_m10", hash: 0x4da8495bc35f4fa0, [p1, p2]) }
         static func preciseMediumDateM11(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Time.PreciseMediumDate_m11", hash: 0xca3587391194f56c, [p1, p2]) }
@@ -244,22 +179,5 @@ enum L {
 
     enum usernameSettings {
         static func available(_ p1: String) -> String { Localization.translate(key: "UsernameSettings.available", hash: 0x65b250ee1083c9c7, [p1]) }
-    }
-
-    enum weekday {
-        static var friday: String { Localization.translate(key: "Weekday.Friday", hash: 0xa69762fadcb869b5) }
-        static var monday: String { Localization.translate(key: "Weekday.Monday", hash: 0x0d01fcc9801f6790) }
-        static var saturday: String { Localization.translate(key: "Weekday.Saturday", hash: 0x0fef8229ce352c3f) }
-        static var shortFriday: String { Localization.translate(key: "Weekday.ShortFriday", hash: 0xa1e86b3c9029f0c1) }
-        static var shortMonday: String { Localization.translate(key: "Weekday.ShortMonday", hash: 0x476236303622a5ea) }
-        static var shortSaturday: String { Localization.translate(key: "Weekday.ShortSaturday", hash: 0x2cc3771d7a0a56bb) }
-        static var shortSunday: String { Localization.translate(key: "Weekday.ShortSunday", hash: 0xe719756060f0f0a7) }
-        static var shortThursday: String { Localization.translate(key: "Weekday.ShortThursday", hash: 0xf74ff3218884522a) }
-        static var shortTuesday: String { Localization.translate(key: "Weekday.ShortTuesday", hash: 0x9387a2f71fd9e6f2) }
-        static var shortWednesday: String { Localization.translate(key: "Weekday.ShortWednesday", hash: 0x89896addd0f2cbdc) }
-        static var sunday: String { Localization.translate(key: "Weekday.Sunday", hash: 0x441a13ec71fc1f5b) }
-        static var thursday: String { Localization.translate(key: "Weekday.Thursday", hash: 0x162da1c4191b806d) }
-        static var tuesday: String { Localization.translate(key: "Weekday.Tuesday", hash: 0x69c69d49de469804) }
-        static var wednesday: String { Localization.translate(key: "Weekday.Wednesday", hash: 0xe4765550ee2c0d9c) }
     }
 }

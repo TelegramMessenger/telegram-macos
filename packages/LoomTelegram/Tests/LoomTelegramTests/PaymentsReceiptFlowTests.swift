@@ -36,6 +36,20 @@ final class PaymentsReceiptFlowTests: XCTestCase {
                     self?.publish = nil
                 }
             }
+            libraries.implementSource("paymentsReceipt.preview") { args, _, update in
+                if let lines = args.first?.asList {
+                    update(.list(lines.map { line in
+                        let text = line.text
+                        guard text.hasPrefix("https://"), text.hasSuffix("\n") else {
+                            return text.isEmpty ? .list([]) : .list([["text": line]])
+                        }
+                        let url = Value.string(String(text.dropLast()))
+                        return .list([["text": url, "link": url], ["text": "\n"]])
+                    }))
+                }
+                return {}
+            }
+            libraries.implement("paymentsReceipt.formatPhone") { args in args[0] }
             libraries.implement("format.currency") { args in .string("\(args[1].text) \(args[0].text)") }
             libraries.implementAction("paymentsReceipt.openLink") { [weak self] args, _ in self?.links.append(args[0].text) }
             libraries.implementAction("ui.done") { [weak self] args, _ in self?.results.append(args.first ?? .null) }
@@ -44,8 +58,8 @@ final class PaymentsReceiptFlowTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        func update(preview: [Value] = [["text": "Studio Print"]], photo: Value = .null, receipt: Value = .null) {
-            publish?(.record(["spans": .list(preview), "photo": photo, "receipt": receipt]))
+        func update(description: String = "", photo: Value = .null, receipt: Value = .null) {
+            publish?(.record(["title": "Studio Print", "description": .string(description), "botTitle": "", "photo": photo, "receipt": receipt]))
             _ = runtime.flush()
         }
 
@@ -70,7 +84,7 @@ final class PaymentsReceiptFlowTests: XCTestCase {
         let flow = try Flow()
         XCTAssertNil(flow.element("preview"))
         let url = "https://example.com/prints"
-        flow.update(preview: [["text": "Studio Print\n", "weight": "medium"], ["text": .string(url), "link": .string(url)]],
+        flow.update(description: url,
                     photo: ["image": "receipt-photo", "width": 240, "height": 160])
         let preview = try XCTUnwrap(flow.element("preview"))
         XCTAssertTrue(preview.style.selectable)
@@ -102,9 +116,13 @@ final class PaymentsReceiptFlowTests: XCTestCase {
         ]
         let receipt: Value = [
             "currency": "USD",
-            "prices": [["label": "Print", "amount": 3000], ["label": "Print", "amount": 3000], ["label": "Shipping", "amount": 495]],
+            "prices": [["label": "Print", "amount": 3000], ["label": "Print", "amount": 3000]],
+            "shipping": ["title": "Standard delivery", "prices": [["label": "Shipping", "amount": 495]]],
             "tip": 300,
-            "details": .list(detailRows),
+            "credentialsTitle": "Visa •••• 4242",
+            "requested": ["address": true, "name": true, "email": true, "phone": true],
+            "info": ["address": ["city": "Portland", "streetLine1": "123 Paper Lane", "state": "Oregon"],
+                     "name": "Avery Rivera", "email": "avery@example.com", "phone": "+1 503 555 0123"],
         ]
         flow.update(receipt: receipt)
 
@@ -138,7 +156,7 @@ final class PaymentsReceiptFlowTests: XCTestCase {
         let flow = try Flow()
         flow.update(receipt: [
             "currency": "USD", "prices": [], "tip": .null,
-            "details": [["id": "checkout_payment_method", "titleKey": "Checkout.PaymentMethod", "value": "Card"]],
+            "credentialsTitle": "Card",
         ])
         XCTAssertNil(flow.element("loading"))
         XCTAssertNil(flow.element("checkout_price_0"))

@@ -6,8 +6,8 @@ import TGUIKit
 import TelegramCore
 import Postbox
 import WalletContext
-import HiddenChats
-
+import HiddenChatHooks
+import InputDataUI
 enum WalletMainTab: String {
     case transactions
     case collectibles
@@ -30,7 +30,7 @@ struct WalletHomeState: Equatable {
     var gaslessDailyTransfers: Int32 = WalletConfiguration.defaultValue.transferGaslessDailyLimit
     var continuousTransactionLoading = false
     var pendingTransferAnimations: [String: WalletPendingTransferAnimation] = [:]
-    var hiddenChats: HiddenChatsVisibility = .unfiltered
+    var hiddenChats: FeatureHiddenChatsVisibility = .unfiltered
 
     mutating func updateSuppressedCollectibles(previous: WalletContext.CollectiblesState?) {
         switch walletState?.phase {
@@ -58,11 +58,11 @@ struct WalletHomeState: Equatable {
 }
 
 @available(macOS 10.15, *)
-func walletTransactionHidingPeer(_ transaction: WalletContext.Transaction, visibility: HiddenChatsVisibility) -> WalletContext.Transaction {
+func walletTransactionHidingPeer(_ transaction: WalletContext.Transaction, visibility: FeatureHiddenChatsVisibility) -> WalletContext.Transaction {
     guard let peer = transaction.peer.peer, !visibility.allowsActivity(from: peer.id) else {
         return transaction
     }
-    return WalletContext.Transaction(id: transaction.id, presentationId: transaction.presentationId, transactionHash: transaction.transactionHash, logicalTime: transaction.logicalTime, timestamp: transaction.timestamp, direction: transaction.direction, amount: transaction.amount, fee: transaction.fee, gasless: transaction.gasless, peer: .address(transaction.peer.address ?? "", domain: nil), comment: transaction.comment, commentEncrypted: transaction.commentEncrypted, currency: transaction.currency, collectible: transaction.collectible, status: transaction.status, kind: transaction.kind, onchainGiftAction: transaction.onchainGiftAction)
+    return WalletContext.Transaction(id: transaction.id, presentationId: transaction.presentationId, transactionHash: transaction.transactionHash, logicalTime: transaction.logicalTime, timestamp: transaction.timestamp, direction: transaction.direction, amount: transaction.amount, fee: transaction.fee, gasless: transaction.gasless, peer: .address(transaction.peer.address ?? "", domain: nil), comment: transaction.comment, commentEncrypted: transaction.commentEncrypted, currency: transaction.currency, collectible: transaction.collectible, status: transaction.status, kind: transaction.kind, onchainGiftAction: transaction.onchainGiftAction, stakingAction: transaction.stakingAction)
 }
 
 @available(macOS 10.15, *)

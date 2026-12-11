@@ -17,7 +17,7 @@ enum ProfileMusicScene {
 
     private final class Artwork: LoomImageSource {
         func handles(_ name: String) -> Bool {
-            name.hasPrefix("profile-fixture:")
+            name.hasPrefix("profile-artwork:") || name == "music-pattern:1"
         }
 
         func appliesTransforms(_ name: String) -> Bool {
@@ -33,7 +33,7 @@ enum ProfileMusicScene {
             let side = 512
             let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
             let bitmap = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            if name.hasSuffix("pattern") {
+            if name == "music-pattern:1" {
                 let star = CGMutablePath()
                 star.move(to: CGPoint(x: 256, y: 480))
                 star.addQuadCurve(to: CGPoint(x: 480, y: 256), control: CGPoint(x: 281, y: 292))
@@ -76,11 +76,11 @@ enum ProfileMusicScene {
         let colored = variant == "colored"
         let items: [Value] = titles.indices.map { index in
             .record([
-                "id": .string("fixture-\(index)"), "index": .int(index),
+                "id": .string("fixture-\(index)"),
                 "saveId": .string(String(index)), "title": .string(titles[index]),
                 "artist": .string(artists[index]), "length": .string(lengths[index]),
                 "subtitle": .string(lengths[index] + " • " + artists[index]),
-                "artwork": .string("profile-fixture:\(index)")
+                "artwork": .string("profile-artwork:\(index)")
             ])
         }
         let libraries = LoomLibraries([LoomTelegramLibraries.audioPlaylist])
@@ -92,10 +92,10 @@ enum ProfileMusicScene {
         let playback: (Int) -> Value = { index in
             .record([
                 "trackId": .string("fixture-\(index)"), "playing": .bool(colored), "canPause": .bool(colored),
-                "title": .string(titles[index]), "artist": .string(artists[index]), "cover": .string("profile-fixture:\(index)"),
-                "progress": 0.37, "played": "01:25", "remaining": "02:23", "volume": 0.72, "ranges": [[0, 0.72]],
+                "title": .string(titles[index]), "artist": .string(artists[index]), "cover": .string(String(index)), "profileCover": true,
+                "progress": 0.37, "played": 85, "remaining": 143, "volume": 0.72, "ranges": [[0, 0.72]],
                 "order": .string(colored ? "random" : "normal"), "repeat": .string(colored ? "one" : "none"),
-                "hasBars": true, "previous": true, "next": true, "saveId": .string(String(index))
+                "stopped": false, "previous": true, "next": true, "saveId": .string(String(index))
             ])
         }
         libraries.implementSource("audioPlaylist.playback") { _, _, update in
@@ -111,7 +111,7 @@ enum ProfileMusicScene {
             update(0)
             return {}
         }
-        let palette: Value = colored ? ["top": "#8764e7", "bottom": "#374581", "pattern": "profile-fixture:pattern"] : .null
+        let palette: Value = colored ? ["top": "#8764e7", "bottom": "#374581", "patternId": "1"] : .null
         let id = redesigned ? "audio.profileplayer" : "audio.playerlist"
         let content = LoomScreens.make(.bundled(id: id, bundle: LabLoom.bundle("AudioPlayerUI")), environment: LabLoom.environment,
                                        account: nil, state: redesigned ? ["palette": palette] : [:], libraries: libraries, images: Artwork())!

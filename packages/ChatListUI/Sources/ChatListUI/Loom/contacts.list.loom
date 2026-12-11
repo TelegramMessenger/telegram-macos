@@ -5,12 +5,19 @@ meta tableRowPointerActivation = true
 
 import contactsList
 import navigate
+import time
 import ui
 
 state visible = false
 state openOnPress = false
 state data = ["ready": false, "items": []] from contactsList.rows(visible)
-state selection = "" from contactsList.selection()
+state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
+state location = nil from contactsList.selection()
+state selection = ""
+
+on change(slot) {
+    if slot == "location" && !location.thread { selection = location.peer ?? "" }
+}
 
 on open(id) {
     if visible { contactsList.validate([id], "validated", "") }
@@ -40,22 +47,55 @@ on moveSelection(direction, wraps) {
     }
 }
 
+func contactTrust(peer) =
+    peer.isScam ? l10n("VoiceOver.Common.Scam") :
+    peer.isFake ? l10n("VoiceOver.Common.Fake") :
+    peer.isVerified || peer.hasVerificationIcon ? l10n("VoiceOver.Common.Verified") : ""
+
+func contactAccessibility(peer) {
+    let trust = contactTrust(peer)
+    return trust == "" ? "" : "\(peer.title), \(trust)"
+}
+
+func contactStatus(peer, online) {
+    return online ? l10n("Peer.Status.online") :
+        peer.formattedDate ??
+        (peer.presence == nil || peer.presence == "recently" ? l10n("Peer.Status.recently") :
+        peer.presence == "present" ? contactRecentStatus(contactsNow() - peer.presenceTime) :
+        peer.presence == "lastWeek" ? l10n("Peer.Status.lastWeek") :
+        peer.presence == "lastMonth" ? l10n("Peer.Status.lastMonth") :
+        l10n("Peer.Status.longTimeAgo"))
+}
+
+func contactsNow() = data.now + minute * 60
+
+func contactRecentStatus(elapsed) =
+    elapsed < 59 ? l10n("Peer.Status.justNow") :
+    elapsed < 3600 ? l10n("Peer.Status.minAgo_other", max(1, floor(elapsed / 60))) :
+    l10n("LastSeen.HoursAgo_other", floor(elapsed / 3600))
+
+func contactMarkWidth(peer) = 16 + (peer.isScam || peer.isFake ? 20 : 0) + (peer.isVerified && peer.hasEmojiStatus ? 18 : 0)
+
 component ContactContent(peer, selected) {
+    let suffix = selected ? ":selected" : ""
+    let now = contactsNow()
+    let online = peer.presenceTime != nil && (peer.presenceTime > now || (peer.presenceTime == now && peer.presence == "recently"))
+    let status = contactStatus(peer, online)
     HStack(spacing: 0) {
         Image(peer.avatar).frame(width: 36, height: 36)
         VStack(spacing: 1, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
-                if peer.leftMark != "" {
-                    ZStack { Media(selected ? peer.leftMark + ":selected" : peer.leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2)
+                if peer.hasVerificationIcon {
+                    ZStack { Media("peerStatus:\(peer.id):left" + suffix).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2)
                 }
                 Text(peer.title).font(size: 14, weight: .medium).color(selected ? "accentText" : "text").lineLimit(1)
-                    .accessibility(peer.trust == "" ? "" : "\(peer.title), \(peer.trust)")
-                if peer.mark != "" {
-                    ZStack { Media(selected ? peer.mark + ":selected" : peer.mark).frame(width: peer.markWidth, height: 16) }.padding(leading: 2, top: 1)
+                    .accessibility(contactAccessibility(peer))
+                if peer.isScam || peer.isFake || peer.isVerified || peer.isPremium || peer.hasEmojiStatus {
+                    ZStack { Media("peerStatus:\(peer.id)" + suffix).frame(width: contactMarkWidth(peer), height: 16) }.padding(leading: 2, top: 1)
                 }
             }
-            if selected || peer.status != "" {
-                Text(peer.status).font(.body).color(selected ? "accentText" : peer.statusColor).lineLimit(1)
+            if selected || status != "" {
+                Text(status).font(.body).color(selected ? "accentText" : (online || data.offlineAccent ? "accent" : "secondary")).lineLimit(1)
             }
         }.padding(leading: 10)
         Spacer()
@@ -70,7 +110,7 @@ component ContactRow(peer, selected, showsDivider) {
             ContactContent(peer: peer, selected: false).onMenu { emit("menu", peer.id) }
             ZStack(alignment: .bottom) {
                 if showsDivider {
-                    Divider().padding(leading: peer.leftMark == "" ? 56 : 74)
+                    Divider().padding(leading: peer.hasVerificationIcon ? 74 : 56)
                 }
             }.frame(height: 1).fillWidth()
         }

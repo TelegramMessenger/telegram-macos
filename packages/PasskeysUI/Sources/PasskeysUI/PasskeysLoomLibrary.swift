@@ -1,4 +1,4 @@
-import AlertsUI
+import ModalAlerts
 import AuthenticationServices
 import Cocoa
 import LoomCore

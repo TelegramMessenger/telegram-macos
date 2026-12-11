@@ -87,7 +87,7 @@ FillScreen(bottom: 0) {
                         StarLogo().offset(x: 1, y: 0)
                     }.pixelCenter()
                 }.id("balance").accessibility(trim(l10n("Star.Purchase.Balance", "")), value: balanceText)
-            }.padding(h: 20).fillWidth().frame(height: 50).pixelCenter()
+            }.padding(h: pageInset).fillWidth().frame(height: 50).pixelCenter()
             Text(l10n("Fragment.Star.Withdraw")).font(size: 13, weight: .medium).color(.text).lineLimit(1)
         }.fillWidth().frame(height: 50).pixelCenter().id("heading")
         Header(text: l10n("Fragment.Star.WithdrawPlaceholder"))
@@ -119,7 +119,7 @@ FillScreen(bottom: 0) {
                     Spacer()
                 }.padding(h: 10).frame(height: 40).fillWidth().background(.card).cornerRadius(10).id("limit").transition(.opacity)
             }
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         SectionGap()
     }
 }

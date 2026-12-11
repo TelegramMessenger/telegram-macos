@@ -10,7 +10,7 @@ import LoomUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import AlertsUI
+import BasicAlerts
 
 public final class ChatListSystemDeprecatedItem : ChatListRow {
     struct Captions {

@@ -38,6 +38,7 @@ enum L {
     }
 
     enum chatList {
+        static var authorHidden: String { Localization.translate(key: "ChatList.AuthorHidden", hash: 0x5ec9c8052bb4b61d) }
         static var contextPin: String { Localization.translate(key: "ChatList.Context.Pin", hash: 0xa6c9afe024ff50e6) }
         static var contextUnpin: String { Localization.translate(key: "ChatList.Context.Unpin", hash: 0xc341becbcf34818c) }
         static var upcomingAuction: String { Localization.translate(key: "ChatList.UpcomingAuction", hash: 0x4a422a2e1a13d86e) }
@@ -87,6 +88,19 @@ enum L {
         static var deleteSuccess: String { Localization.translate(key: "Gift.Delete.Success", hash: 0xe80cdcb8297aab9e) }
         static var deleteText: String { Localization.translate(key: "Gift.Delete.Text", hash: 0x8520615e4087096c) }
         static var deleteTitle: String { Localization.translate(key: "Gift.Delete.Title", hash: 0x5d0784ba21f5e6c4) }
+        static var marketAllListings: String { Localization.translate(key: "Gift.Market.AllListings", hash: 0x8701350cff0914ab) }
+        static func marketCollectionsLimit(_ p1: Int) -> String { Localization.translate(key: "Gift.Market.CollectionsLimit", hash: 0xa7898b1405a709f8, [p1]) }
+        static func marketOnSale(_ p1: String) -> String { Localization.translate(key: "Gift.Market.OnSale", hash: 0x8e8da6d772bacd81, [p1]) }
+        static var marketRecent: String { Localization.translate(key: "Gift.Market.Recent", hash: 0x07a24c184ebf582f) }
+        static var marketSearch: String { Localization.translate(key: "Gift.Market.Search", hash: 0xd944d3cf811dced3) }
+        static var marketShowResults: String { Localization.translate(key: "Gift.Market.ShowResults", hash: 0x43c96e3e1f5e9c60) }
+        static var marketSortNewest: String { Localization.translate(key: "Gift.Market.Sort.Newest", hash: 0xd1b327ad59de4b59) }
+        static var marketSortNumber: String { Localization.translate(key: "Gift.Market.Sort.Number", hash: 0x557ff1b20af1dad8) }
+        static var marketSortPriceAscending: String { Localization.translate(key: "Gift.Market.Sort.PriceAscending", hash: 0x23dec67403a52a4c) }
+        static var marketSortPriceDescending: String { Localization.translate(key: "Gift.Market.Sort.PriceDescending", hash: 0x9f7f5e2e4e2ee731) }
+        static var marketStarsOnly: String { Localization.translate(key: "Gift.Market.StarsOnly", hash: 0xec4486252d9d9967) }
+        static var marketTitle: String { Localization.translate(key: "Gift.Market.Title", hash: 0x8da32217905f5274) }
+        static var marketplaceAttrPrice: String { Localization.translate(key: "Gift.Marketplace.Attr.Price", hash: 0xcb1e594c6fe58152) }
         static var marketplaceEmptyFilters: String { Localization.translate(key: "Gift.Marketplace.EmptyFilters", hash: 0xca186635c10d43b1) }
         static var marketplaceEmptyFiltersClear: String { Localization.translate(key: "Gift.Marketplace.EmptyFilters.Clear", hash: 0x56e0091302919c36) }
         static var marketplaceSelectAll: String { Localization.translate(key: "Gift.Marketplace.SelectAll", hash: 0xfe1936a3531ea785) }
@@ -221,6 +235,7 @@ enum L {
         static var copyLink: String { Localization.translate(key: "Modal.CopyLink", hash: 0xb2f8f58f220c8c98) }
         static var delete: String { Localization.translate(key: "Modal.Delete", hash: 0x5a8739a5da0f2975) }
         static var ok: String { Localization.translate(key: "Modal.OK", hash: 0xfdd8041160d92c15) }
+        static var reset: String { Localization.translate(key: "Modal.Reset", hash: 0xb4eb4842bfdcd329) }
         static var share: String { Localization.translate(key: "Modal.Share", hash: 0xf70fa54a581bb2f4) }
         static var yes: String { Localization.translate(key: "Modal.Yes", hash: 0xadcb56e3dab8a06a) }
     }
@@ -248,6 +263,8 @@ enum L {
     }
 
     enum peer {
+        static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
+        static var reportStory: String { Localization.translate(key: "Peer.ReportStory", hash: 0xee11e438f93230e7) }
         static var statusOnline: String { Localization.translate(key: "Peer.Status.online", hash: 0x4c12952407fac4c9) }
     }
 
@@ -292,6 +309,44 @@ enum L {
 
     enum premium {
         static var boardingAppStoreCancelled: String { Localization.translate(key: "Premium.Boarding.AppStore.Cancelled", hash: 0x50fffec36ff05439) }
+        static var boardingAvatarInfo: String { Localization.translate(key: "Premium.Boarding.Avatar.Info", hash: 0xfdba0149de36c5e4) }
+        static var boardingAvatarTitle: String { Localization.translate(key: "Premium.Boarding.Avatar.Title", hash: 0xbbc6beeb96922ac2) }
+        static var boardingBadgeInfo: String { Localization.translate(key: "Premium.Boarding.Badge.Info", hash: 0x32955799c9e46c08) }
+        static var boardingBadgeTitle: String { Localization.translate(key: "Premium.Boarding.Badge.Title", hash: 0xeb678d487fb0af45) }
+        static var boardingChatsInfo: String { Localization.translate(key: "Premium.Boarding.Chats.Info", hash: 0x7c336b9f4f204084) }
+        static var boardingChatsTitle: String { Localization.translate(key: "Premium.Boarding.Chats.Title", hash: 0xd25dd5aa8a2764d4) }
+        static var boardingColorsInfo: String { Localization.translate(key: "Premium.Boarding.Colors.Info", hash: 0xb889bf83471320f8) }
+        static var boardingColorsTitle: String { Localization.translate(key: "Premium.Boarding.Colors.Title", hash: 0xa5b04aebf911dae3) }
+        static func boardingDoubleInfo(_ p1: String, _ p2: String, _ p3: String, _ p4: String) -> String { Localization.translate(key: "Premium.Boarding.Double.Info", hash: 0x76a1e0aa35b68f8d, [p1, p2, p3, p4]) }
+        static var boardingDoubleTitle: String { Localization.translate(key: "Premium.Boarding.Double.Title", hash: 0x80823fb13d167783) }
+        static var boardingDownloadInfo: String { Localization.translate(key: "Premium.Boarding.Download.Info", hash: 0xe9da53765b0d4635) }
+        static var boardingDownloadTitle: String { Localization.translate(key: "Premium.Boarding.Download.Title", hash: 0xd646f61e252608dd) }
+        static var boardingEmojiInfo: String { Localization.translate(key: "Premium.Boarding.Emoji.Info", hash: 0x8b459fa375843edb) }
+        static var boardingEmojiTitle: String { Localization.translate(key: "Premium.Boarding.Emoji.Title", hash: 0xa481a1dd5fce8c9c) }
+        static func boardingFileSizeInfo(_ p1: String) -> String { Localization.translate(key: "Premium.Boarding.FileSize.Info", hash: 0x49dbb0e11f59b49a, [p1]) }
+        static var boardingFileSizeTitle: String { Localization.translate(key: "Premium.Boarding.FileSize.Title", hash: 0x31a13b7efc5407de) }
+        static var boardingLastSeenInfo: String { Localization.translate(key: "Premium.Boarding.LastSeen.Info", hash: 0x15144d0b1ba85c1a) }
+        static var boardingLastSeenTitle: String { Localization.translate(key: "Premium.Boarding.LastSeen.Title", hash: 0xb0621d57080caca6) }
+        static var boardingMessagePrivacyInfo: String { Localization.translate(key: "Premium.Boarding.MessagePrivacy.Info", hash: 0xd3fbf4c05138a95c) }
+        static var boardingMessagePrivacyTitle: String { Localization.translate(key: "Premium.Boarding.MessagePrivacy.Title", hash: 0x12031323690f9a24) }
+        static var boardingNoAdsInfo: String { Localization.translate(key: "Premium.Boarding.NoAds.Info", hash: 0xdbb16d4265ba82c4) }
+        static var boardingNoAdsTitle: String { Localization.translate(key: "Premium.Boarding.NoAds.Title", hash: 0xdbcd6dc067486c5f) }
+        static var boardingReactionsNewInfo: String { Localization.translate(key: "Premium.Boarding.ReactionsNew.Info", hash: 0x5c5af3bd1482cc31) }
+        static var boardingReactionsNewTitle: String { Localization.translate(key: "Premium.Boarding.ReactionsNew.Title", hash: 0xd2233aa3ee773a43) }
+        static var boardingSavedTagsInfo: String { Localization.translate(key: "Premium.Boarding.SavedTags.Info", hash: 0xc0a92bd3fd89080d) }
+        static var boardingSavedTagsTitle: String { Localization.translate(key: "Premium.Boarding.SavedTags.Title", hash: 0x9eea07e014cd3c84) }
+        static var boardingStatusInfo: String { Localization.translate(key: "Premium.Boarding.Status.Info", hash: 0xbaded7f15c302061) }
+        static var boardingStatusTitle: String { Localization.translate(key: "Premium.Boarding.Status.Title", hash: 0xfa3ec4d5657dca5b) }
+        static var boardingStickersInfo: String { Localization.translate(key: "Premium.Boarding.Stickers.Info", hash: 0x136f6a20cdaf0594) }
+        static var boardingStickersTitle: String { Localization.translate(key: "Premium.Boarding.Stickers.Title", hash: 0xaa1a94d430863ce6) }
+        static var boardingStoriesInfo: String { Localization.translate(key: "Premium.Boarding.Stories.Info", hash: 0xf63aef5d2652ef60) }
+        static var boardingStoriesTitle: String { Localization.translate(key: "Premium.Boarding.Stories.Title", hash: 0xf722ad9cc80e15fd) }
+        static var boardingTranslateInfo: String { Localization.translate(key: "Premium.Boarding.Translate.Info", hash: 0x439745c85cbde7a0) }
+        static var boardingTranslateTitle: String { Localization.translate(key: "Premium.Boarding.Translate.Title", hash: 0xdef4cde65fecf3c8) }
+        static var boardingVoiceInfo: String { Localization.translate(key: "Premium.Boarding.Voice.Info", hash: 0xd6602720db767744) }
+        static var boardingVoiceTitle: String { Localization.translate(key: "Premium.Boarding.Voice.Title", hash: 0x5738563d977b7b35) }
+        static var boardingWallpapersInfo: String { Localization.translate(key: "Premium.Boarding.Wallpapers.Info", hash: 0x8fb8d8d9d51c1219) }
+        static var boardingWallpapersTitle: String { Localization.translate(key: "Premium.Boarding.Wallpapers.Title", hash: 0xaac8b3b3927ef3e9) }
         static var giftContactSelectionBuySelf: String { Localization.translate(key: "Premium.Gift.ContactSelection.BuySelf", hash: 0x600d78560e56c305) }
         static var giftContactSelectionThisIsYou: String { Localization.translate(key: "Premium.Gift.ContactSelection.ThisIsYou", hash: 0x99c3f2cc16d38aaf) }
         static func giftGetAccessMoreThanThree(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Premium.Gift.GetAccess.MoreThanThree", hash: 0x31bdb3a4b7f3c9f8, [p1, p2]) }
@@ -308,6 +363,37 @@ enum L {
         static var purchaseErrorNotAllowed: String { Localization.translate(key: "Premium.Purchase.ErrorNotAllowed", hash: 0xac2fa0f375903bfe) }
         static var purchaseErrorUnknown: String { Localization.translate(key: "Premium.Purchase.ErrorUnknown", hash: 0xca3795d6719bb3d0) }
         static var whatsIncluded: String { Localization.translate(key: "Premium.WhatsIncluded", hash: 0xe4aa4865ee2b0077) }
+    }
+
+    enum premiumBoarding {
+        static var aiToolsInfo: String { Localization.translate(key: "PremiumBoarding.AIToolsInfo", hash: 0x20792e71a81aecff) }
+        static var aiToolsTitle: String { Localization.translate(key: "PremiumBoarding.AIToolsTitle", hash: 0x77bc817fac34dd03) }
+        static var businessAwayMessages: String { Localization.translate(key: "PremiumBoarding.Business.AwayMessages", hash: 0x1075e4606ff2f31b) }
+        static var businessAwayMessagesInfo: String { Localization.translate(key: "PremiumBoarding.Business.AwayMessages.Info", hash: 0xa425bd580ae13fa1) }
+        static var businessChatBots: String { Localization.translate(key: "PremiumBoarding.Business.ChatBots", hash: 0x6c63e28d1f981875) }
+        static var businessChatBotsInfo: String { Localization.translate(key: "PremiumBoarding.Business.ChatBots.Info", hash: 0x1e5fe1810d0b0658) }
+        static var businessGreetingMessages: String { Localization.translate(key: "PremiumBoarding.Business.GreetingMessages", hash: 0x74501b5daca3237a) }
+        static var businessGreetingMessagesInfo: String { Localization.translate(key: "PremiumBoarding.Business.GreetingMessages.Info", hash: 0xce14e408db30599f) }
+        static var businessIntro: String { Localization.translate(key: "PremiumBoarding.Business.Intro", hash: 0x13cdf63fc8c2de7f) }
+        static var businessIntroInfo: String { Localization.translate(key: "PremiumBoarding.Business.Intro.Info", hash: 0x5d3c0cdf168c7394) }
+        static var businessLinks: String { Localization.translate(key: "PremiumBoarding.Business.Links", hash: 0xf89e591dbd0914f0) }
+        static var businessLinksInfo: String { Localization.translate(key: "PremiumBoarding.Business.Links.Info", hash: 0xd13eb394d2457d88) }
+        static var businessLocation: String { Localization.translate(key: "PremiumBoarding.Business.Location", hash: 0x547f6a56725a555c) }
+        static var businessLocationInfo: String { Localization.translate(key: "PremiumBoarding.Business.Location.Info", hash: 0x4ae4ef15161f2252) }
+        static var businessOpeningHours: String { Localization.translate(key: "PremiumBoarding.Business.OpeningHours", hash: 0x1396522bf5e3caec) }
+        static var businessOpeningHoursInfo: String { Localization.translate(key: "PremiumBoarding.Business.OpeningHours.Info", hash: 0x4ee6b9d645a19285) }
+        static var businessQuickReplies: String { Localization.translate(key: "PremiumBoarding.Business.QuickReplies", hash: 0xa03861e4cdd7c7d5) }
+        static var businessQuickRepliesInfo: String { Localization.translate(key: "PremiumBoarding.Business.QuickReplies.Info", hash: 0x3f7deecddaa88c61) }
+        static var businessTelegramBusiness: String { Localization.translate(key: "PremiumBoarding.Business.TelegramBusiness", hash: 0x0c5418c9aae829c0) }
+        static var businessTelegramBusinessInfo: String { Localization.translate(key: "PremiumBoarding.Business.TelegramBusiness.Info", hash: 0xb4af56fa415a4db6) }
+        static var disableSharing: String { Localization.translate(key: "PremiumBoarding.DisableSharing", hash: 0xf0c330571012cfa9) }
+        static var disableSharingInfo: String { Localization.translate(key: "PremiumBoarding.DisableSharingInfo", hash: 0x24a7e61486a7cf23) }
+        static var richFormattingInfo: String { Localization.translate(key: "PremiumBoarding.RichFormattingInfo", hash: 0xe9390d49130f3d8b) }
+        static var richFormattingTitle: String { Localization.translate(key: "PremiumBoarding.RichFormattingTitle", hash: 0xf45e495006010f73) }
+        static var tagFolders: String { Localization.translate(key: "PremiumBoarding.TagFolders", hash: 0xf25d2aaab208d127) }
+        static var tagFoldersInfo: String { Localization.translate(key: "PremiumBoarding.TagFolders.Info", hash: 0x9b8b274e5ee62979) }
+        static var todo: String { Localization.translate(key: "PremiumBoarding.Todo", hash: 0x03bf3e7c48e7dd62) }
+        static var todoInfo: String { Localization.translate(key: "PremiumBoarding.Todo.Info", hash: 0x041054ed7a5f2043) }
     }
 
     enum presence {
@@ -806,6 +892,7 @@ enum L {
 
     enum tonAmountFormat {
         static func gram(_ p1: String) -> String { Localization.translate(key: "TonAmountFormat.Gram", hash: 0x38f3539525e3120d, [p1]) }
+        static func grams(_ p1: String) -> String { Localization.translate(key: "TonAmountFormat.Grams", hash: 0xccf0134a1056b9d6, [p1]) }
     }
 
     enum unscoped {

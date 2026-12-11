@@ -31,8 +31,8 @@ final class ChatInputRestOwnLibraryTests: XCTestCase {
     func testPaidStarsSeedMatchesLegacyUpdate() throws {
         let record = Value.record([
             "price": .string("1.5K"), "icon": .string("chatPaidStars:star"),
-            "iconW": .double(14), "iconH": .double(14), "iconX": .double(8), "iconY": .double(9),
-            "textX": .double(26), "textY": .double(8), "w": .double(56),
+            "iconW": .double(14), "iconH": .double(14), "textW": .double(22), "textH": .double(16),
+            "w": .double(56), "h": .double(32), "scale": .double(2),
             "bg": .string("#3390ecff"), "fg": .string("#ffffffff"),
         ])
         let size = CGSize(width: 56, height: 32)

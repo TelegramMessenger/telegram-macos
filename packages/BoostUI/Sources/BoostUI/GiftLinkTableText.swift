@@ -16,7 +16,6 @@ final class GiftLinkTableText {
         case plain
         case peer
         case reason
-        case linkedReason
     }
 
     private let registry: LoomHostText
@@ -49,9 +48,9 @@ final class GiftLinkTableText {
             rightText = .initialize(string: value, color: appearance.colors.text, font: .normal(.text))
         case .peer:
             rightText = .initialize(string: value, color: appearance.colors.accentIcon, font: .medium(.text))
-        case .reason, .linkedReason:
+        case .reason:
             rightText = parseMarkdownIntoAttributedString(
-                style == .linkedReason ? "[\(value)](message)" : value,
+                value,
                 attributes: MarkdownAttributes(
                     body: .init(font: .medium(.text), textColor: appearance.colors.text),
                     bold: .init(font: .bold(.text), textColor: appearance.colors.text),
@@ -68,7 +67,6 @@ final class GiftLinkTableText {
         let record: Value = .record([
             "left": left.spans, "leftWidth": .double(left.size.width), "leftHeight": .double(left.size.height),
             "right": right.spans, "rightWidth": .double(right.size.width), "rightHeight": .double(right.size.height),
-            "height": .double(left.size.height + 8 + right.size.height),
         ])
         cache[id] = CachedRow(arguments: arguments, presentation: appearance, paletteIdentity: paletteIdentity, value: record)
         return record

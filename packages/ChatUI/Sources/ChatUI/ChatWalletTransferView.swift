@@ -16,8 +16,6 @@ import LocalAnimations
 import Localization
 import MessageTextUtils
 import MessageUtils
-import PremiumUI
-import StarsUI
 import Strings
 import TelegramContext
 import TelegramMediaUtils

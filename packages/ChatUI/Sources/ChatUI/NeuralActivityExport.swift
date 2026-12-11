@@ -1,1 +1,1 @@
-@_exported import NeuralActivityUI
+@_exported import NeuralActivityViews

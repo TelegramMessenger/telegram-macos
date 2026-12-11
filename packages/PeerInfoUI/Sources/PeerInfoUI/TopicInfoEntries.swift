@@ -5,7 +5,6 @@ import TGUIKit
 import Postbox
 import SwiftSignalKit
 import Localization
-import ShareUI
 import TelegramContext
 import TelegramUtils
 
@@ -35,7 +34,7 @@ final class TopicInfoArguments<Context: AccountContextProtocol> : PeerInfoArgume
                 }
                 link += "/\(threadId)"
                 
-                if let modal = ShareModalController(ShareLinkObject(context, link: link)) {
+                if let modal = PeerInfoUIHooks.shared.makeShareLinkModal(context, link) {
                     showModal(with: modal, for: context.window)
                 }
             }
@@ -67,7 +66,7 @@ class TopicInfoState: PeerInfoState {
     
     func isEqual(to: PeerInfoState) -> Bool {
         if let to = to as? TopicInfoState {
-            return self == to
+            return false
         }
         return false
     }
@@ -238,7 +237,7 @@ enum TopicInfoEntry<Context: AccountContextProtocol>: PeerInfoEntry {
         case let .addressName(_, value, viewType):
             let link = arguments.context.meUrlPrefix + "c/\(value)"
             return  TextAndLabelItem(initialSize, stableId: stableId.hashValue, label: L.peerInfo.sharelink, copyMenuText: L.text.copyLabelShareLink, text: link, context: arguments.context, viewType: viewType, isTextSelectable: false, callback:{
-                if let modal = ShareModalController(ShareLinkObject(arguments.context, link: link)) {
+                if let modal = PeerInfoUIHooks.shared.makeShareLinkModal(arguments.context, link) {
                     showModal(with: modal, for: arguments.context.window)
                 }
             }, selectFullWord: true, _copyToClipboard: {

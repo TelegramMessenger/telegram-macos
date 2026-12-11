@@ -88,7 +88,7 @@ enum MediaBoxContent {
 enum FileQuarantine { static func mark(_ path: String) {} }
 '''
     confirmation = production[production.index("public func confirmLockdownFileAction"):production.index("public func lockdownFileTemporaryCopy")]
-    shared_source = (root / "packages/AlertsUI/Sources/AlertsUI/LockdownCategoryAuthorization.swift").read_text()
+    shared_source = (root / "packages/LockdownDialogs/Sources/LockdownDialogs/LockdownCategoryAuthorization.swift").read_text()
     shared_confirmation = shared_source[shared_source.index("public func confirmLockdownCategory"):shared_source.index("public func confirmLockdownDestructiveAction")]
     (sources / "LockdownFileActions.swift").write_text(adapters + classification + shared_confirmation + confirmation + temporary_copy)
     regression_tests = (root / "packages/TelegramMediaUtils/Tests/TelegramMediaUtilsTests/LockdownFileActionsTests.swift").read_text()

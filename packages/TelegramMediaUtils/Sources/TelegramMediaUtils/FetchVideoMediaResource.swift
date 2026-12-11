@@ -1,45 +1,10 @@
+import TelegramMediaImages
 import Cocoa
 import TelegramCore
-import TGGifConverterXPC
-import ImageDecodeXPC
 import Postbox
 import SwiftSignalKit
 import TelegramMediaResources
 import TelegramUtils
-
-public func fetchGifMediaResource(resource: LocalFileGifMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
-    return Signal { subscriber in
-        subscriber.putNext(.reset)
-        
-        let queue: Queue = Queue()
-        let cancelled = Atomic(value: false)
-        let exportPath = NSTemporaryDirectory() + "\(resource.randomId).mp4"
-        queue.async {
-            guard !cancelled.with({ $0 }) else { return }
-            guard let data = isolatedImageData(contentsOf: URL(fileURLWithPath: resource.path)) else {
-                if !cancelled.with({ $0 }) { subscriber.putError(.generic) }
-                return
-            }
-            IsolatedGifConverter.convert(data, exportPath: exportPath, completion: { path in
-                if cancelled.with({ $0 }) {
-                    try? FileManager.default.removeItem(atPath: path)
-                    return
-                }
-                subscriber.putNext(.moveLocalFile(path: path))
-                subscriber.putCompletion()
-            }, failure: {
-                if !cancelled.with({ $0 }) { subscriber.putError(.generic) }
-            }, isCancelled: {
-                return cancelled.with({ $0 })
-            })
-        }
-        
-        return ActionDisposable {
-            _ = cancelled.swap(true)
-        }
-    }
-}
-
 
 public func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<MediaResourceDataFetchResult, MediaResourceDataFetchError> {
     if let events = PendingVideoRenders.shared.events(for: resource.path) {

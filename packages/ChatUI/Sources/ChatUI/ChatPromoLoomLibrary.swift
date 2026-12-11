@@ -92,17 +92,20 @@ final class ChatPromoLoomView: ChatHeaderLoomPanelView {
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
         let size = ChatHeaderLoomPanels.dismissSize
-        return .record(["dismissWidth": .double(Double(size.width)), "dismissY": .double(Double(ChatHeaderLoomPanels.centerY(size.height))), "label": .string(""), "drawn": .bool(false)])
+        return .record(["dismissWidth": .double(Double(size.width)), "dismissY": .double(Double(ChatHeaderLoomPanels.centerY(size.height))), "label": .string("")])
     }
 
     override func sizeRecord(_ size: NSSize) -> Value? {
         let dismiss = ChatHeaderLoomPanels.dismissSize
-        var fields: [String: Value] = ["dismissWidth": .double(Double(dismiss.width)), "dismissY": .double(Double(ChatHeaderLoomPanels.centerY(dismiss.height))), "drawn": .bool(false)]
+        var fields: [String: Value] = ["dismissWidth": .double(Double(dismiss.width)), "dismissY": .double(Double(ChatHeaderLoomPanels.centerY(dismiss.height)))]
         if let kind {
-            if case let .record(record) = drawnContent.record(title: kind.title, text: kind.text, width: max(0, size.width - 70), images: (images as? ChatPinnedImages)?.named) {
+            let title = kind.title
+            let text = kind.text
+            if case let .record(record) = drawnContent.record(title: title, text: text, width: max(0, size.width - 70), images: (images as? ChatPinnedImages)?.named) {
                 fields.merge(record.dictionary, uniquingKeysWith: { _, new in new })
             }
-            fields["label"] = .string([kind.title, kind.text].filter { !$0.isEmpty }.joined(separator: ". "))
+            fields["title"] = .string(title)
+            fields["text"] = .string(text)
         } else {
             fields["label"] = .string(!hosted ? "" : content.accessibilityText)
         }

@@ -76,12 +76,6 @@ final class ChatHeaderTitleMeasure {
     }
 }
 
-struct ChatHeaderTitleCompanion: Equatable {
-    let peerId: PeerId
-    let cut: Bool
-    let x: CGFloat
-}
-
 final class ChatHeaderTitleImages: LoomImageSource {
     static let cutPrefix = "chatHeaderTitleCut:"
     let cluster = ChatHeaderClusterImages()
@@ -91,10 +85,6 @@ final class ChatHeaderTitleImages: LoomImageSource {
     init(account: Account) {
         self.parts = ChatHeaderTitlePartsImages(account: account)
         self.avatars = LoomPeerAvatars(account: account, fallback: nil, placeholderFont: { _ in .avatar(12) })
-    }
-
-    static func name(_ companion: ChatHeaderTitleCompanion) -> String {
-        companion.cut ? cutPrefix + String(companion.peerId.toInt64()) : LoomPeerAvatars.name(companion.peerId)
     }
 
     func handles(_ name: String) -> Bool {
@@ -148,6 +138,7 @@ struct ChatHeaderTitleLoomState: Equatable {
     var titleY: CGFloat = 0
     var statusY: CGFloat = 0
     var avatar: CGFloat = 32
+    var avatarX: CGFloat = 4
     var topic = false
     var left: NSSize = .zero
     var leftY: CGFloat = 0
@@ -158,7 +149,7 @@ struct ChatHeaderTitleLoomState: Equatable {
     var rightInset: CGFloat = 0
     var activities: NSSize = .zero
     var activitiesY: CGFloat = 0
-    var companions: [ChatHeaderTitleCompanion] = []
+    var companions: [PeerId] = []
     var act: Value = ChatHeaderTitleParts.emptyActivity
     var av: Value = ChatHeaderTitleParts.hostedAvatar
     var mark: Value = ChatHeaderTitleParts.emptyMark
@@ -197,17 +188,11 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
     }
 
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        .record(["title": .string(""), "status": .list([]), "statusShown": .bool(false), "companions": .list([]), "act": ChatHeaderTitleParts.emptyActivity, "av": ChatHeaderTitleParts.hostedAvatar, "mark": ChatHeaderTitleParts.emptyMark, "topicIcon": ChatHeaderTitleParts.emptyTopic])
+        .record(["title": .string(""), "status": .string(""), "statusShown": .bool(false), "companions": .list([]), "act": ChatHeaderTitleParts.emptyActivity, "av": ChatHeaderTitleParts.hostedAvatar, "mark": ChatHeaderTitleParts.emptyMark, "topicIcon": ChatHeaderTitleParts.emptyTopic])
     }
 
     func updateCompanions(_ peers: [Peer]) {
         (images as? ChatHeaderTitleImages)?.avatars.update(peers)
-    }
-
-    static func companions(_ peers: [PeerId], avatarX: CGFloat) -> [ChatHeaderTitleCompanion] {
-        peers.enumerated().map { index, peerId in
-            ChatHeaderTitleCompanion(peerId: peerId, cut: index < peers.count - 1, x: avatarX + companionOffset * CGFloat(index + 1))
-        }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -248,14 +233,6 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
     }
 
     private func record(_ state: ChatHeaderTitleLoomState) -> Value {
-        let statusColor = hex(state.statusColor)
-        var spans: [Value] = [.record(["text": .string(state.status), "color": .string(statusColor)])]
-        if state.dots > 0 {
-            spans.append(.record(["text": .string(String(repeating: ".", count: state.dots)), "color": .string(statusColor)]))
-            if state.dots < 3 {
-                spans.append(.record(["text": .string(String(repeating: ".", count: 3 - state.dots)), "color": .string("clear")]))
-            }
-        }
         var lockName = ""
         if let lock = state.lock {
             lockName = (images as? ChatHeaderTitleImages)?.cluster.names([ChatHeaderClusterButton(id: "lock", image: lock, label: "", value: "")]).first ?? ""
@@ -266,14 +243,16 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
             "titleColor": .string(hex(state.titleColor)),
             "titleX": .double(Double(state.titleX)),
             "titleY": .double(Double(state.titleY)),
-            "status": .list(spans),
+            "status": .string(state.status),
+            "statusColor": .string(hex(state.statusColor)),
+            "dots": .int(state.dots),
             "statusShown": .bool(state.statusShown),
             "statusY": .double(Double(state.statusY)),
             "shimmer": .bool(state.shimmer),
             "baseX": .double(Double(state.baseX)),
-            "avatarW": .double(Double(state.avatar)),
-            "avatarH": .double(Double(state.avatar)),
-            "avatarY": .double(Double((40 - state.avatar) / 2)),
+            "avatar": .double(Double(state.avatar)),
+            "avatarX": .double(Double(state.avatarX)),
+            "companionOffset": .double(Double(Self.companionOffset)),
             "topic": .bool(state.topic),
             "leftW": .double(Double(state.left.width)),
             "leftH": .double(Double(state.left.height)),
@@ -290,17 +269,11 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
             "activitiesH": .double(Double(state.activities.height)),
             "activitiesY": .double(Double(state.activitiesY)),
             "act": state.act,
-            "av": loadingParts(state.av),
+            "av": state.av,
+            "storyLoading": .bool(storyLoading),
             "mark": state.mark,
             "topicIcon": state.topicIcon,
-            "companions": .list(state.companions.map { companion in
-                .record([
-                    "key": .string(String(companion.peerId.toInt64())),
-                    "id": .string("companion:" + String(companion.peerId.toInt64())),
-                    "name": .string(ChatHeaderTitleImages.name(companion)),
-                    "x": .double(Double(companion.x)),
-                ])
-            }),
+            "companions": .list(state.companions.map { .string(String($0.toInt64())) }),
         ])
     }
 }

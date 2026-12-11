@@ -9,9 +9,7 @@ import TelegramContext
 import InputDataUI
 import LoomCore
 import LoomUI
-import AlertsUI
-import FilePanels
-import MessageTextUtils
+import BasicAlerts
 import TelegramUtils
 import ColorPalette
 

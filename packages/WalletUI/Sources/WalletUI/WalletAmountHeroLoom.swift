@@ -160,7 +160,7 @@ final class WalletAmountHeroLoom {
         let showsHero = r["showsHero"].map { $0.isTruthy } ?? true
         let fiatValue = r["fiat"].flatMap { $0 == .null ? nil : $0.text }
 
-        let formatted = usdt ? tokenAmountText(magnitude, decimalDigits: 6) : formatTonAmountText(Int64(clamping: magnitude), maxDecimalPositions: nil)
+        let formatted = usdt ? tokenAmountText(magnitude, decimalDigits: 6) : formatTonAmountText(Int64(clamping: magnitude), maxDecimalPositions: r["gramDigits"]?.asInt)
         let currency = usdt ? label(1) : label(0)
         let palette = theme.colors
         let amountText: String

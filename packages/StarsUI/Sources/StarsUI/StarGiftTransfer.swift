@@ -2,7 +2,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TGUIKit
-import AlertsUI
+import ModalAlerts
 import Localization
 
 enum StarGiftTransferOutcome: Equatable {

@@ -1,5 +1,5 @@
 import AppAnalytics
-import AlertsUI
+import ModalAlerts
 import Foundation
 import Localization
 import Postbox

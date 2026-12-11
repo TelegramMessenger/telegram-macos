@@ -29,8 +29,10 @@ func walletPasswordLoomLibrary<Value>(handle: WalletAuthorizedOperationHandle, p
         }, error: { error in
             guard handle.isPromptActive(prompt) else { return }
             switch error {
-            case .requestPassword, .invalidPassword:
-                call.send(event, [.string("invalid")])
+            case .requestPassword:
+                call.send(event, [.string("requestPassword")])
+            case .invalidPassword:
+                call.send(event, [.string("invalidPassword")])
             case .twoStepAuthMissing:
                 handle.releasePrompt(prompt)
                 finish { passwordRemoved() }

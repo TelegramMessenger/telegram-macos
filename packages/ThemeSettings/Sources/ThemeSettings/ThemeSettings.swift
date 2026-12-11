@@ -1,4 +1,5 @@
 import Cocoa
+import IdentifiedEquatable
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -75,7 +76,7 @@ public extension TelegramTheme {
 
 
 
-public enum Wallpaper : Equatable, Codable {
+public enum Wallpaper : ValueEquatable, Codable {
     case builtin
     case color(UInt32)
     case gradient(Int64?, [UInt32], Int32?)
@@ -101,7 +102,8 @@ public enum Wallpaper : Equatable, Codable {
         }
     }
     
-    public static func ==(lhs: Wallpaper, rhs: Wallpaper) -> Bool {
+    public func isValueEqual(to rhs: Wallpaper) -> Bool {
+        let lhs = self
         switch lhs {
         case .builtin:
             if case .builtin = rhs {
@@ -415,11 +417,12 @@ public extension PaletteWallpaper {
 }
 
 
-public struct AssociatedWallpaper : Codable, Equatable {
+public struct AssociatedWallpaper : Codable, ValueEquatable {
     public let cloud: TelegramWallpaper?
     public let wallpaper: Wallpaper
    
-    public static func ==(lhs: AssociatedWallpaper, rhs: AssociatedWallpaper) -> Bool {
+    public func isValueEqual(to rhs: AssociatedWallpaper) -> Bool {
+        let lhs = self
         if let lhsCloud = lhs.cloud, let rhsCloud = rhs.cloud {
             switch lhsCloud {
             case let .file(file):
@@ -939,7 +942,7 @@ public struct LocalAccentColor : Equatable, Codable {
     
 }
 
-public struct ThemePaletteSettings: Codable, Equatable {
+public struct ThemePaletteSettings: Codable, ValueEquatable {
     public let palette: ColorPalette
     public let bubbled: Bool
     public let defaultIsDark: Bool
@@ -1207,44 +1210,47 @@ public struct ThemePaletteSettings: Codable, Equatable {
     }
 }
 
-public func ==(lhs: ThemePaletteSettings, rhs: ThemePaletteSettings) -> Bool {
-    if lhs.palette != rhs.palette {
-        return false
+extension ThemePaletteSettings {
+    public func isValueEqual(to rhs: ThemePaletteSettings) -> Bool {
+        let lhs = self
+        if lhs.palette != rhs.palette {
+            return false
+        }
+        if lhs.contentFilter != rhs.contentFilter {
+            return false
+        }
+        if lhs.fontFamily != rhs.fontFamily {
+            return false
+        }
+        if lhs.fontSize != rhs.fontSize {
+            return false
+        }
+        if lhs.bubbled != rhs.bubbled {
+            return false
+        }
+        if lhs.wallpaper != rhs.wallpaper {
+            return false
+        }
+        if lhs.defaultDay != rhs.defaultDay {
+            return false
+        }
+        if lhs.defaultDark != rhs.defaultDark {
+            return false
+        }
+        if lhs.cloudTheme != rhs.cloudTheme {
+            return false
+        }
+        if lhs.wallpapers != rhs.wallpapers {
+            return false
+        }
+        if lhs.defaultIsDark != rhs.defaultIsDark {
+            return false
+        }
+        if lhs.associated != rhs.associated {
+            return false
+        }
+        return true
     }
-    if lhs.contentFilter != rhs.contentFilter {
-        return false
-    }
-    if lhs.fontFamily != rhs.fontFamily {
-        return false
-    }
-    if lhs.fontSize != rhs.fontSize {
-        return false
-    }
-    if lhs.bubbled != rhs.bubbled {
-        return false
-    }
-    if lhs.wallpaper != rhs.wallpaper {
-        return false
-    }
-    if lhs.defaultDay != rhs.defaultDay {
-        return false
-    }
-    if lhs.defaultDark != rhs.defaultDark {
-        return false
-    }
-    if lhs.cloudTheme != rhs.cloudTheme {
-        return false
-    }
-    if lhs.wallpapers != rhs.wallpapers {
-        return false
-    }
-    if lhs.defaultIsDark != rhs.defaultIsDark {
-        return false
-    }
-    if lhs.associated != rhs.associated {
-        return false
-    }
-    return true
 }
 
 

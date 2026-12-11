@@ -4,7 +4,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import ShortPeerRow
+import LoomPeerImages
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

@@ -8,6 +8,8 @@ state animation = "success_saved"
 state caption = [] from saveNotice.caption()
 state dismissed = false
 
+func captionSpan(run) = run.linkOffset == nil ? ["text": run.text] : ["text": run.text, "link": str(run.linkOffset), "color": "#2481cc"]
+
 on dismiss() {
     if !dismissed {
         dismissed = true
@@ -18,7 +20,7 @@ on dismiss() {
 ZStack(alignment: .top) {
     Media("lottie:" + animation).frame(width: 200, height: 150).id("animation")
     if count(caption) > 0 {
-        Text(spans: caption).font(size: 15, weight: .semibold).color(.white).textAlign(.center)
+        Text(spans: map(caption, run => captionSpan(run))).font(size: 15, weight: .semibold).color(.white).textAlign(.center)
             .frame(maxWidth: 160).margin(top: 135).id("caption").onLink { saveNotice.reveal(url) }
     }
 }.frame(width: 200, height: 200).background("#000000", opacity: 0.6)

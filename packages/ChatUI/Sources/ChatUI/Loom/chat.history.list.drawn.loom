@@ -70,7 +70,7 @@ ScrollView(anchor: .bottom) {
                             }
                             DrawnReactions(chips: b.reactions ?? [], row: row.k, selecting: x && x.ck, ins: row.ins, upd: row.upd)
                             if b.reply {
-                                DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck)
+                                DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck, ins: row.ins)
                             }
                         }
                     }.onHover { if !b.svc { chromeHover = hovering ? row.k : (chromeHover == row.k ? -1 : chromeHover) } }

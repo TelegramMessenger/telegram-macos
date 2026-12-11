@@ -1,10 +1,11 @@
 import Cocoa
+import IdentifiedEquatable
 import TGUIKit
 import ColorPalette
 import TelegramTheme
 import WidgetSandbox
 
-public struct HTMLBubbleAppearance: Equatable {
+public struct HTMLBubbleAppearance: ValueEquatable {
     public let key: String
     public let css: String
     public let dark: Bool
@@ -12,7 +13,8 @@ public struct HTMLBubbleAppearance: Equatable {
     var widgetTheme: WidgetTheme = WidgetTheme()
     var textSelectionColor: NSColor?
 
-    public static func == (lhs: HTMLBubbleAppearance, rhs: HTMLBubbleAppearance) -> Bool {
+    public func isValueEqual(to rhs: HTMLBubbleAppearance) -> Bool {
+        let lhs = self
         return lhs.key == rhs.key
     }
 }

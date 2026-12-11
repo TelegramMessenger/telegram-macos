@@ -24,10 +24,31 @@ final class PluginEditedCopyFlowTests: XCTestCase {
             folder.appendPathComponent("LoomPlugins/Sources/LoomPlugins/Loom", isDirectory: true)
             let source = try String(contentsOf: folder.appendingPathComponent(id + ".loom"), encoding: .utf8)
             let libraries = LoomTelegramLibraries.registry()
+            var menus: [[Value]] = []
+            libraries.implementAction("ui.menu") { args, _ in menus.append(args.dropFirst().first?.asList ?? []) }
             let compiled = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
                                                     modules: LoomModules.fileResolver(root: folder))
             runtime = LoomRuntime(document: try Document(data: compiled.encoded()), initialState: state, libraries: libraries, trust: .app)
             runtime.delegate = sink
+            _ = runtime.flush()
+            self.menuSource = { menus }
+        }
+
+        private var menuSource: () -> [[Value]] = { [] }
+
+        func menu(_ id: String) throws -> [String] {
+            try tap("more:\(id)")
+            let items = try XCTUnwrap(menuSource().last, "no menu for \(id)")
+            return items.map { item in
+                guard case let .record(fields) = item else { return "?" }
+                if fields["separator"]?.isTruthy == true { return "-" }
+                let title = fields["title"]?.text ?? ""
+                return fields["destructive"]?.isTruthy == true ? title + "!" : title
+            }
+        }
+
+        func pick(_ action: String, _ id: String) {
+            _ = runtime.handle("pluginMenu", [.list([.string(action), .string(id)])])
             _ = runtime.flush()
         }
 
@@ -69,21 +90,35 @@ final class PluginEditedCopyFlowTests: XCTestCase {
             "editedFrom": .string(modified ? "Edited copy of version 1.0.0 · Signed by Telegram · 1a2b" : ""),
             "pendingUpdate": .string(update), "updateDismissed": .bool(dismissed),
             "granted": .string("Granted permissions: Read messages"), "grants": .list([]), "requiredExplanation": .string(""),
-            "pages": .list([])
+            "pages": .list([]), "opens": .string("")
         ])
     }
 
     func testAnInstalledPluginOffersEditInLoomDeveloperAndNoRestore() throws {
         let screen = try Screen("plugin.settings", state: ["plugins": .list([plugin(modified: false)])])
         XCTAssertNil(screen.element("modified:\(id)"))
-        XCTAssertNil(screen.element("restore:\(id)"))
         XCTAssertNil(screen.element("editedFrom:\(id)"))
-        XCTAssertEqual(screen.text("edit:\(id)"), "Plugins.EditInDeveloper")
-        try screen.tap("edit:\(id)")
-        XCTAssertEqual(screen.sink.events, ["edit:\(id)"])
+        XCTAssertNil(screen.element("details:\(id)"))
+        XCTAssertNil(screen.element("remove:\(id)"))
+        XCTAssertEqual(try screen.menu(id), ["Plugins.Details", "Plugins.EditInDeveloper", "-", "Plugins.Uninstall!"])
+        screen.pick("edit", id)
+        screen.pick("details", id)
+        screen.pick("remove", id)
+        XCTAssertEqual(screen.sink.events, ["edit:\(id)", "details:\(id)", "remove:\(id)"])
 
         let hidden = try Screen("plugin.settings", state: ["plugins": .list([plugin(modified: false, editable: false)])])
-        XCTAssertNil(hidden.element("edit:\(id)"))
+        XCTAssertEqual(try hidden.menu(id), ["Plugins.Details", "-", "Plugins.Uninstall!"])
+    }
+
+    func testTheCardKeepsOnlyOpenBelowItsHeader() throws {
+        var openable = plugin(modified: false)
+        if case var .record(fields) = openable { fields["opens"] = .string("page"); openable = .record(fields) }
+        let screen = try Screen("plugin.settings", state: ["plugins": .list([openable])])
+        XCTAssertEqual(screen.text("open:\(id)"), "Plugins.Open")
+        try screen.tap("open:\(id)")
+        XCTAssertEqual(screen.sink.events, ["open:\(id)"])
+        let closed = try Screen("plugin.settings", state: ["plugins": .list([plugin(modified: false)])])
+        XCTAssertNil(closed.element("open:\(id)"))
     }
 
     func testTheCreatedCopyIsMarkedModifiedAndOffersRestore() throws {
@@ -91,9 +126,9 @@ final class PluginEditedCopyFlowTests: XCTestCase {
         XCTAssertEqual(screen.text("modified:\(id)"), "Plugins.Modified")
         XCTAssertEqual(screen.text("editedFrom:\(id)"), "Edited copy of version 1.0.0 · Signed by Telegram · 1a2b")
         XCTAssertNil(screen.element("copyUpdate:\(id)"))
-        XCTAssertEqual(screen.text("restore:\(id)"), "Plugins.Restore")
-        try screen.tap("restore:\(id)")
-        try screen.tap("edit:\(id)")
+        XCTAssertEqual(try screen.menu(id), ["Plugins.Details", "Plugins.EditInDeveloper", "Plugins.Restore", "-", "Plugins.Uninstall!"])
+        screen.pick("restore", id)
+        screen.pick("edit", id)
         XCTAssertEqual(screen.sink.events, ["restore:\(id)", "edit:\(id)"])
 
         let details = try Screen("plugin.details", state: ["selected": plugin(modified: true)])
@@ -106,14 +141,16 @@ final class PluginEditedCopyFlowTests: XCTestCase {
         let notice = "Timer 1.1.0 is available; your edited copy is kept."
         let screen = try Screen("plugin.settings", state: ["plugins": .list([plugin(modified: true, update: notice)])])
         XCTAssertEqual(screen.text("copyUpdate:\(id)"), notice)
-        try screen.tap("showChanges:\(id)")
-        try screen.tap("useUpdate:\(id)")
-        try screen.tap("keepEditing:\(id)")
+        XCTAssertEqual(try screen.menu(id), ["Plugins.Details", "Plugins.ShowChanges", "Plugins.UseUpdate", "Plugins.KeepEditing",
+                                             "Plugins.EditInDeveloper", "Plugins.Restore", "-", "Plugins.Uninstall!"])
+        screen.pick("showChanges", id)
+        screen.pick("useUpdate", id)
+        screen.pick("keepEditing", id)
         XCTAssertEqual(screen.sink.events, ["showChanges:\(id)", "useUpdate:\(id)", "keepEditing:\(id)"])
 
         let dismissed = try Screen("plugin.settings", state: ["plugins": .list([plugin(modified: true, update: notice, dismissed: true)])])
         XCTAssertNil(dismissed.element("copyUpdate:\(id)"))
-        XCTAssertNotNil(dismissed.element("restore:\(id)"))
+        XCTAssertTrue(try dismissed.menu(id).contains("Plugins.Restore"))
         let details = try Screen("plugin.details", state: ["selected": plugin(modified: true, update: notice, dismissed: true)])
         XCTAssertEqual(details.text("copyUpdate:\(id)"), notice)
     }
@@ -121,13 +158,15 @@ final class PluginEditedCopyFlowTests: XCTestCase {
     func testTheUpdateNotificationSheetOffersChangesSwitchAndKeepEditing() throws {
         let sheet = try Screen("plugin.copyUpdate", state: [
             "heading": .string("Timer has an update; your edited copy is kept"),
-            "detail": .string("Version 1.1.0 is ready."),
-            "changesTitle": .string("Show Changes"), "switchTitle": .string("Use New Version"), "keepTitle": .string("Keep Editing")
+            "detail": .string("Version 1.1.0 is ready.")
         ])
-        XCTAssertEqual(sheet.text("heading"), "Timer has an update; your edited copy is kept")
+        XCTAssertEqual(sheet.runtime.document.meta["titleState"]?.asString, "heading")
+        XCTAssertEqual(sheet.runtime.value(of: "heading")?.asString, "Timer has an update; your edited copy is kept")
         XCTAssertEqual(sheet.text("detail"), "Version 1.1.0 is ready.")
+        XCTAssertEqual(sheet.runtime.document.meta["button"]?.asString, "Plugins.UseUpdate")
+        XCTAssertNil(sheet.element("switch"), "Use New Version is the modal's pinned button")
         try sheet.tap("changes")
-        try sheet.tap("switch")
+        XCTAssertTrue(sheet.runtime.handle("primary"))
         try sheet.tap("keep")
         XCTAssertEqual(sheet.sink.events, ["changes", "switch", "keep"])
     }

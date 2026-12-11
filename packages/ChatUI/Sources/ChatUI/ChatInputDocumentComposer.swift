@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramCore
 import InputView
 import RichTextEditorCore
-import RichTextEditorUI
+import RichTextEditorViews
 import Postbox
 import ColorPalette
 import TelegramMedia

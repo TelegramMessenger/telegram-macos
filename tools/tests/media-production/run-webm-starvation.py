@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-source = (root / 'packages/TelegramMedia/Sources/LottiePlayer.swift').read_text()
+source = (root / 'packages/LottiePlayer/Sources/LottiePlayer/LottiePlayer.swift').read_text()
 webm = source[source.index('private final class WebmRenderer'):source.index('private final class LottieRenderer')]
 container = source[source.index('public protocol RenderContainer'):source.index('private final class WebPRenderer')]
 if 'public enum RenderFrameResult' in source:

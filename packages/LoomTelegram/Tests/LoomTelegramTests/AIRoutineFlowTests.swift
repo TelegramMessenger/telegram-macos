@@ -34,15 +34,13 @@ final class AIRoutineFlowTests: XCTestCase {
             libraries.implementAction("ui.pickDate") { args, call in r.calls.append("pickDate \(args[1].text) \(args[4].text)"); r.replies[args[0].text] = call }
             libraries.implementAction("ai.pickChat") { args, call in r.calls.append("pickChat"); r.replies[args[0].text] = call }
             libraries.implementAction("ai.saveRoutine") { args, call in r.saves.append(args); r.replies[args[0].text] = call }
-            libraries.implement("ai.routineEvery") { args in .string("every \(args[0].text)") }
-            libraries.implement("ai.routineIntervals") { args in
-                .list([0, 60, 1440].map { .record(["title": .string("every \($0)"), "id": .int($0)]) } + [.string(args[0].text), args[1]])
-            }
             libraries.implement("format.dateTime") { args in .string("at \(args[0].asInt ?? -1)") }
-            let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-            XCTAssertThrowsError(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user), "saving a routine needs app trust")
+            let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
+            XCTAssertThrowsError(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .user, modules: aiAssistantLoomModules), "saving a routine needs app trust")
             let english = DefaultEnvironment(strings: [
                 "AIRoutine.EditorController.Repeat": "Repeat", "AIRoutine.EditorController.Check": "Check", "AIRoutine.EditorController.Checks": "CHECKS",
+                "AIRoutine.EditorController.Once": "Once", "AIRoutine.EditorController.EveryDay": "Every day",
+                "AIRoutine.EditorController.EveryMinutes_other": "Every %1$d minutes",
                 "AIRoutine.EditorController.NextRun": "Next Run", "AIRoutine.EditorController.RunsAt": "Runs At", "AIRoutine.EditorController.Done": "Done",
                 "AIRoutine.EditorController.Save": "Save", "AIRoutine.EditorController.Saving": "Saving…", "AIRoutine.EditorController.Remove": "Remove",
                 "AIRoutine.EditorController.ChatIdentifier": "Chat %1$@", "AIRoutine.EditorController.ChooseChats": "Choose Every Chat or add at least one chat.",
@@ -92,13 +90,18 @@ final class AIRoutineFlowTests: XCTestCase {
     }
 
     private func schedule(every: Int = 1440, next: Double = 1_800_000_000.5) -> [String: Value] {
-        let routine: Value = .record(["kind": .string("schedule"), "id": .int(4), "title": .string("Digest"), "instructions": .string("Sum up"), "everyMinutes": .int(every), "nextRun": .double(next), "display": .string("Digest")])
+        let routine: Value = .record(["kind": .string("schedule"), "id": .int(4), "title": .string("Digest"), "instructions": .string("Sum up"), "everyMinutes": .int(every), "nextRun": .double(next)])
         return ["routine": routine, "name": .string("Digest"), "instructions": .string("Sum up"), "everyMinutes": .int(every), "nextRun": .double(next)]
+    }
+
+    private func record(_ value: Value) -> LoomRecord? {
+        guard case let .record(fields) = value else { return nil }
+        return fields
     }
 
     func testScheduleValidatesSavesAndHandsTheSavedRoutineBack() throws {
         let h = try Harness(state: schedule())
-        XCTAssertEqual(h.texts("repeat"), ["Repeat", "every 1440"])
+        XCTAssertEqual(h.texts("repeat"), ["Repeat", "Every day"])
         XCTAssertEqual(h.texts("next_run").prefix(2), ["Next Run", "at 1800000000"])
 
         h.runtime.set("name", .string("  "))
@@ -114,7 +117,10 @@ final class AIRoutineFlowTests: XCTestCase {
         try h.tap("repeat")
         try h.menu("repeat")
         XCTAssertEqual(h.menus.count, 2, "click and right click both open the interval menu")
-        XCTAssertEqual(h.menus.first?.asList?.suffix(2), [.string("schedule"), .int(1440)])
+        XCTAssertEqual(h.menus.first, h.menus.last)
+        let menu = try XCTUnwrap(h.menus.first?.asList)
+        XCTAssertEqual(menu.compactMap { record($0)?["id"]?.asInt }, [0, 60, 120, 360, 720, 1440, 10080])
+        XCTAssertEqual(menu.first.flatMap(record)?["title"], .string("Once"))
         h.reply("every", [.int(0)])
         XCTAssertEqual(h.runtime.value(of: "everyMinutes"), .int(0))
         XCTAssertEqual(h.texts("next_run").first, "Runs At", "a one-off routine shows Runs At")
@@ -127,6 +133,7 @@ final class AIRoutineFlowTests: XCTestCase {
         h.runtime.set("instructions", .string(" Sum up the news\n"))
         try h.tap("save")
         XCTAssertEqual(h.saves.count, 1)
+        XCTAssertEqual(record(h.saves[0][1])?["display"], .string("Digest"))
         XCTAssertEqual(Array(h.saves[0].dropFirst(2)), [.string("Morning"), .string("Sum up the news"), .int(0), .int(1_900_000_000), .null])
         XCTAssertEqual(h.runtime.value(of: "saving"), .bool(true))
         XCTAssertEqual(h.texts("save").first, "Saving…")
@@ -134,7 +141,7 @@ final class AIRoutineFlowTests: XCTestCase {
         h.refresh()
         XCTAssertEqual(h.saves.count, 1, "nothing is sent twice while saving")
 
-        h.reply("saved", [.string("The assistant is offline"), .null])
+        h.reply("saved", [.record(["kind": .string("agent"), "message": .string("The assistant is offline")]), .null])
         XCTAssertEqual(h.runtime.value(of: "saving"), .bool(false))
         XCTAssertEqual(h.calls.last, "info The assistant is offline")
         XCTAssertTrue(h.results.isEmpty)
@@ -142,14 +149,14 @@ final class AIRoutineFlowTests: XCTestCase {
         try h.tap("save")
         let saved: Value = .record(["kind": .string("schedule"), "id": .int(4), "title": .string("Morning")])
         h.reply("saved", [.string(""), saved])
-        XCTAssertEqual(h.results, [saved])
+        XCTAssertEqual(h.results, [.record(["kind": .string("schedule"), "id": .int(4), "title": .string("Morning"), "display": .string("Morning")])])
     }
 
     func testWatchShowsTheWatchedChatAndNoNextRun() throws {
         var state = schedule(every: 15, next: 0)
         state["routine"] = .record(["kind": .string("watch"), "id": .int(5), "title": .string("News"), "display": .string("Watch News")])
         let h = try Harness(state: state)
-        XCTAssertEqual(h.texts("repeat"), ["Check", "every 15"])
+        XCTAssertEqual(h.texts("repeat"), ["Check", "Every 15 minutes"])
         XCTAssertNil(h.find("next_run"))
         var all: [String] = []
         func visit(_ e: Element) { if !e.style.text.isEmpty { all.append(e.style.text) }; e.children.forEach(visit) }
@@ -207,9 +214,8 @@ final class AIRoutineFlowTests: XCTestCase {
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("AIAssistantUI/Sources/AIAssistantUI/Loom/ai.routine.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implement("ai.routineEvery") { args in .string("every \(args[0].text)") }
         libraries.implement("format.dateTime") { args in .string("at \(args[0].asInt ?? -1)") }
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app, modules: aiAssistantLoomModules).encoded())
         XCTAssertEqual(doc.title, "AIRoutine.EditorController.Routine")
         XCTAssertEqual(doc.meta["priority"], .string("medium"))
 
@@ -248,7 +254,7 @@ final class AIRoutineFlowTests: XCTestCase {
             "AIRoutine.EditorController.Prompt",
             "AIRoutine.EditorController.Schedule",
             "AIRoutine.EditorController.Repeat",
-            "every 1440",
+            "AIRoutine.EditorController.EveryDay",
             "AIRoutine.EditorController.NextRun",
             "at 1800000000",
             "AIRoutine.EditorController.Save",
@@ -270,7 +276,7 @@ final class AIRoutineFlowTests: XCTestCase {
             "AIRoutine.EditorController.Prompt",
             "AIRoutine.EditorController.Schedule",
             "AIRoutine.EditorController.Repeat",
-            "every 0",
+            "AIRoutine.EditorController.Once",
             "AIRoutine.EditorController.RunsAt",
             "AIRoutine.EditorController.NotSet",
             "AIRoutine.EditorController.Saving",
@@ -295,7 +301,7 @@ final class AIRoutineFlowTests: XCTestCase {
             "AIRoutine.EditorController.Prompt",
             "AIRoutine.EditorController.Checks",
             "AIRoutine.EditorController.Check",
-            "every 15",
+            "AIRoutine.EditorController.EveryMinutes_other",
             "AIRoutine.EditorController.WatchesForNewMessages",
             "AIRoutine.EditorController.Save",
             "AIRoutine.EditorController.DeleteRoutine",

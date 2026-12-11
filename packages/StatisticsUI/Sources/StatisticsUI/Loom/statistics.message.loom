@@ -16,7 +16,7 @@ component OverviewTile(id, title = "", value = "", loading = false) {
             Text(title).font(size: 12).color(.secondary).lineLimit(1)
             Text(value).font(size: 20, weight: .semibold).color(.text).lineLimit(1).counter()
         }
-    }.padding(leading: 14, top: 11, bottom: 12, trailing: 14).fillWidth().background(.card).cornerRadius(20).clip().id(id)
+    }.padding(leading: 14, top: 11, bottom: 12, trailing: 14).fillWidth().background(.card).cornerRadius(cardCornerRadius).clip().id(id)
 }
 
 component ChartSection(chart) {
@@ -84,7 +84,7 @@ FillScreen(bottom: data.ready ? 20 : 0) {
                         OverviewTile(id: "overviewLoading-" + str(index), loading: true)
                     }
                 }
-            }.padding(h: 20)
+            }.padding(h: pageInset)
 
             for chart in data.charts key chart.id {
                 ChartSection(chart: chart)

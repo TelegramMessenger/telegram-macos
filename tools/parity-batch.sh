@@ -106,7 +106,7 @@ if [ "$OVERRIDES" = 1 ]; then
     [[ "$id" == *.* ]] || continue
     f=$(loom_file "$id")
     if [ -n "$f" ]; then
-      if ! swift run --package-path "$ROOT/packages/LoomTelegram" loomc-telegram "$f" -o "$OUT/overrides/$id.check.loomb" --prelude-telegram > "$OUT/overrides/$id.loomc.txt" 2>&1; then
+      if ! swift run --package-path "$ROOT/packages/LoomTelegramCLI" loomc-telegram "$f" -o "$OUT/overrides/$id.check.loomb" --prelude-telegram > "$OUT/overrides/$id.loomc.txt" 2>&1; then
         echo "parity-batch: $id.loom does not compile:" >&2; tail -5 "$OUT/overrides/$id.loomc.txt" >&2
       fi
       rm -f "$OUT/overrides/$id.check.loomb"

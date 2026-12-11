@@ -12,7 +12,7 @@ import AuthenticationServices
 import TelegramTheme
 import TelegramUtils
 import TelegramContext
-import AlertsUI
+import BasicAlerts
 import InputDataUI
 import PhoneNumberUtils
 import LoomCore

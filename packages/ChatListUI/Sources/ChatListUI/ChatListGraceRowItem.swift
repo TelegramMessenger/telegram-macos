@@ -9,6 +9,7 @@ import LoomUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import FeatureNavigation
 import InputDataUI
 
 public final class ChatListGraceRowItem : ChatListRow {

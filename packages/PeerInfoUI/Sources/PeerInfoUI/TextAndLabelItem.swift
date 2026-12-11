@@ -2,7 +2,6 @@ import Cocoa
 import CoreText
 import TGUIKit
 import TelegramCore
-import Translate
 import Postbox
 import SwiftSignalKit
 import TelegramTheme
@@ -10,7 +9,6 @@ import TelegramContext
 import TelegramUtils
 import LocalAnimations
 import Localization
-import ChatUI
 import ChatModeTypes
 import InlineStickerLayer
 import ColorPalette
@@ -116,16 +114,16 @@ class TextAndLabelItem: PeerInfoRowItem {
         self.label = NSAttributedString.initialize(string: profileStyle ? label.localizedLowercase : label, color: profileStyle ? profileLabelColor : labelColor, font: .normal(.text))
         var attr = NSMutableAttributedString()
         if !entities.isEmpty, let context, let openInfo {
-            attr = ChatMessageEntities.applyMessageEntities(with: [TextEntitiesMessageAttribute(entities: entities)], for: text, message: nil, context: context, fontSize: 13, openInfo: openInfo, isDark: theme.colors.isDark, bubbled: false).mutableCopy() as! NSMutableAttributedString
+            attr = PeerInfoUIHooks.shared.applyMessageEntities(entities, text, context, 13, openInfo, nil, nil, false, theme.colors.isDark).mutableCopy() as! NSMutableAttributedString
             InlineStickerItem.apply(to: attr, associatedMedia: [:], entities: entities, isPremium: context.isPremium)
         } else {
             var text = text.trimmed.fullTrimmed
             text = hideText == true ? Array(repeating: "*", count: text.count / 2).joined() : text
             _ = attr.append(string: text, color: textColor, font: textFont)
             if detectLinks, let context = context {
-                ChatHistoryLink.detectLinks(attr, type: [.Links, .Hashtags, .Mentions, .Ton], onlyInApp: onlyInApp, context: context, color: theme.colors.link, openInfo: openInfo, hashtag: hashtag, applyProxy: { settings in
+                PeerInfoUIHooks.shared.detectAllLinks(attr, onlyInApp, context, theme.colors.link, openInfo, hashtag) { settings in
                     AppActions.perform(.peerInfoApplyExternalProxy, context, settings)
-                })
+                }
             }
         }
         self.canCopy = canCopy
@@ -299,7 +297,7 @@ class TextAndLabelItem: PeerInfoRowItem {
             let text = displayedValueText.string
             
             if canTranslate, let context = context {
-                let fromLang = Translate.detectLanguage(for: text)
+                let fromLang = PeerInfoUIHooks.shared.detectLanguage(text)
                 let toLang = context.sharedContext.baseSettings.doNotTranslate.union([appAppearance.languageCode])
                 
                 if fromLang == nil || !toLang.contains(fromLang!) {

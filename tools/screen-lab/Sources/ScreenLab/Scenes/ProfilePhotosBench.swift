@@ -4,9 +4,11 @@ import GalleryUI
 import InputDataUI
 import LoomCore
 import LoomUI
+import PeerInfoUI
 import PeerMediaUI
 import Postbox
 import SwiftSignalKit
+import TGUIKit
 import TelegramCore
 
 enum ProfilePhotosBenchScene {
@@ -19,7 +21,7 @@ enum ProfilePhotosBenchScene {
         summary: "480 photos and videos in the embedded profile shared-media grid",
         windowSize: size,
         prepare: {
-            guard let context = seed(photos: scrollCount, includesVideos: true) else {
+            guard let (context, _) = seed(photos: scrollCount, includesVideos: true) else {
                 fatalError("Could not seed the profile media grid")
             }
             context.window.setContentSize(size)
@@ -47,7 +49,7 @@ enum ProfilePhotosBenchScene {
 
     private static let peer = ChatHistoryLoomBench.user(7_770_097, "Profile", "Photos")
 
-    private static func seed(photos: Int, includesVideos: Bool = false) -> LabAccountContext? {
+    private static func seed(photos: Int, includesVideos: Bool = false) -> (LabAccountContext, TelegramUser)? {
         LabImageDecoder.install()
         LabAccount.seed([peer])
         LabAccount.open()
@@ -102,7 +104,7 @@ enum ProfilePhotosBenchScene {
         } |> deliverOnMainQueue).start(next: { committed = true })
         let ready = Measure.spin(until: { committed }, timeout: 10)
         transaction.dispose()
-        return ready ? context : nil
+        return ready ? (context, profilePeer) : nil
     }
 
     private static func makeGrid(context: LabAccountContext, peerId: PeerId) -> LoomScreenController? {
@@ -115,7 +117,7 @@ enum ProfilePhotosBenchScene {
     static func run(photos: Int, opens: Int) -> Bool {
         Bootstrap.install()
         _ = LabLoom.environment
-        guard let context = seed(photos: photos) else { return false }
+        guard let (context, profilePeer) = seed(photos: photos) else { return false }
 
         let window = PerfSide.window(size, index: 0)
         context.window.setContentSize(size)
@@ -124,17 +126,53 @@ enum ProfilePhotosBenchScene {
         Measure.pump(0.5)
         let baseline = Measure.footprintKB()
         let spoilered = ProcessInfo.processInfo.environment["PROFILE_PHOTOS_SPOILER"] == "1"
-        print("profilephotos photos=\(photos) spoiler=\(spoilered) viewport=600x800 scale=\(window.backingScaleFactor) scrollFrames=\(frames) baselineBytes=\(Int(baseline * 1024))")
+        print("profilephotos photos=\(photos) spoiler=\(spoilered) viewport=600x800 scale=\(window.backingScaleFactor) scrollFrames=\(frames) baselineBytes=\(Int(baseline * 1024)) heapBytes=\(Measure.heapBytes())")
+        Measure.hold()
 
+        let includeProfile = ProcessInfo.processInfo.environment["PROFILE_PHOTOS_INCLUDE_PROFILE"] == "1"
+        if includeProfile, !PeerInfoUIHooks.isInstalled {
+            PeerInfoUIHooks.install(.placeholder)
+        }
         for index in 0 ..< opens {
             let temperature = index == 0 ? "cold" : "warm"
+            if includeProfile {
+                guard autoreleasepool(invoking: {
+                    profile(context: context, peer: profilePeer, window: window, temperature: temperature)
+                }) else { return false }
+                Measure.pump(0.25)
+                print("profilephotos route=profile-closed temperature=\(temperature) footprintBytes=\(Int(Measure.footprintKB() * 1024)) heapBytes=\(Measure.heapBytes())")
+                Measure.hold()
+            }
             guard autoreleasepool(invoking: {
                 grid(context: context, peerId: peer.id, root: root, window: window, temperature: temperature)
-            }), autoreleasepool(invoking: {
+            }) else { return false }
+            print("profilephotos route=grid-idle temperature=\(temperature) footprintBytes=\(Int(Measure.footprintKB() * 1024)) heapBytes=\(Measure.heapBytes())")
+            Measure.hold()
+            guard autoreleasepool(invoking: {
                 viewer(context: context, peerId: peer.id, temperature: temperature)
             }) else { return false }
             Measure.pump(0.25)
+            print("profilephotos route=avatar-viewer-closed temperature=\(temperature) footprintBytes=\(Int(Measure.footprintKB() * 1024)) heapBytes=\(Measure.heapBytes())")
+            Measure.hold()
         }
+        return true
+    }
+
+    private static func profile(context: LabAccountContext, peer: TelegramUser, window: Window, temperature: String) -> Bool {
+        let controller = PeerInfoController(context: context, peer: peer)
+        let side = ScreenSide(controller: controller, content: controller, update: {})
+        side.usesNavigation = true
+        defer { PerfSide.close(side) }
+        guard PerfSide.show(side, in: window) else { return false }
+        var ready = false
+        let subscription = controller.ready.get().start(next: { ready = $0 })
+        defer { subscription.dispose() }
+        guard Measure.spin(until: {
+            window.displayIfNeeded()
+            return ready
+        }, timeout: 15) else { return false }
+        print("profilephotos route=profile temperature=\(temperature) footprintBytes=\(Int(Measure.footprintKB() * 1024)) heapBytes=\(Measure.heapBytes())")
+        Measure.hold()
         return true
     }
 
@@ -174,6 +212,7 @@ enum ProfilePhotosBenchScene {
         Measure.pump(1.0)
         window.displayIfNeeded()
         print("profilephotos route=grid-loaded temperature=\(temperature) loadedBytes=\(Int(Measure.footprintKB() * 1024)) heapBytes=\(Measure.heapBytes()) elements=\(view.runtime.liveElements) layers=\(Measure.layers(view.layer)) views=\(Measure.views(view))")
+        Measure.hold()
         let startOffset = scroll.scrollOffset.y
         let step = min(18, (scroll.maxScrollOffset - startOffset) / CGFloat(frames))
         var samples: [Sample] = []
@@ -215,6 +254,7 @@ enum ProfilePhotosBenchScene {
             }, timeout: 15)
         }
         print("profilephotos route=avatar-viewer temperature=\(temperature) imageReady=\(ready) firstWallMs=\(image.wall) firstMainCPUMs=\(image.main) firstMInstr=\(image.instructions) openBytes=\(Int(Measure.footprintKB() * 1024))")
+        Measure.hold()
         return ready
     }
 }

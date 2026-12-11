@@ -14,7 +14,7 @@ fixture = fixture.replace('    override func tearDown() {', '    override func s
 fixture = 'import AVFoundation\nfunc mediaBoxAsset(path: String, pathExtension: String) -> AVURLAsset { AVURLAsset(url: URL(fileURLWithPath: path)) }\n' + fixture
 runner = runner.replace("['swift', 'test',", "['swift', 'test', '--build-system', 'native',")
 runner = runner.replace('root = Path(__file__).resolve().parents[3]', 'root = Path(' + repr(str(root)) + ')')
-runner = runner.replace('packages/TelegramMedia/Sources/GIFPlayerView.swift', 'packages/TelegramMedia/Sources/LocalRecordingPreviewView.swift')
+runner = runner.replace('packages/GIFPlayer/Sources/GIFPlayer/GIFPlayerView.swift', 'packages/TelegramMedia/Sources/LocalRecordingPreviewView.swift')
 runner = runner.replace("source = source.replace('fileprivate '", "source = source.replace('LocalRecordingPreviewView', 'GIFPlayerView').replace('LocalRecordingPreviewData', 'AVGifData').replace('localRecordingSampleBufferQueue', 'sampleBufferQueue')\nsource = source.replace('fileprivate '")
 with tempfile.TemporaryDirectory(prefix='media-local-round-') as directory:
     directory = Path(directory)

@@ -6,8 +6,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import PremiumStatusUI
-import PremiumUI
+import PremiumStatusViews
 import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
@@ -33,16 +32,19 @@ enum SimilarBotsLoomLibrary {
             )))
             let disposable = (combineLatest(states, profileTheme, appearanceSignal) |> deliverOnMainQueue).start(next: { state, rowTheme, appearance in
                 let (recommendations, isPremium) = state
-                let bots = recommendations.map { $0.bots.compactMap { peer -> TelegramUser? in
+                let bots = recommendations?.bots
+                avatars.update(bots?.compactMap { peer -> TelegramUser? in
                     guard case let .user(bot) = peer else { return nil }
                     return bot
-                } }
-                avatars.update(bots ?? [])
+                } ?? [])
                 let limit = context.appConfiguration.getGeneralValue("recommended_channels_limit_premium", orElse: 0)
                 let plain = appearance.presentation.colors.listBackground == appearance.presentation.colors.background
                 update(record(bots: bots, isPremium: isPremium, limit: Int(limit), rowTheme: rowTheme, plain: plain))
             })
             return { disposable.dispose() }
+        }
+        libraries.implement("similarBots.markdownRuns") { args in
+            markdownRuns(args[0].text)
         }
         libraries.implementAction("similarBots.openChat") { args, _ in
             guard let id = Int64(args[0].text) else { return }
@@ -57,12 +59,12 @@ enum SimilarBotsLoomLibrary {
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
             Analytics.shared.send(AnalyticsEvents.peerInfoRecommendationSelect(kind: .bot, selection: .premium), scope: origin.scope)
-            prem(with: PremiumBoardingController(context: context, source: .recommended_channels, analyticsContext: origin), for: context.window)
+            PeerInfoUIHooks.shared.showPremiumBoarding(context, .recommendedChannels, false, origin)
         }
         return libraries
     }
 
-    private static func record(bots: [TelegramUser]?, isPremium: Bool, limit: Int, rowTheme: PeerInfoRowTheme?, plain: Bool) -> Value {
+    private static func record(bots: [EnginePeer]?, isPremium: Bool, limit: Int, rowTheme: PeerInfoRowTheme?, plain: Bool) -> Value {
         .record([
             "ready": .bool(true),
             "bots": bots.map { .list($0.map(botRecord)) } ?? .null,
@@ -73,35 +75,33 @@ enum SimilarBotsLoomLibrary {
                 "text": color($0.textColor),
                 "status": color($0.grayTextColor),
                 "separator": color($0.borderColor),
+                "accent": color($0.accentColor),
             ]) } ?? .null,
-            "promo": bots != nil && !isPremium ? premiumSpans(limit: limit, linkColor: rowTheme?.accentColor) : .list([]),
+            "limit": .int(limit),
         ])
     }
 
-    private static func botRecord(_ bot: TelegramUser) -> Value {
-        let id = String(bot.id.toInt64())
-        let status: String
-        if let count = bot.subscriberCount {
+    private static func botRecord(_ peer: EnginePeer) -> Value {
+        guard case let .user(bot) = peer else { return .record(["user": .bool(false)]) }
+        let status = bot.subscriberCount.map { count in
             let count = Int(count)
-            status = L.peer.statusUsers(count).replacingOccurrences(of: "\(count)", with: count.formattedWithSeparator)
-        } else {
-            status = L.presence.bot
+            return L.peer.statusUsers(count).replacingOccurrences(of: "\(count)", with: count.formattedWithSeparator)
         }
-        let markWidth = PremiumStatusControl.controlSize(bot, false, left: false)?.width ?? 0
+        let markWidth = PremiumStatusControl.controlSize(bot, false, left: false).map { Int($0.width) }
         return .record([
-            "id": .string(id),
+            "user": .bool(true),
+            "id": .string(String(bot.id.toInt64())),
             "avatar": .string(LoomPeerAvatars.name(bot.id)),
             "title": .string(bot.displayTitle),
-            "status": .string(status),
-            "mark": .string(markWidth > 0 ? "peerStatus:\(id)" : ""),
-            "markWidth": .int(Int(markWidth)),
-            "leftMark": .string(PremiumStatusControl.hasControl(bot, left: true) ? "peerStatus:\(id):left" : ""),
+            "status": status.map(Value.string) ?? .null,
+            "markWidth": markWidth.map(Value.int) ?? .null,
+            "verificationIcon": .bool(bot.verificationIconFileId != nil),
             "trust": .string(PremiumStatusControl.accessibilityTrustLabel(bot) ?? ""),
         ])
     }
 
-    private static func premiumSpans(limit: Int, linkColor: NSColor?) -> Value {
-        let markdown = LoomMarkdown.parse(L.channel.similarPremium(limit))
+    private static func markdownRuns(_ source: String) -> Value {
+        let markdown = LoomMarkdown.parse(source)
         let text = NSMutableAttributedString(string: markdown.string)
         let weightKey = NSAttributedString.Key("weight")
         let linkKey = NSAttributedString.Key.link
@@ -111,19 +111,15 @@ enum SimilarBotsLoomLibrary {
         for link in markdown.links {
             text.addAttribute(linkKey, value: true, range: link.range)
         }
-        var spans: [Value] = []
+        var runs: [Value] = []
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
-            var span: [String: Value] = ["text": .string((text.string as NSString).substring(with: range))]
-            if attributes[weightKey] != nil {
-                span["weight"] = .string("medium")
-            }
-            if attributes[linkKey] != nil {
-                span["link"] = .string("premium")
-                span["color"] = linkColor.map(color)
-            }
-            spans.append(.record(span))
+            runs.append(.record([
+                "text": .string((text.string as NSString).substring(with: range)),
+                "bold": .bool(attributes[weightKey] != nil),
+                "linked": .bool(attributes[linkKey] != nil),
+            ]))
         }
-        return .list(spans)
+        return .list(runs)
     }
 
     private static func color(_ color: NSColor) -> Value {

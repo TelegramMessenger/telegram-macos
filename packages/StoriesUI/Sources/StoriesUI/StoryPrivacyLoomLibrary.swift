@@ -1,9 +1,8 @@
-import AlertsUI
+import ModalAlerts
 import Cocoa
-import ChatUI
-import EntertainmentUI
 import AvatarUI
-import HiddenChats
+import HiddenChatHooks
+import FeatureNavigation
 import InputDataUI
 import InputTextView
 import InputView
@@ -16,7 +15,10 @@ import ShortPeerRow
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaUtils
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
 import TelegramTheme
 import TelegramUtils
 import TGUIKit
@@ -29,7 +31,7 @@ func storyAgentCaption(context: any AccountContextProtocol, target: Stories.Pend
     default:
         peerId = context.peerId
     }
-    guard textState.messageTextEntities().isEmpty, !textState.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let rewrite = ChatAgentHooks.shared.transform?(peerId, .story, textState.inputText) else {
+    guard textState.messageTextEntities().isEmpty, !textState.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let rewrite = StoriesHooks.shared.transformStoryCaption(peerId, textState.inputText) else {
         upload(textState.inputText)
         return
     }
@@ -263,8 +265,7 @@ enum StoryPrivacyLoomLibrary {
         let boost = MetaDisposable()
         private let request = MetaDisposable()
         private var senders: [SendAsPeer] = []
-        private var emojiController: ViewController?
-        private let emojiPanel = EmojiesPanel()
+        private var emojiPopover: (any StoryEmojiPopoverHost)?
         private var emojiAnchor: Control?
         private var cancelled = false
 
@@ -338,7 +339,7 @@ enum StoryPrivacyLoomLibrary {
             boost.dispose()
             emojiAnchor?.removeFromSuperview()
             emojiAnchor = nil
-            emojiController = nil
+            emojiPopover = nil
         }
 
         func saved(_ saved: StoryPosterResultPrivacy?) -> Value {
@@ -362,7 +363,7 @@ enum StoryPrivacyLoomLibrary {
             }
             let closeFriends = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.CloseFriends())
             let limits = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: context.isPremium))
-            let visibility = HiddenChatsContext.context(for: account).visibility
+            let visibility = FeatureHiddenChatsHooks.context(for: account).visibility
             let disposable = (combineLatest(ownPeer, .single([]) |> then(channels), blocked.state, closeFriends, visibility, limits) |> deliverOnMainQueue).start(next: { [weak self] ownPeer, channels, blocked, friends, visibility, limits in
                 guard let self else { return }
                 let own = ownPeer.map { [SendAsPeer(peer: $0, subscribers: nil, isPremiumRequired: false)] } ?? []
@@ -499,7 +500,7 @@ enum StoryPrivacyLoomLibrary {
                                 let uploadInfo = media.count > 1 ? StoryUploadInfo(groupingId: groupId, index: Int32(index), total: Int32(media.count)) : nil
                                 let text = index == 0 ? caption.inputText : (media[index].caption ?? "")
                                 let existingEntities = index == 0 ? caption.messageTextEntities() : []
-                                let mentions = generateTextEntities(text, enabledTypes: [.mention]).filter { mention in
+                                let mentions = StoriesHooks.shared.generateMentionEntities(text).filter { mention in
                                     StoryCaptionMention.isWholeUsername(in: text, range: mention.range)
                                         && !existingEntities.contains { $0.range.overlaps(mention.range) }
                                 }
@@ -571,9 +572,8 @@ enum StoryPrivacyLoomLibrary {
                 emojiAnchor = anchor
             }
             anchor.frame = view.rect(of: element)
-            guard let emoji = emojiController ?? EmojiesController(context, panel: emojiPanel, presentation: presentation, glassSurface: true) else { return }
-            emojiController = emoji
-            let interaction = EntertainmentInteractions(.emoji, peerId: context.peerId)
+            guard let popover = emojiPopover ?? StoriesHooks.shared.makeStoryEmojiPopover(context, presentation) else { return }
+            emojiPopover = popover
             let insert: (NSAttributedString) -> Void = { [weak view] text in
                 var parent = (view?.firstTextInputResponder() as? NSView)?.superview
                 while let candidate = parent {
@@ -584,13 +584,7 @@ enum StoryPrivacyLoomLibrary {
                     parent = candidate.superview
                 }
             }
-            interaction.sendEmoji = { text, _ in insert(.init(string: text)) }
-            interaction.sendAnimatedEmoji = { sticker, _, _, _, _ in
-                let file = sticker.file._parse()
-                insert(.makeAnimated(file, text: (file.customEmojiText ?? file.stickerText ?? clown).fixed))
-            }
-            emojiPanel.update(with: interaction, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
-            showPopover(for: anchor, with: emoji)
+            popover.show(for: anchor, insert: insert)
         }
     }
 }

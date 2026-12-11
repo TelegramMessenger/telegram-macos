@@ -13,7 +13,7 @@ final class RichTextAiComposeFlowTests: XCTestCase {
         var sawEditedPrompt = false
 
         func succeed(_ id: Int) {
-            updates[id]?(.record(["id": .int(id), "error": .string("")]))
+            updates[id]?(.record(["id": .int(id), "hasPage": .bool(true)]))
         }
     }
 
@@ -148,15 +148,17 @@ final class RichTextAiComposeFlowTests: XCTestCase {
         let calls = Calls()
         let runtime = try screen(calls)
         try input("Draft", in: runtime)
-        let errors = ["limitExceeded", "textIsEmpty", "textTooLong", "unknown"]
+        let errors: [String?] = ["limitExceeded", "textIsEmpty", "textTooLong", "generic", nil]
         for (i, error) in errors.enumerated() {
             primary(runtime)
             let id = i + 1
-            calls.updates[id]?(.record(["id": .int(id), "error": .string(error)]))
+            var response: [String: Value] = ["id": .int(id)]
+            response["error"] = error.map(Value.string)
+            calls.updates[id]?(.record(response))
             XCTAssertNil(element("result", in: runtime))
             button(runtime, title: "Generate")
         }
-        XCTAssertEqual(calls.alerts, ["Login.FloodWait", "RichTextAiCompose.ErrorEmpty", "RichTextAiCompose.ErrorTooLong", "UnknownError"])
+        XCTAssertEqual(calls.alerts, ["Login.FloodWait", "RichTextAiCompose.ErrorEmpty", "RichTextAiCompose.ErrorTooLong", "UnknownError", "UnknownError"])
         XCTAssertEqual(calls.requests, Array(repeating: .string("Draft"), count: errors.count))
         XCTAssertEqual(calls.results, [])
     }

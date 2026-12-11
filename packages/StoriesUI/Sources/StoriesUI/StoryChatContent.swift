@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 import TelegramCore
 import SwiftSignalKit
 import Postbox
@@ -6,12 +7,34 @@ import RangeSet
 import InAppSettings
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
-import HiddenChats
-
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
+import MediaSenderTypes
+import HiddenChatHooks
+import InputDataUI
 private struct StoryKey: Hashable {
     public var peerId: EnginePeer.Id
     public var id: Int32
+}
+
+private func preferHighQualityStoriesSignal(
+    context: any AccountContextProtocol,
+    settingsSignal: Signal<BaseApplicationSettings, NoError>
+) -> Signal<Bool, NoError> {
+    let highQualityFlag: Signal<Bool, NoError> = settingsSignal |> map { settings -> Bool in
+        return settings.highQualityStories
+    }
+    let distinctFlag: Signal<Bool, NoError> = highQualityFlag |> distinctUntilChanged
+    let accountPeer: Signal<EnginePeer?, NoError> = context.engine.data.subscribe(
+        TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
+    )
+    let combined: Signal<(Bool, EnginePeer?), NoError> = combineLatest(distinctFlag, accountPeer)
+    let mapped: Signal<Bool, NoError> = combined |> map { setting, peer -> Bool in
+        let isPremium = peer?.isPremium ?? false
+        return setting && isPremium
+    }
+    return mapped |> distinctUntilChanged
 }
 
 private func storyPreloadInfos(_ items: [(EnginePeer, EngineStoryItem)], preferHighQualityStories: Bool) -> [StoryPreloadInfo] {
@@ -158,7 +181,7 @@ private final class StoryMetadataRefreshContext {
     deinit { self.dispose() }
 }
 
-public final class StoryContentItem: Equatable {
+public final class StoryContentItem: ValueEquatable {
     
     public struct DayCounters: Equatable {
         public var position: Int
@@ -179,7 +202,8 @@ public final class StoryContentItem: Equatable {
     public let itemPeer: EnginePeer?
 
     
-    public static func ==(lhs: StoryContentItem, rhs: StoryContentItem) -> Bool {
+    public func isValueEqual(to rhs: StoryContentItem) -> Bool {
+        let lhs = self
         return lhs.position == rhs.position
             && lhs.dayCounters == rhs.dayCounters
             && lhs.peer == rhs.peer
@@ -259,7 +283,7 @@ public final class StoryContentContextState {
         }
     }
 
-    public final class FocusedSlice: Equatable {
+    public final class FocusedSlice: ValueEquatable {
         public let peer: EnginePeer
         public let additionalPeerData: AdditionalPeerData
         public let item: StoryContentItem
@@ -287,7 +311,8 @@ public final class StoryContentContextState {
                 self.forwardInfoStories = forwardInfoStories
             }
         
-        public static func ==(lhs: FocusedSlice, rhs: FocusedSlice) -> Bool {
+        public func isValueEqual(to rhs: FocusedSlice) -> Bool {
+            let lhs = self
             if lhs.peer != rhs.peer {
                 return false
             }
@@ -384,23 +409,11 @@ public final class StoryContentContextImpl: StoryContentContext {
             
             context.engine.account.viewTracker.refreshCanSendMessagesForPeerIds(peerIds: [peerId])
             
-            let preferHighQualityStories: Signal<Bool, NoError> = combineLatest(
-                context.sharedContext.baseApplicationSettings
-                |> map { settings in
-                    return settings.highQualityStories
-                }
-                |> distinctUntilChanged,
-                context.engine.data.subscribe(
-                    TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
-                )
+            let preferHighQualityStories = preferHighQualityStoriesSignal(
+                context: context,
+                settingsSignal: context.sharedContext.baseApplicationSettings
             )
-            |> map { setting, peer -> Bool in
-                let isPremium = peer?.isPremium ?? false
-                return setting && isPremium
-            }
-            |> distinctUntilChanged
 
-            
             var inputKeys: [PostboxViewKey] = [
                 PostboxViewKey.basicPeer(peerId),
                 PostboxViewKey.cachedPeerData(peerId: peerId),
@@ -409,48 +422,91 @@ public final class StoryContentContextImpl: StoryContentContext {
                 PostboxViewKey.peerPresences(peerIds: Set([peerId]))
             ]
             inputKeys.append(PostboxViewKey.storiesState(key: .local))
-            self.disposable = (combineLatest(queue: .mainQueue(),
+            let combinedViewSignal = context.account.postbox.combinedView(keys: inputKeys)
+            let globalNotificationsSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global())
+            let combinedInputs = combineLatest(
+                queue: .mainQueue(),
                 self.currentFocusedIdUpdatedPromise.get(),
-                context.account.postbox.combinedView(
-                    keys: inputKeys
-                ),
-                context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()),
+                combinedViewSignal,
+                globalNotificationsSignal,
                 preferHighQualityStories
             )
-            |> mapToSignal { _, views, globalNotificationSettings, preferHighQualityStories -> Signal<(CombinedView, [PeerId: Peer], EngineGlobalNotificationSettings, [MediaId: TelegramMediaFile], [Int64: EngineStoryItem.ForwardInfo], [StoryId: EngineStoryItem?], Bool), NoError> in
-                return context.account.postbox.transaction { transaction -> (CombinedView, [PeerId: Peer], EngineGlobalNotificationSettings, [MediaId: TelegramMediaFile], [Int64: EngineStoryItem.ForwardInfo], [StoryId: EngineStoryItem?], Bool) in
-                    var peers: [PeerId: Peer] = [:]
-                    var forwardInfoStories: [StoryId: EngineStoryItem?] = [:]
-                    var allEntityFiles: [MediaId: TelegramMediaFile] = [:]
-                    
-                    if let itemsView = views.views[PostboxViewKey.storyItems(peerId: peerId)] as? StoryItemsView {
-                        for item in itemsView.items {
-                            if let item = item.value.get(Stories.StoredItem.self), case let .item(itemValue) = item {
-                                if let views = itemValue.views {
-                                    for peerId in views.seenPeerIds {
-                                        if let peer = transaction.getPeer(peerId) {
-                                            peers[peer.id] = peer
+            let resolvedSignal: Signal<PeerContextUpdate, NoError> = combinedInputs |> mapToSignal { _, views, globalNotificationSettings, preferHighQualityStories -> Signal<PeerContextUpdate, NoError> in
+                return Self.resolvePeerContextUpdate(
+                    postbox: context.account.postbox,
+                    peerId: peerId,
+                    views: views,
+                    globalNotificationSettings: globalNotificationSettings,
+                    preferHighQualityStories: preferHighQualityStories
+                )
+            }
+            let mainSignal: Signal<PeerContextUpdate, NoError> = resolvedSignal |> deliverOnMainQueue
+            self.disposable = mainSignal.startStrict(next: { [weak self] update in
+                self?.applyPeerContextUpdate(update, context: context, peerId: peerId, loadIds: loadIds)
+            })
+        }
+
+        private struct PeerContextUpdate {
+            let views: CombinedView
+            let peers: [PeerId: Peer]
+            let globalNotificationSettings: EngineGlobalNotificationSettings
+            let allEntityFiles: [MediaId: TelegramMediaFile]
+            let pendingForwardsInfo: [Int64: EngineStoryItem.ForwardInfo]
+            let forwardInfoStories: [StoryId: EngineStoryItem?]
+            let preferHighQualityStories: Bool
+        }
+
+        private static func resolvePeerContextUpdate(
+            postbox: Postbox,
+            peerId: EnginePeer.Id,
+            views: CombinedView,
+            globalNotificationSettings: EngineGlobalNotificationSettings,
+            preferHighQualityStories: Bool
+        ) -> Signal<PeerContextUpdate, NoError> {
+            return postbox.transaction { transaction -> PeerContextUpdate in
+                var peers: [PeerId: Peer] = [:]
+                var forwardInfoStories: [StoryId: EngineStoryItem?] = [:]
+                var allEntityFiles: [MediaId: TelegramMediaFile] = [:]
+
+                if let itemsView = views.views[PostboxViewKey.storyItems(peerId: peerId)] as? StoryItemsView {
+                    for item in itemsView.items {
+                        if let item = item.value.get(Stories.StoredItem.self), case let .item(itemValue) = item {
+                            if let views = itemValue.views {
+                                for seenPeerId in views.seenPeerIds {
+                                    if let peer = transaction.getPeer(seenPeerId) {
+                                        peers[peer.id] = peer
+                                    }
+                                }
+                            }
+                            if let forwardInfo = itemValue.forwardInfo, case let .known(forwardPeerId, id, _) = forwardInfo {
+                                if let peer = transaction.getPeer(forwardPeerId) {
+                                    peers[peer.id] = peer
+                                }
+                                let storyId = StoryId(peerId: forwardPeerId, id: id)
+                                if let story = getCachedStory(storyId: storyId, transaction: transaction) {
+                                    forwardInfoStories[storyId] = story
+                                } else {
+                                    forwardInfoStories.updateValue(nil, forKey: storyId)
+                                }
+                            }
+                            if let authorId = itemValue.authorId {
+                                if let peer = transaction.getPeer(authorId) {
+                                    peers[peer.id] = peer
+                                }
+                            }
+                            for entity in itemValue.entities {
+                                if case let .CustomEmoji(_, fileId) = entity.type {
+                                    let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
+                                    if allEntityFiles[mediaId] == nil {
+                                        if let file = transaction.getMedia(mediaId) as? TelegramMediaFile {
+                                            allEntityFiles[file.fileId] = file
                                         }
                                     }
                                 }
-                                if let forwardInfo = itemValue.forwardInfo, case let .known(peerId, id, _) = forwardInfo {
-                                    if let peer = transaction.getPeer(peerId) {
-                                        peers[peer.id] = peer
-                                    }
-                                    let storyId = StoryId(peerId: peerId, id: id)
-                                    if let story = getCachedStory(storyId: storyId, transaction: transaction) {
-                                        forwardInfoStories[storyId] = story
-                                    } else {
-                                        forwardInfoStories.updateValue(nil, forKey: storyId)
-                                    }
-                                }
-                                if let peerId = itemValue.authorId {
-                                    if let peer = transaction.getPeer(peerId) {
-                                        peers[peer.id] = peer
-                                    }
-                                }
-                                for entity in itemValue.entities {
-                                    if case let .CustomEmoji(_, fileId) = entity.type {
+                            }
+                            for mediaArea in itemValue.mediaAreas {
+                                if case let .reaction(_, reaction, _) = mediaArea {
+                                    if case let .custom(fileId) = reaction {
                                         let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
                                         if allEntityFiles[mediaId] == nil {
                                             if let file = transaction.getMedia(mediaId) as? TelegramMediaFile {
@@ -458,130 +514,122 @@ public final class StoryContentContextImpl: StoryContentContext {
                                             }
                                         }
                                     }
-                                }
-                                for mediaArea in itemValue.mediaAreas {
-                                    if case let .reaction(_, reaction, _) = mediaArea {
-                                        if case let .custom(fileId) = reaction {
-                                            let mediaId = MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)
-                                            if allEntityFiles[mediaId] == nil {
-                                                if let file = transaction.getMedia(mediaId) as? TelegramMediaFile {
-                                                    allEntityFiles[file.fileId] = file
-                                                }
-                                            }
-                                        }
-                                    } else if case let .channelMessage(_, messageId) = mediaArea {
-                                        if let peer = transaction.getPeer(messageId.peerId) {
-                                            peers[peer.id] = peer
-                                        }
+                                } else if case let .channelMessage(_, messageId) = mediaArea {
+                                    if let peer = transaction.getPeer(messageId.peerId) {
+                                        peers[peer.id] = peer
                                     }
-
                                 }
                             }
                         }
                     }
-                    
-                    var pendingForwardsInfo: [Int64: EngineStoryItem.ForwardInfo] = [:]
-                    if let stateView = views.views[PostboxViewKey.storiesState(key: .local)] as? StoryStatesView, let localState = stateView.value?.get(Stories.LocalState.self) {
-                        for item in localState.items {
-                            if let forwardInfo = item.forwardInfo, let peer = transaction.getPeer(forwardInfo.peerId) {
-                                pendingForwardsInfo[item.randomId] = .known(peer: EnginePeer(peer), storyId: forwardInfo.storyId, isModified: forwardInfo.isModified)
-                            }
+                }
+
+                var pendingForwardsInfo: [Int64: EngineStoryItem.ForwardInfo] = [:]
+                if let stateView = views.views[PostboxViewKey.storiesState(key: .local)] as? StoryStatesView, let localState = stateView.value?.get(Stories.LocalState.self) {
+                    for item in localState.items {
+                        if let forwardInfo = item.forwardInfo, let peer = transaction.getPeer(forwardInfo.peerId) {
+                            pendingForwardsInfo[item.randomId] = .known(peer: EnginePeer(peer), storyId: forwardInfo.storyId, isModified: forwardInfo.isModified)
                         }
                     }
-                    
-                    return (views, peers, globalNotificationSettings, allEntityFiles, pendingForwardsInfo, forwardInfoStories, preferHighQualityStories)
+                }
+
+                return PeerContextUpdate(
+                    views: views,
+                    peers: peers,
+                    globalNotificationSettings: globalNotificationSettings,
+                    allEntityFiles: allEntityFiles,
+                    pendingForwardsInfo: pendingForwardsInfo,
+                    forwardInfoStories: forwardInfoStories,
+                    preferHighQualityStories: preferHighQualityStories
+                )
+            }
+        }
+
+        private func applyPeerContextUpdate(
+            _ update: PeerContextUpdate,
+            context: any AccountContextProtocol,
+            peerId: EnginePeer.Id,
+            loadIds: @escaping ([StoryKey]) -> Void
+        ) {
+            let views = update.views
+            let peers = update.peers
+            let globalNotificationSettings = update.globalNotificationSettings
+            let allEntityFiles = update.allEntityFiles
+            let pendingForwardsInfo = update.pendingForwardsInfo
+            let forwardInfoStories = update.forwardInfoStories
+            let preferHighQualityStories = update.preferHighQualityStories
+
+            guard let peerView = views.views[PostboxViewKey.basicPeer(peerId)] as? BasicPeerView else {
+                return
+            }
+            guard let stateView = views.views[PostboxViewKey.storiesState(key: .peer(peerId))] as? StoryStatesView else {
+                return
+            }
+            guard let peerStoryItemsView = views.views[PostboxViewKey.storyItems(peerId: peerId)] as? StoryItemsView else {
+                return
+            }
+            guard let peer = peerView.peer.flatMap(EnginePeer.init) else {
+                return
+            }
+            let additionalPeerData: StoryContentContextState.AdditionalPeerData
+            var peerPresence: PeerPresence?
+            if let presencesView = views.views[PostboxViewKey.peerPresences(peerIds: Set([peerId]))] as? PeerPresencesView {
+                peerPresence = presencesView.presences[peerId]
+            }
+
+            for (storyId, story) in forwardInfoStories {
+                let promise: Promise<EngineStoryItem?>
+                var added = false
+                if let current = self.currentForwardInfoStories[storyId] {
+                    promise = current
+                } else {
+                    promise = Promise<EngineStoryItem?>()
+                    self.currentForwardInfoStories[storyId] = promise
+                    added = true
+                }
+                if let story = story {
+                    promise.set(.single(story))
+                } else if added {
+                    promise.set(self.context.engine.messages.getStory(peerId: storyId.peerId, id: storyId.id))
                 }
             }
-            |> deliverOnMainQueue).startStrict(next: { [weak self] views, peers, globalNotificationSettings, allEntityFiles, pendingForwardsInfo, forwardInfoStories, preferHighQualityStories in
-                guard let `self` = self else {
-                    return
-                }
-                guard let peerView = views.views[PostboxViewKey.basicPeer(peerId)] as? BasicPeerView else {
-                    return
-                }
-                guard let stateView = views.views[PostboxViewKey.storiesState(key: .peer(peerId))] as? StoryStatesView else {
-                    return
-                }
-                guard let peerStoryItemsView = views.views[PostboxViewKey.storyItems(peerId: peerId)] as? StoryItemsView else {
-                    return
-                }
-                guard let peer = peerView.peer.flatMap(EnginePeer.init) else {
-                    return
-                }
-                let additionalPeerData: StoryContentContextState.AdditionalPeerData
-                var peerPresence: PeerPresence?
-                if let presencesView = views.views[PostboxViewKey.peerPresences(peerIds: Set([peerId]))] as? PeerPresencesView {
-                    peerPresence = presencesView.presences[peerId]
-                }
-                
-                for (storyId, story) in forwardInfoStories {
-                    let promise: Promise<EngineStoryItem?>
-                    var added = false
-                    if let current = self.currentForwardInfoStories[storyId] {
-                        promise = current
+
+            if let cachedPeerDataView = views.views[PostboxViewKey.cachedPeerData(peerId: peerId)] as? CachedPeerDataView {
+                if let cachedUserData = cachedPeerDataView.cachedPeerData as? CachedUserData {
+                    var isMuted = false
+                    if let notificationSettings = peerView.notificationSettings as? TelegramPeerNotificationSettings {
+                        isMuted = resolvedAreStoriesMuted(globalSettings: globalNotificationSettings._asGlobalNotificationSettings(), peer: peer, peerSettings: notificationSettings, topSearchPeers: [])
                     } else {
-                        promise = Promise<EngineStoryItem?>()
-                        self.currentForwardInfoStories[storyId] = promise
-                        added = true
+                        isMuted = resolvedAreStoriesMuted(globalSettings: globalNotificationSettings._asGlobalNotificationSettings(), peer: peer, peerSettings: nil, topSearchPeers: [])
                     }
-                    if let story = story {
-                        promise.set(.single(story))
-                    } else if added {
-                        promise.set(self.context.engine.messages.getStory(peerId: storyId.peerId, id: storyId.id))
-                    }
-                }
-                
-                if let cachedPeerDataView = views.views[PostboxViewKey.cachedPeerData(peerId: peerId)] as? CachedPeerDataView {
-                    if let cachedUserData = cachedPeerDataView.cachedPeerData as? CachedUserData {
-                        var isMuted = false
-                        if let notificationSettings = peerView.notificationSettings as? TelegramPeerNotificationSettings {
-                            isMuted = resolvedAreStoriesMuted(globalSettings: globalNotificationSettings._asGlobalNotificationSettings(), peer: peer, peerSettings: notificationSettings, topSearchPeers: [])
-                        } else {
-                            isMuted = resolvedAreStoriesMuted(globalSettings: globalNotificationSettings._asGlobalNotificationSettings(), peer: peer, peerSettings: nil, topSearchPeers: [])
-                        }
-                        additionalPeerData = StoryContentContextState.AdditionalPeerData(
-                            isMuted: isMuted,
-                            areVoiceMessagesAvailable: cachedUserData.voiceMessagesAvailable,
-                            presence: peerPresence.flatMap { EnginePeer.Presence($0) },
-                            canViewStats: false,
-                            premiumRequired: cachedUserData.flags.contains(.premiumRequired),
-                            preferHighQualityStories: preferHighQualityStories,
-                            slowModeTimeout: nil,
-                            slowModeValidUntilTimestamp: nil,
-                            canAvoidRestrictions: true,
-                            paidMessage: cachedUserData.sendPaidMessageStars
-                        )
-                    } else if let cachedChannelData = cachedPeerDataView.cachedPeerData as? CachedChannelData {
-                        let boostsToUnrestrict = cachedChannelData.boostsToUnrestrict
-                        let appliedBoosts = cachedChannelData.appliedBoosts ?? 0
-                        additionalPeerData = StoryContentContextState.AdditionalPeerData(
-                            isMuted: true,
-                            areVoiceMessagesAvailable: true,
-                            presence: peerPresence.flatMap { EnginePeer.Presence($0) },
-                            canViewStats: cachedChannelData.flags.contains(.canViewStats), 
-                            premiumRequired: false,
-                            preferHighQualityStories: preferHighQualityStories,
-                            slowModeTimeout: cachedChannelData.slowModeTimeout,
-                            slowModeValidUntilTimestamp: cachedChannelData.slowModeValidUntilTimestamp,
-                            canAvoidRestrictions: boostsToUnrestrict != nil ? boostsToUnrestrict! <= appliedBoosts : false,
-                            paidMessage: peer._asPeer().sendPaidMessageStars
-                        )
-                    } else {
-                        additionalPeerData = StoryContentContextState.AdditionalPeerData(
-                            isMuted: true,
-                            areVoiceMessagesAvailable: true,
-                            presence: peerPresence.flatMap { EnginePeer.Presence($0) },
-                            canViewStats: false,
-                            premiumRequired: false,
-                            preferHighQualityStories: preferHighQualityStories,
-                            slowModeTimeout: nil,
-                            slowModeValidUntilTimestamp: nil,
-                            canAvoidRestrictions: true,
-                            paidMessage: nil
-                        )
-                    }
-                }
-                else {
+                    additionalPeerData = StoryContentContextState.AdditionalPeerData(
+                        isMuted: isMuted,
+                        areVoiceMessagesAvailable: cachedUserData.voiceMessagesAvailable,
+                        presence: peerPresence.flatMap { EnginePeer.Presence($0) },
+                        canViewStats: false,
+                        premiumRequired: cachedUserData.flags.contains(.premiumRequired),
+                        preferHighQualityStories: preferHighQualityStories,
+                        slowModeTimeout: nil,
+                        slowModeValidUntilTimestamp: nil,
+                        canAvoidRestrictions: true,
+                        paidMessage: cachedUserData.sendPaidMessageStars
+                    )
+                } else if let cachedChannelData = cachedPeerDataView.cachedPeerData as? CachedChannelData {
+                    let boostsToUnrestrict = cachedChannelData.boostsToUnrestrict
+                    let appliedBoosts = cachedChannelData.appliedBoosts ?? 0
+                    additionalPeerData = StoryContentContextState.AdditionalPeerData(
+                        isMuted: true,
+                        areVoiceMessagesAvailable: true,
+                        presence: peerPresence.flatMap { EnginePeer.Presence($0) },
+                        canViewStats: cachedChannelData.flags.contains(.canViewStats),
+                        premiumRequired: false,
+                        preferHighQualityStories: preferHighQualityStories,
+                        slowModeTimeout: cachedChannelData.slowModeTimeout,
+                        slowModeValidUntilTimestamp: cachedChannelData.slowModeValidUntilTimestamp,
+                        canAvoidRestrictions: boostsToUnrestrict != nil ? boostsToUnrestrict! <= appliedBoosts : false,
+                        paidMessage: peer._asPeer().sendPaidMessageStars
+                    )
+                } else {
                     additionalPeerData = StoryContentContextState.AdditionalPeerData(
                         isMuted: true,
                         areVoiceMessagesAvailable: true,
@@ -595,230 +643,238 @@ public final class StoryContentContextImpl: StoryContentContext {
                         paidMessage: nil
                     )
                 }
-                let state = stateView.value?.get(Stories.PeerState.self)
-                
-                var mappedItems: [EngineStoryItem] = peerStoryItemsView.items.compactMap { item -> EngineStoryItem? in
-                    guard case let .item(item) = item.value.get(Stories.StoredItem.self) else {
-                        return nil
-                    }
-                    guard let media = item.media else {
-                        return nil
-                    }
-                    
-                    var forwardInfo = item.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }
-                    if forwardInfo == nil {
-                        for mediaArea in item.mediaAreas {
-                            if case let .channelMessage(_, messageId) = mediaArea, let peer = peers[messageId.peerId] {
-                                forwardInfo = .known(peer: EnginePeer(peer), storyId: 0, isModified: false)
-                                break
-                            }
+            } else {
+                additionalPeerData = StoryContentContextState.AdditionalPeerData(
+                    isMuted: true,
+                    areVoiceMessagesAvailable: true,
+                    presence: peerPresence.flatMap { EnginePeer.Presence($0) },
+                    canViewStats: false,
+                    premiumRequired: false,
+                    preferHighQualityStories: preferHighQualityStories,
+                    slowModeTimeout: nil,
+                    slowModeValidUntilTimestamp: nil,
+                    canAvoidRestrictions: true,
+                    paidMessage: nil
+                )
+            }
+            let state = stateView.value?.get(Stories.PeerState.self)
+
+            var mappedItems: [EngineStoryItem] = peerStoryItemsView.items.compactMap { item -> EngineStoryItem? in
+                guard case let .item(item) = item.value.get(Stories.StoredItem.self) else {
+                    return nil
+                }
+                guard let media = item.media else {
+                    return nil
+                }
+
+                var forwardInfo = item.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }
+                if forwardInfo == nil {
+                    for mediaArea in item.mediaAreas {
+                        if case let .channelMessage(_, messageId) = mediaArea, let peer = peers[messageId.peerId] {
+                            forwardInfo = .known(peer: EnginePeer(peer), storyId: 0, isModified: false)
+                            break
                         }
+                    }
+                }
+
+                return EngineStoryItem(
+                    id: item.id,
+                    timestamp: item.timestamp,
+                    expirationTimestamp: item.expirationTimestamp,
+                    media: EngineMedia(media),
+                    alternativeMediaList: item.alternativeMediaList.compactMap(EngineMedia.init),
+                    mediaAreas: item.mediaAreas,
+                    text: item.text,
+                    entities: item.entities,
+                    views: item.views.flatMap { views in
+                        return EngineStoryItem.Views(
+                            seenCount: views.seenCount,
+                            reactedCount: views.reactedCount,
+                            forwardCount: views.forwardCount,
+                            seenPeers: views.seenPeerIds.compactMap { id -> EnginePeer? in
+                                return peers[id].flatMap(EnginePeer.init)
+                            },
+                            reactions: views.reactions,
+                            hasList: views.hasList
+                        )
+                    },
+                    privacy: item.privacy.flatMap(EngineStoryPrivacy.init),
+                    isPinned: item.isPinned,
+                    isExpired: item.isExpired,
+                    isPublic: item.isPublic,
+                    isPending: false,
+                    isCloseFriends: item.isCloseFriends,
+                    isContacts: item.isContacts,
+                    isSelectedContacts: item.isSelectedContacts,
+                    isForwardingDisabled: item.isForwardingDisabled,
+                    isEdited: item.isEdited,
+                    isMy: item.isMy,
+                    myReaction: item.myReaction,
+                    forwardInfo: forwardInfo,
+                    music: item.music.flatMap(EngineMedia.init),
+                    author: item.authorId.flatMap { peers[$0].flatMap(EnginePeer.init) },
+                    folderIds: item.folderIds
+                )
+            }
+            var totalCount = peerStoryItemsView.items.count
+            if let stateView = views.views[PostboxViewKey.storiesState(key: .local)] as? StoryStatesView, let localState = stateView.value?.get(Stories.LocalState.self) {
+                for item in localState.items {
+                    var matches = false
+                    if peerId == context.account.peerId, case .myStories = item.target {
+                        matches = true
+                    } else if case .peer(peerId) = item.target {
+                        matches = true
                     }
 
-                    return EngineStoryItem(
-                        id: item.id,
-                        timestamp: item.timestamp,
-                        expirationTimestamp: item.expirationTimestamp,
-                        media: EngineMedia(media),
-                        alternativeMediaList: item.alternativeMediaList.compactMap(EngineMedia.init),
-                        mediaAreas: item.mediaAreas,
-                        text: item.text,
-                        entities: item.entities,
-                        views: item.views.flatMap { views in
-                            return EngineStoryItem.Views(
-                                seenCount: views.seenCount,
-                                reactedCount: views.reactedCount,
-                                forwardCount: views.forwardCount,
-                                seenPeers: views.seenPeerIds.compactMap { id -> EnginePeer? in
-                                    return peers[id].flatMap(EnginePeer.init)
-                                },
-                                reactions: views.reactions,
-                                hasList: views.hasList
-                            )
-                        },
-                        privacy: item.privacy.flatMap(EngineStoryPrivacy.init),
-                        isPinned: item.isPinned,
-                        isExpired: item.isExpired,
-                        isPublic: item.isPublic,
-                        isPending: false,
-                        isCloseFriends: item.isCloseFriends,
-                        isContacts: item.isContacts,
-                        isSelectedContacts: item.isSelectedContacts,
-                        isForwardingDisabled: item.isForwardingDisabled,
-                        isEdited: item.isEdited,
-                        isMy: item.isMy,
-                        myReaction: item.myReaction,
-                        forwardInfo: forwardInfo,
-                        music: item.music.flatMap(EngineMedia.init),
-                        author: item.authorId.flatMap { peers[$0].flatMap(EnginePeer.init) },
-                        folderIds: item.folderIds
+                    if matches {
+                        mappedItems.append(EngineStoryItem(
+                            id: item.stableId,
+                            timestamp: item.timestamp,
+                            expirationTimestamp: Int32.max,
+                            media: EngineMedia(item.media),
+                            alternativeMediaList: [],
+                            mediaAreas: item.mediaAreas,
+                            text: item.text,
+                            entities: item.entities,
+                            views: nil,
+                            privacy: item.privacy,
+                            isPinned: item.pin,
+                            isExpired: false,
+                            isPublic: item.privacy.base == .everyone,
+                            isPending: true,
+                            isCloseFriends: item.privacy.base == .closeFriends,
+                            isContacts: item.privacy.base == .contacts,
+                            isSelectedContacts: item.privacy.base == .nobody,
+                            isForwardingDisabled: false,
+                            isEdited: false,
+                            isMy: true,
+                            myReaction: nil,
+                            forwardInfo: pendingForwardsInfo[item.randomId],
+                            music: item.music.flatMap(EngineMedia.init),
+                            author: nil,
+                            folderIds: nil
+                        ))
+                        totalCount += 1
+                    }
+                }
+            }
+
+            let currentFocusedId = self.storedFocusedId
+
+            var focusedIndex: Int?
+            if let currentFocusedId = currentFocusedId {
+                focusedIndex = mappedItems.firstIndex(where: { $0.id == currentFocusedId })
+                if focusedIndex == nil {
+                    if let currentMappedItems = self.currentMappedItems {
+                        if let previousIndex = currentMappedItems.firstIndex(where: { $0.id == currentFocusedId }) {
+                            if currentMappedItems[previousIndex].isPending {
+                                if let updatedId = context.engine.messages.lookUpPendingStoryIdMapping(peerId: peerId, stableId: currentFocusedId) {
+                                    if let index = mappedItems.firstIndex(where: { $0.id == updatedId }) {
+                                        focusedIndex = index
+                                    }
+                                }
+                            }
+
+                            if focusedIndex == nil && previousIndex != 0 {
+                                for index in (0 ..< previousIndex).reversed() {
+                                    if let value = mappedItems.firstIndex(where: { $0.id == currentMappedItems[index].id }) {
+                                        focusedIndex = value
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if focusedIndex == nil, let state = state {
+                if let storedFocusedId = self.storedFocusedId {
+                    focusedIndex = mappedItems.firstIndex(where: { $0.id >= storedFocusedId })
+                } else if let index = mappedItems.firstIndex(where: { $0.isPending }) {
+                    focusedIndex = index
+                } else {
+                    focusedIndex = mappedItems.firstIndex(where: { $0.id > state.maxReadId })
+                }
+            }
+            if focusedIndex == nil {
+                if !mappedItems.isEmpty {
+                    focusedIndex = 0
+                }
+            }
+
+            self.currentMappedItems = mappedItems
+
+            if let focusedIndex = focusedIndex {
+                self.storedFocusedId = mappedItems[focusedIndex].id
+
+                var previousItemId: Int32?
+                var nextItemId: Int32?
+
+                if focusedIndex != 0 {
+                    previousItemId = mappedItems[focusedIndex - 1].id
+                }
+                if focusedIndex != mappedItems.count - 1 {
+                    nextItemId = mappedItems[focusedIndex + 1].id
+                }
+
+                let mappedFocusedIndex = peerStoryItemsView.items.firstIndex(where: { $0.id == mappedItems[focusedIndex].id })
+
+                var loadKeys: [StoryKey] = []
+                if let mappedFocusedIndex = mappedFocusedIndex {
+                    for index in (mappedFocusedIndex - 2) ... (mappedFocusedIndex + 2) {
+                        if index >= 0 && index < peerStoryItemsView.items.count {
+                            if let item = peerStoryItemsView.items[index].value.get(Stories.StoredItem.self), case .placeholder = item {
+                                loadKeys.append(StoryKey(peerId: peerId, id: item.id))
+                            }
+                        }
+                    }
+                    if !loadKeys.isEmpty {
+                        loadIds(loadKeys)
+                    }
+                }
+
+                let mappedItem = mappedItems[focusedIndex]
+
+                var nextItems: [EngineStoryItem] = []
+                for i in (focusedIndex + 1) ..< min(focusedIndex + 4, mappedItems.count) {
+                    nextItems.append(mappedItems[i])
+                }
+
+                let allItems = mappedItems.map { item in
+                    return StoryContentItem(
+                        position: nil,
+                        dayCounters: nil,
+                        peer: peer,
+                        storyItem: item,
+                        entityFiles: extractItemEntityFiles(item: item, allEntityFiles: allEntityFiles),
+                        itemPeer: nil
                     )
                 }
-                var totalCount = peerStoryItemsView.items.count
-                if let stateView = views.views[PostboxViewKey.storiesState(key: .local)] as? StoryStatesView, let localState = stateView.value?.get(Stories.LocalState.self) {
-                    for item in localState.items {
-                        var matches = false
-                        if peerId == context.account.peerId, case .myStories = item.target {
-                            matches = true
-                        } else if case .peer(peerId) = item.target {
-                            matches = true
-                        }
-                        
-                        if matches {
-                            mappedItems.append(EngineStoryItem(
-                                id: item.stableId,
-                                timestamp: item.timestamp,
-                                expirationTimestamp: Int32.max,
-                                media: EngineMedia(item.media), 
-                                alternativeMediaList: [],
-                                mediaAreas: item.mediaAreas,
-                                text: item.text,
-                                entities: item.entities,
-                                views: nil,
-                                privacy: item.privacy,
-                                isPinned: item.pin,
-                                isExpired: false,
-                                isPublic: item.privacy.base == .everyone,
-                                isPending: true,
-                                isCloseFriends: item.privacy.base == .closeFriends,
-                                isContacts: item.privacy.base == .contacts,
-                                isSelectedContacts: item.privacy.base == .nobody,
-                                isForwardingDisabled: false,
-                                isEdited: false,
-                                isMy: true,
-                                myReaction: nil,
-                                forwardInfo: pendingForwardsInfo[item.randomId],
-                                music: item.music.flatMap(EngineMedia.init),
-                                author: nil,
-                                folderIds: nil
-                            ))
-                            totalCount += 1
-                        }
-                    }
-                }
-                
-                let currentFocusedId = self.storedFocusedId
-                
-                var focusedIndex: Int?
-                if let currentFocusedId = currentFocusedId {
-                    focusedIndex = mappedItems.firstIndex(where: { $0.id == currentFocusedId })
-                    if focusedIndex == nil {
-                        if let currentMappedItems = self.currentMappedItems {
-                            if let previousIndex = currentMappedItems.firstIndex(where: { $0.id == currentFocusedId }) {
-                                if currentMappedItems[previousIndex].isPending {
-                                    if let updatedId = context.engine.messages.lookUpPendingStoryIdMapping(peerId: peerId, stableId: currentFocusedId) {
-                                        if let index = mappedItems.firstIndex(where: { $0.id == updatedId }) {
-                                            focusedIndex = index
-                                        }
-                                    }
-                                }
-                                
-                                if focusedIndex == nil && previousIndex != 0 {
-                                    for index in (0 ..< previousIndex).reversed() {
-                                        if let value = mappedItems.firstIndex(where: { $0.id == currentMappedItems[index].id }) {
-                                            focusedIndex = value
-                                            break
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if focusedIndex == nil, let state = state {
-                    if let storedFocusedId = self.storedFocusedId {
-                        focusedIndex = mappedItems.firstIndex(where: { $0.id >= storedFocusedId })
-                    } else if let index = mappedItems.firstIndex(where: { $0.isPending }) {
-                        focusedIndex = index
-                    } else {
-                        focusedIndex = mappedItems.firstIndex(where: { $0.id > state.maxReadId })
-                    }
-                }
-                if focusedIndex == nil {
-                    if !mappedItems.isEmpty {
-                        focusedIndex = 0
-                    }
-                }
-                
-                self.currentMappedItems = mappedItems
-                
-                if let focusedIndex = focusedIndex {
-                    self.storedFocusedId = mappedItems[focusedIndex].id
-                    
-                    var previousItemId: Int32?
-                    var nextItemId: Int32?
-                    
-                    if focusedIndex != 0 {
-                        previousItemId = mappedItems[focusedIndex - 1].id
-                    }
-                    if focusedIndex != mappedItems.count - 1 {
-                        nextItemId = mappedItems[focusedIndex + 1].id
-                    }
-                    
-                    let mappedFocusedIndex = peerStoryItemsView.items.firstIndex(where: { $0.id == mappedItems[focusedIndex].id })
-                    
-                    var loadKeys: [StoryKey] = []
-                    if let mappedFocusedIndex = mappedFocusedIndex {
-                        for index in (mappedFocusedIndex - 2) ... (mappedFocusedIndex + 2) {
-                            if index >= 0 && index < peerStoryItemsView.items.count {
-                                if let item = peerStoryItemsView.items[index].value.get(Stories.StoredItem.self), case .placeholder = item {
-                                    loadKeys.append(StoryKey(peerId: peerId, id: item.id))
-                                }
-                            }
-                        }
-                        if !loadKeys.isEmpty {
-                            loadIds(loadKeys)
-                        }
-                    }
-                    
-                    do {
-                        let mappedItem = mappedItems[focusedIndex]
-                        
-                        var nextItems: [EngineStoryItem] = []
-                        for i in (focusedIndex + 1) ..< min(focusedIndex + 4, mappedItems.count) {
-                            do {
-                                let item = mappedItems[i]
-                                nextItems.append(item)
-                            }
-                        }
-                        
-                        let allItems = mappedItems.map { item in
-                            return StoryContentItem(
-                                position: nil,
-                                dayCounters: nil,
-                                peer: peer,
-                                storyItem: item,
-                                entityFiles: extractItemEntityFiles(item: item, allEntityFiles: allEntityFiles),
-                                itemPeer: nil
-                            )
-                        }
-                        
-                        self.nextItems = nextItems
-                        self.sliceValue = StoryContentContextState.FocusedSlice(
-                            peer: peer,
-                            additionalPeerData: additionalPeerData,
-                            item: StoryContentItem(
-                                position: mappedFocusedIndex ?? focusedIndex,
-                                dayCounters: nil,
-                                peer: peer,
-                                storyItem: mappedItem,
-                                entityFiles: extractItemEntityFiles(item: mappedItem, allEntityFiles: allEntityFiles),
-                                itemPeer: nil
-                            ),
-                            totalCount: totalCount,
-                            previousItemId: previousItemId,
-                            nextItemId: nextItemId,
-                            allItems: allItems,
-                            forwardInfoStories: self.currentForwardInfoStories
-                        )
-                        self.isReady = true
-                        self.updated.set(.single(Void()))
-                    }
-                } else {
-                    self.isReady = true
-                    self.updated.set(.single(Void()))
-                }
-            })
+
+                self.nextItems = nextItems
+                self.sliceValue = StoryContentContextState.FocusedSlice(
+                    peer: peer,
+                    additionalPeerData: additionalPeerData,
+                    item: StoryContentItem(
+                        position: mappedFocusedIndex ?? focusedIndex,
+                        dayCounters: nil,
+                        peer: peer,
+                        storyItem: mappedItem,
+                        entityFiles: extractItemEntityFiles(item: mappedItem, allEntityFiles: allEntityFiles),
+                        itemPeer: nil
+                    ),
+                    totalCount: totalCount,
+                    previousItemId: previousItemId,
+                    nextItemId: nextItemId,
+                    allItems: allItems,
+                    forwardInfoStories: self.currentForwardInfoStories
+                )
+                self.isReady = true
+                self.updated.set(.single(Void()))
+            } else {
+                self.isReady = true
+                self.updated.set(.single(Void()))
+            }
         }
         
         deinit {
@@ -1057,7 +1113,7 @@ public final class StoryContentContextImpl: StoryContentContext {
                 self.updatePeerContexts()
             })
         } else {
-            self.storySubscriptionsDisposable = (combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), HiddenChatsContext.context(for: context.account).visibility)
+            self.storySubscriptionsDisposable = (combineLatest(context.engine.messages.storySubscriptions(isHidden: isHidden, tempKeepNewlyArchived: true), FeatureHiddenChatsHooks.context(for: context.account).visibility)
             |> map { storySubscriptions, visibility in
                 return visibility.apply(to: storySubscriptions)
             }
@@ -1408,21 +1464,10 @@ public final class SingleStoryContentContextImpl: StoryContentContext {
         
         context.engine.account.viewTracker.refreshCanSendMessagesForPeerIds(peerIds: [storyId.peerId])
                 
-        let preferHighQualityStories: Signal<Bool, NoError> = combineLatest(
-            baseAppSettings(accountManager: context.sharedContext.accountManager)
-            |> map { settings in
-                return settings.highQualityStories
-            }
-            |> distinctUntilChanged,
-            context.engine.data.subscribe(
-                TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
-            )
+        let preferHighQualityStories = preferHighQualityStoriesSignal(
+            context: context,
+            settingsSignal: baseAppSettings(accountManager: context.sharedContext.accountManager)
         )
-        |> map { setting, peer -> Bool in
-            let isPremium = peer?.isPremium ?? false
-            return setting && isPremium
-        }
-        |> distinctUntilChanged
                 
 
         
@@ -1699,21 +1744,10 @@ public final class PeerStoryListContentContextImpl: StoryContentContext {
         
         context.engine.account.viewTracker.refreshCanSendMessagesForPeerIds(peerIds: [peerId])
                 
-        let preferHighQualityStories: Signal<Bool, NoError> = combineLatest(
-            baseAppSettings(accountManager: context.sharedContext.accountManager)
-            |> map { settings in
-                return settings.highQualityStories
-            }
-            |> distinctUntilChanged,
-            context.engine.data.subscribe(
-                TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
-            )
+        let preferHighQualityStories = preferHighQualityStoriesSignal(
+            context: context,
+            settingsSignal: baseAppSettings(accountManager: context.sharedContext.accountManager)
         )
-        |> map { setting, peer -> Bool in
-            let isPremium = peer?.isPremium ?? false
-            return setting && isPremium
-        }
-        |> distinctUntilChanged
 
         
         self.storyDisposable = (combineLatest(queue: .mainQueue(),
@@ -2131,60 +2165,42 @@ public func preloadStoryMedia(context: any AccountContextProtocol, info: StoryPr
 
 
 public func waitUntilStoryMediaPreloaded(context: any AccountContextProtocol, peerId: EnginePeer.Id, storyItem: EngineStoryItem) -> Signal<Never, NoError> {
-    
-    
-    let preferHighQualityStories: Signal<Bool, NoError> = combineLatest(
-           context.sharedContext.baseApplicationSettings
-           |> map { settings in
-               return settings.highQualityStories
-           }
-           |> distinctUntilChanged,
-           context.engine.data.subscribe(
-               TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
-           )
-       )
-       |> map { setting, peer -> Bool in
-           let isPremium = peer?.isPremium ?? false
-           return setting && isPremium
-       }
-       |> distinctUntilChanged
-       
-
-    
-    return combineLatest(
-        context.engine.data.get(
-            TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)
-        ),
-        preferHighQualityStories
-        |> take(1)
+    let preferHighQualityStories = preferHighQualityStoriesSignal(
+        context: context,
+        settingsSignal: context.sharedContext.baseApplicationSettings
     )
-    |> mapToSignal { peerValue, preferHighQualityStories -> Signal<Never, NoError> in
+    let peerSignal: Signal<EnginePeer?, NoError> = context.engine.data.get(
+        TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)
+    )
+    let singlePreferHighQuality: Signal<Bool, NoError> = preferHighQualityStories |> take(1)
+    let combined = combineLatest(peerSignal, singlePreferHighQuality)
+    return combined |> mapToSignal { peerValue, preferHighQualityStories -> Signal<Never, NoError> in
         guard let peerValue else {
             return .complete()
         }
         guard let peer = PeerReference(peerValue._asPeer()) else {
             return .complete()
         }
-        
+
         var statusSignals: [Signal<Never, NoError>] = []
-        
+
         let selectedMedia: EngineMedia
         if !preferHighQualityStories, let alternativeMedia = storyItem.alternativeMediaList.first {
             selectedMedia = alternativeMedia
         } else {
             selectedMedia = storyItem.media
         }
-        
+
         switch selectedMedia {
         case let .image(image):
             if let representation = largestImageRepresentation(image.representations) {
-                let status = context.account.postbox.mediaBox.resourceData(representation.resource)
-                |> filter { $0.complete }
-                |> take(1)
-                |> ignoreValues
-                let fetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .story, reference: .media(media: .story(peer: peer, id: storyItem.id, media: selectedMedia._asMedia()), resource: representation.resource), range: nil)
-                |> ignoreValues
-                |> `catch` { _ -> Signal<Never, NoError> in
+                let resourceDataSignal = context.account.postbox.mediaBox.resourceData(representation.resource)
+                let completeData = resourceDataSignal |> filter { $0.complete }
+                let firstComplete = completeData |> take(1)
+                let status: Signal<Never, NoError> = firstComplete |> ignoreValues
+                let rawFetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .story, reference: .media(media: .story(peer: peer, id: storyItem.id, media: selectedMedia._asMedia()), resource: representation.resource), range: nil)
+                let ignoredFetch = rawFetch |> ignoreValues
+                let fetch: Signal<Never, NoError> = ignoredFetch |> `catch` { _ -> Signal<Never, NoError> in
                     return .complete()
                 }
                 statusSignals.append(storyMediaPreload(status: status, fetch: fetch, priority: {
@@ -2193,26 +2209,25 @@ public func waitUntilStoryMediaPreloaded(context: any AccountContextProtocol, pe
             }
         case let .file(file):
             let fetchRange = storyVideoPreloadRange(file)
-            
-            let status = context.account.postbox.mediaBox.resourceRangesStatus(file.resource)
-                |> filter { ranges in
-                    if let fetchRange {
-                        return ranges.isSuperset(of: RangeSet(fetchRange.0))
-                    } else {
-                        return true
-                    }
+            let rangeStatusSignal = context.account.postbox.mediaBox.resourceRangesStatus(file.resource)
+            let filteredRanges = rangeStatusSignal |> filter { ranges in
+                if let fetchRange {
+                    return ranges.isSuperset(of: RangeSet(fetchRange.0))
+                } else {
+                    return true
                 }
-                |> take(1)
-                |> ignoreValues
+            }
+            let firstRange = filteredRanges |> take(1)
+            let status: Signal<Never, NoError> = firstRange |> ignoreValues
 
-            let fetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .story, reference: .media(media: .story(peer: peer, id: storyItem.id, media: selectedMedia._asMedia()), resource: file.resource), range: fetchRange)
-            |> ignoreValues
-            |> `catch` { _ -> Signal<Never, NoError> in
+            let rawFetch = fetchedMediaResource(mediaBox: context.account.postbox.mediaBox, userLocation: .peer(peer.id), userContentType: .story, reference: .media(media: .story(peer: peer, id: storyItem.id, media: selectedMedia._asMedia()), resource: file.resource), range: fetchRange)
+            let ignoredFetch = rawFetch |> ignoreValues
+            let fetch: Signal<Never, NoError> = ignoredFetch |> `catch` { _ -> Signal<Never, NoError> in
                 return .complete()
             }
-            let firstFrame = context.account.postbox.mediaBox.cachedResourceRepresentation(file.resource, representation: CachedVideoFirstFrameRepresentation(), complete: true, fetch: true, attemptSynchronously: false)
-            |> take(1)
-            |> ignoreValues
+            let rawFirstFrame = context.account.postbox.mediaBox.cachedResourceRepresentation(file.resource, representation: CachedVideoFirstFrameRepresentation(), complete: true, fetch: true, attemptSynchronously: false)
+            let takenFirstFrame = rawFirstFrame |> take(1)
+            let firstFrame: Signal<Never, NoError> = takenFirstFrame |> ignoreValues
             statusSignals.append(storyMediaPreload(status: status, fetch: fetch, priority: {
                 context.engine.resources.pushPriorityDownload(resourceId: file.resource.id.stringRepresentation, priority: 2)
             }, auxiliary: [firstFrame]))

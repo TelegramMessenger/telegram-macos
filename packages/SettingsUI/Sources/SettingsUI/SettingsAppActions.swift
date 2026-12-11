@@ -11,6 +11,7 @@ import ThemeSettings
 import ColorPalette
 import ChatModeTypes
 import InAppSettings
+import LoomCore
 
 public extension AppAction where Input == (Int32, ([PeerId]) -> Signal<Never, NoError>), Output == Void {
     static var settingsShowApplyAutoremoveToExisting: Self { .init("settings.showApplyAutoremoveToExisting") }
@@ -32,7 +33,7 @@ public extension AppAction where Input == Void, Output == Signal<Int64?, NoError
     static var settingsWalletBalance: Self { .init("settings.walletBalance") }
 }
 
-public extension AppAction where Input == Void, Output == Signal<String?, NoError> {
+public extension AppAction where Input == Void, Output == Signal<Value?, NoError> {
     static var settingsDictatorStatus: Self { .init("settings.dictatorStatus") }
 }
 
@@ -44,6 +45,7 @@ public extension AppAction where Input == Void, Output == Void {
 
 public extension AppAction where Input == (() -> NSView?)?, Output == Void {
     static var settingsShowMultigift: Self { .init("settings.showMultigift") }
+    static var settingsShowGiftMarket: Self { .init("settings.showGiftMarket") }
 }
 
 public extension AppAction where Input == ((() -> NSView?)?, AnalyticsContext), Output == Void {
@@ -123,10 +125,6 @@ public extension AppAction where Input == Void, Output == Signal<CloudThemesCach
     static var settingsCloudThemes: Self { .init("settings.cloudThemes") }
 }
 
-public extension AppAction where Input == ([MessageAttribute], String, CGFloat, Bool, Bool), Output == NSAttributedString {
-    static var settingsApplyMessageEntities: Self { .init("settings.applyMessageEntities") }
-}
-
 public extension AppAction where Input == String, Output == String {
     static var settingsFormatPhoneNumber: Self { .init("settings.formatPhoneNumber") }
 }
@@ -159,7 +157,7 @@ public extension AppAction where Input == (Bool, StoryInitialIndex?, Bool, Analy
     static var settingsShowStories: Self { .init("settings.showStories") }
 }
 
-public extension AppAction where Input == (Date) -> Void, Output == ModalViewController? {
+public extension AppAction where Input == (Date, (Date) -> Void), Output == ModalViewController? {
     static var settingsMakeBirthdayCalendarController: Self { .init("settings.makeBirthdayCalendarController") }
 }
 

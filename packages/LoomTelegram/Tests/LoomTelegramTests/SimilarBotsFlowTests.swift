@@ -21,14 +21,22 @@ final class SimilarBotsFlowTests: XCTestCase {
         init() throws {
             var root = URL(fileURLWithPath: #filePath)
             for _ in 0..<4 { root.deleteLastPathComponent() }
-            let source = try String(contentsOf: root.appendingPathComponent("PeerInfoUI/Sources/PeerInfoUI/Loom/peerinfo.similarbots.loom"), encoding: .utf8)
+            let path = root.appendingPathComponent("PeerInfoUI/Sources/PeerInfoUI/Loom/peerinfo.similarbots.loom")
             let libraries = LoomTelegramLibraries.registry()
-            let compiled = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
-            let document = try Document(data: compiled.encoded())
-            runtime = LoomRuntime(document: document, lazy: false, libraries: libraries, trust: .app)
+            let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+            let binary = try XCTUnwrap(LoomScreenBuild.compile(file: path, prelude: prelude, libraries: libraries).binary)
+            let document = try Document(data: binary)
+            let environment = DefaultEnvironment(strings: [
+                "Presence.bot": "bot",
+                "Channel.Similar.Premium": "Unlock up to %d similar channels",
+            ])
+            runtime = LoomRuntime(document: document, environment: environment, lazy: false, libraries: libraries, trust: .app)
             libraries.implementSource("similarBots.state") { [weak self] _, _, update in
                 self?.update = update
                 return {}
+            }
+            libraries.implement("similarBots.markdownRuns") { args in
+                .list([.record(["text": args[0], "linked": .bool(true)])])
             }
             libraries.implementAction("similarBots.openChat") { [weak self] args, _ in self?.calls.append("chat \(args[0].text)") }
             libraries.implementAction("similarBots.showPremium") { [weak self] _, _ in self?.calls.append("premium") }
@@ -51,20 +59,18 @@ final class SimilarBotsFlowTests: XCTestCase {
         }
     }
 
-    private func bot(_ id: String, title: String, status: String) -> Value {
+    private func bot(_ id: String, title: String, status: String? = nil) -> Value {
         .record([
-            "id": .string(id), "title": .string(title), "status": .string(status), "avatar": .string("peer:\(id)"),
-            "mark": .string(""), "markWidth": .int(0), "leftMark": .string(""), "trust": .string(""),
+            "user": .bool(true), "id": .string(id), "title": .string(title), "avatar": .string("peer:" + id),
+            "status": status.map(Value.string) ?? .null, "markWidth": .null,
+            "verificationIcon": .bool(false), "trust": .string(""),
         ])
     }
 
     private func state(bots: Value, premium: Bool, palette: Value = .null) -> Value {
         .record([
-            "ready": .bool(true), "bots": bots, "isPremium": .bool(premium), "plain": .bool(false), "palette": palette,
-            "promo": .list([
-                .record(["text": .string("Telegram Premium"), "weight": .string("medium"), "link": .string("premium")]),
-                .record(["text": .string(" to unlock up to 24 similar channels")]),
-            ]),
+            "ready": .bool(true), "bots": bots, "isPremium": .bool(premium), "plain": .bool(false),
+            "palette": palette, "limit": .int(24),
         ])
     }
 
@@ -72,7 +78,7 @@ final class SimilarBotsFlowTests: XCTestCase {
         let screen = try Screen()
         let bots = Value.list([
             bot("93501", title: "Recipe Finder", status: "123,456 monthly users"),
-            bot("93502", title: "Travel Helper", status: "bot"),
+            bot("93502", title: "Travel Helper"),
         ])
         let snapshot = state(bots: bots, premium: false)
         try screen.set(snapshot)
@@ -86,6 +92,7 @@ final class SimilarBotsFlowTests: XCTestCase {
             return XCTFail("The offer has no Premium link span")
         }
         XCTAssertEqual(link["link"], .string("premium"))
+        XCTAssertEqual(link["text"], .string("Unlock up to 24 similar channels"))
         XCTAssertNil(offer.style.onTap)
         screen.runtime.perform(action: try XCTUnwrap(offer.style.onLink), on: offer, arguments: [.string("premium")])
         _ = screen.runtime.flush()
@@ -104,7 +111,7 @@ final class SimilarBotsFlowTests: XCTestCase {
         XCTAssertNotNil(screen.element("premium"))
 
         let id = "93501"
-        let bots = Value.list([bot(id, title: "Recipe Finder", status: "bot")])
+        let bots = Value.list([bot(id, title: "Recipe Finder")])
         let palette = Value.record([
             "background": .string("#324472"), "text": .string("#ffffff"),
             "status": .string("#c3d3f8"), "separator": .string("#ffffff26"),

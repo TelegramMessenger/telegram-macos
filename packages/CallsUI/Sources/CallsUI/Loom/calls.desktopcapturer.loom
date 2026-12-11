@@ -43,6 +43,11 @@ on permission(target) {
     }
 }
 
+func permissionSpan(run) {
+    let span = run.bold ? ["text": run.text, "weight": "bold"] : ["text": run.text]
+    return run.link != nil ? mergeRecord(span, ["link": run.link, "color": "accent"]) : span
+}
+
 component PickerButton(title, id, tint = nil, enabled = true) {
     Button {
         HStack {
@@ -61,7 +66,7 @@ VStack(spacing: 0, alignment: .leading) {
         if selection != nil && !selection.available {
             ZStack {
                 let key = selection.kind == "camera" ? "VoiceChat.VideoShare.Unavailable" : "VoiceChat.ScreenShare.Unavailable"
-                Text(spans: desktopCapturer.permissionText(l10n(key))).font(size: 13).color(.secondary).id("unavailable")
+                Text(spans: map(desktopCapturer.permissionText(l10n(key)), run => permissionSpan(run))).font(size: 13).color(.secondary).id("unavailable")
                     .contentTransition("fade")
                     .onLink { emit("permission", url) }
             }.fillWidth().fillHeight().pixelCenter("round").background("black").cornerRadius(10).aboveNatives()

@@ -153,7 +153,7 @@ Screen {
             InputRow(text: $email, id: "email", placeholder: l10n("Email.Enter.Placeholder"), limit: 255, counter: true)
         }
         if error != "" {
-            InputError(text: error).padding(leading: 34, top: 2, bottom: 2, trailing: 6)
+            InputError(text: error).padding(leading: headerInset, top: 2, bottom: 2, trailing: 6)
         }
         Footer(text: l10n("LoginEmail.Description")).markdown(false)
     } else {
@@ -166,7 +166,7 @@ Screen {
                 .accessibility(l10n("Login.codePlaceholder"))
                 .onChange { if newValue.kind != "delete" { emit("codeInput", ["kind": "edit"]) } }
                 .onTap { emit("codeInput", ["kind": "submit"]) }
-        }.padding(h: 20).fillWidth()
+        }.padding(h: pageInset).fillWidth()
         if error != "" {
             Text(error).font(.caption).color(.red).textAlign(.center).padding(h: 27, top: 6, bottom: 5).fillWidth()
         }

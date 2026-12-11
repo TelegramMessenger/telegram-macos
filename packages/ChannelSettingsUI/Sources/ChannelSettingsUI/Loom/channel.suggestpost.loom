@@ -7,14 +7,20 @@ meta priority = "medium"
 import suggestPost
 import ui
 
-state data = ["ready": false, "enabled": false, "stars": 500, "maximumStars": 10000, "commission": ""] from suggestPost.state()
+state data = ["ready": false, "maximumStars": 10000, "commissionPermille": 0] from suggestPost.state()
 
-func price() = data.stars == 0 ? l10n("ChannelMessages.Paid.Free") : l10n("Star.List.Item.Count_other", data.stars)
-func info() = data.stars > 0 ? l10n("ChannelMessages.Paid.Info", data.commission + "%", suggestPost.usd(data.stars)) : l10n("ChannelMessages.Paid.Info.Zero", data.commission + "%")
+func enabled() = data.enabled ?? (data.linkedMonoforumId != nil)
+func stars() = data.stars ?? 500
+func price() = stars() == 0 ? l10n("ChannelMessages.Paid.Free") : l10n("Star.List.Item.Count_other", stars())
+func info() {
+    let commission = data.commissionPermille / 10
+    let share = "\(commission)%"
+    return stars() > 0 ? l10n("ChannelMessages.Paid.Info", share, suggestPost.usd(stars() * 0.013 * (commission / 100))) : l10n("ChannelMessages.Paid.Info.Zero", share)
+}
 
 on update(id, value) { if id == "price" { data["stars"] = floor(value * data.maximumStars) } }
 on done() {
-    suggestPost.save(data.enabled, data.stars)
+    suggestPost.save(enabled(), stars())
     ui.done()
 }
 
@@ -26,13 +32,13 @@ Screen {
         }
         SectionGap()
         Card {
-            SwitchRow(title: l10n("ChannelMessages.Text"), on: data.enabled, id: "toggle").onTap { data["enabled"] = !data.enabled }
+            SwitchRow(title: l10n("ChannelMessages.Text"), on: enabled(), id: "toggle").onTap { data["enabled"] = !enabled() }
         }
-        if data.enabled {
+        if enabled() {
             SectionGap()
             Header(text: l10n("ChannelMessages.Paid.Header"))
             Card(trailing: 0) {
-                PreciseSliderRow(value: data.stars / data.maximumStars, id: "price", markers: ["0", "\(data.maximumStars)"], showValue: price())
+                PreciseSliderRow(value: stars() / data.maximumStars, id: "price", markers: ["0", "\(data.maximumStars)"], showValue: price())
             }
             Footer(text: info())
         }

@@ -206,9 +206,9 @@ final class DesktopCapturerFlowTests: XCTestCase {
             calls.formattedMessages.append(text)
             let screen = text.hasPrefix("Screen")
             return .list([
-                .string(screen ? "Screen access is needed in " : "Camera access is needed in "),
-                .record(["text": .string("System Settings"), "link": .string(screen ? "screen" : "camera"), "color": .string("accent")]),
-                .string("."),
+                .record(["text": .string(screen ? "Screen access is needed in " : "Camera access is needed in ")]),
+                .record(["text": .string("System Settings"), "link": .string(screen ? "screen" : "camera")]),
+                .record(["text": .string(".")]),
             ])
         }
         libraries.implementAction("desktopCapturer.preview") { args, _ in calls.previews.append(args[0]) }

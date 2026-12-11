@@ -49,7 +49,7 @@ final class WidgetRecentPeersFlowTests: XCTestCase {
 
         func update(recent: [Int] = [], favorite: [Int] = [], monochrome: Bool = false, bubbled: Bool = false) {
             func records(_ ids: [Int]) -> Value {
-                .list(ids.map { .record(["id": .string(String($0)), "title": .string("Chat \($0)"), "avatar": .string("peer:\($0)")]) })
+                .list(ids.map { .record(["id": .string(String($0)), "title": .string("Chat \($0)")]) })
             }
             calls.publish?(.record(["favorite": records(favorite), "recent": records(recent), "monochrome": .bool(monochrome), "bubbled": .bool(bubbled)]))
             _ = runtime.flush()

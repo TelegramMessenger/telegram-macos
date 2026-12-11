@@ -3,16 +3,15 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
-    ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
+    ("FeatureNavigation", "../FeatureNavigation"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
-    ("TelegramMedia", "../TelegramMedia"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("ImageCanvasUI", "../ImageCanvasUI"),
-    ("PremiumStatusUI", "../PremiumStatusUI"),
+    ("LottiePlayer", "../LottiePlayer"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("WallpaperMedia", "../WallpaperMedia"),
 ]
 
 let package = Package(

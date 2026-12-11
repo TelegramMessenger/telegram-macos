@@ -111,6 +111,8 @@ final class PreviewSenderFlowTests: XCTestCase {
         var prepareCall: LoomCall?
         var returnVia: String? = "enter"
         var updateState: ((Value) -> Void)?
+        var attachment: Value = .null
+        var attachmentQueries: [String] = []
     }
 
     private func makeSession(overrides: [String: Value] = [:]) -> Value {
@@ -186,6 +188,13 @@ final class PreviewSenderFlowTests: XCTestCase {
         }
         libraries.implementAction("previewSender.toggleSort") { _, _ in
             calls.actions.append("toggleSort")
+        }
+        libraries.implement("previewSender.attachmentAt") { args in
+            calls.attachmentQueries.append("\(args[0].asString ?? ""):\(args[1].asDouble ?? -1):\(args[2].asDouble ?? -1)")
+            return calls.attachment
+        }
+        libraries.implementAction("previewSender.toggleAttachmentSpoiler") { args, _ in
+            calls.actions.append("toggleAttachmentSpoiler:\(args[0].asString ?? "")")
         }
         libraries.implementAction("previewSender.togglePaid") { _, _ in
             calls.actions.append("togglePaid")
@@ -614,6 +623,97 @@ final class PreviewSenderFlowTests: XCTestCase {
         runtime.performMove(loop, from: 0, to: 1)
         _ = runtime.flush()
         XCTAssertEqual(calls.actions, ["reorder:0->1"])
+    }
+
+    private func rightClickRow(_ runtime: LoomRuntime, _ id: String, x: Double, y: Double) throws {
+        let el = try XCTUnwrap(byId(runtime, id), id)
+        runtime.perform(action: try XCTUnwrap(el.style.onMenu, id), on: el, arguments: [.double(x), .double(y), .double(x), .double(y)])
+        _ = runtime.flush()
+    }
+
+    func testRightClickHidesOneAttachmentWithSpoiler() throws {
+        let calls = Calls()
+        let runtime = try boot(calls)
+        calls.attachment = .record(["id": .string("/tmp/a.jpg"), "canSpoiler": .bool(true), "spoiler": .bool(false)])
+        try rightClickRow(runtime, "row.single_1", x: 30, y: 40)
+        XCTAssertEqual(calls.attachmentQueries, ["single_1:30.0:40.0"])
+        XCTAssertEqual(calls.lastMenuEvent, "attachmentPicked")
+        XCTAssertEqual(menuIds(calls), ["/tmp/a.jpg"])
+        XCTAssertEqual(menuTitle(calls, "/tmp/a.jpg"), "PreviewSender.SpoilerTooltip.Enable")
+        XCTAssertTrue(runtime.handle("attachmentPicked", [.string("/tmp/a.jpg")]))
+        _ = runtime.flush()
+        XCTAssertEqual(calls.actions, ["ui.menu:attachmentPicked", "toggleAttachmentSpoiler:/tmp/a.jpg"])
+
+        calls.actions = []
+        calls.attachment = .record(["id": .string("/tmp/a.jpg"), "canSpoiler": .bool(true), "spoiler": .bool(true)])
+        try rightClickRow(runtime, "row.single_1", x: 30, y: 40)
+        XCTAssertEqual(menuTitle(calls, "/tmp/a.jpg"), "PreviewSender.SpoilerTooltip.Disable")
+
+        for attachment: Value in [.null, .record(["id": .string("/tmp/a.pdf"), "canSpoiler": .bool(false), "spoiler": .bool(false)])] {
+            calls.actions = []
+            calls.attachment = attachment
+            try rightClickRow(runtime, "row.single_1", x: 30, y: 40)
+            XCTAssertEqual(calls.actions, [])
+        }
+
+        calls.attachment = .record(["id": .string("/tmp/a.jpg"), "canSpoiler": .bool(true), "spoiler": .bool(false)])
+        for overrides: [String: Value] in [["canSpoiler": .bool(false), "mode": .string("file")], ["isPreparing": .bool(true)]] {
+            calls.actions = []
+            calls.attachmentQueries = []
+            calls.updateState?(makeSession(overrides: overrides))
+            _ = runtime.flush()
+            try rightClickRow(runtime, "row.single_1", x: 30, y: 40)
+            XCTAssertEqual(calls.actions, [])
+            XCTAssertEqual(calls.attachmentQueries, [])
+        }
+    }
+
+    func testRightClickOnAlbumTileAndSinglePhoto() throws {
+        let calls = Calls()
+        let rows: Value = .list([
+            .record(["id": .string("group_0"), "key": .string("group_0"), "height": .double(200), "isArchive": .bool(false)]),
+            .record(["id": .string("group_1"), "key": .string("group_1"), "height": .double(200), "isArchive": .bool(false)]),
+        ])
+        let runtime = try boot(calls, session: makeSession(overrides: ["isCollage": .bool(true), "totalCount": .int(11), "mediaCount": .int(11), "rows": rows]))
+        calls.attachment = .record(["id": .string("/tmp/b.mov"), "canSpoiler": .bool(true), "spoiler": .bool(false)])
+        try rightClickRow(runtime, "row.group_1", x: 120, y: 15)
+        XCTAssertEqual(calls.attachmentQueries, ["group_1:120.0:15.0"])
+        XCTAssertEqual(menuIds(calls), ["/tmp/b.mov"])
+
+        calls.attachmentQueries = []
+        calls.updateState?(makeSession(overrides: ["singlePhoto": .bool(true)]))
+        _ = runtime.flush()
+        try rightClickRow(runtime, "row.single_1", x: 5, y: 6)
+        XCTAssertEqual(calls.attachmentQueries, ["single_1:5.0:6.0"])
+    }
+
+    func testSendWithSpoilerNeedsHideableMedia() throws {
+        let calls = Calls()
+        let runtime = try boot(calls)
+        try openMenu(runtime, "sendButton")
+        XCTAssertTrue(menuIds(calls).contains("spoiler"))
+        for overrides: [String: Value] in [["mode": .string("file"), "canSpoiler": .bool(false)], ["payAmount": .int(100), "canSpoiler": .bool(false)]] {
+            calls.updateState?(makeSession(overrides: overrides))
+            _ = runtime.flush()
+            try openMenu(runtime, "sendButton")
+            XCTAssertFalse(menuIds(calls).contains("spoiler"))
+            XCTAssertTrue(menuIds(calls).contains("schedule"))
+        }
+    }
+
+    func testGroupedAlbumRowsDoNotReorderAsAttachments() throws {
+        let calls = Calls()
+        let rows: Value = .list([
+            .record(["id": .string("group_0"), "key": .string("group_0"), "height": .double(200), "isArchive": .bool(false)]),
+            .record(["id": .string("group_1"), "key": .string("group_1"), "height": .double(200), "isArchive": .bool(false)]),
+        ])
+        let runtime = try boot(calls, session: makeSession(overrides: ["isCollage": .bool(true), "totalCount": .int(11), "mediaCount": .int(11), "rows": rows]))
+        XCTAssertTrue(elements(runtime, { $0.style.onMove != nil }).isEmpty)
+        XCTAssertNotNil(byId(runtime, "row.group_0"))
+        XCTAssertNotNil(byId(runtime, "row.group_1"))
+        calls.updateState?(makeSession(overrides: ["mode": .string("file"), "isCollage": .bool(true), "totalCount": .int(2), "mediaCount": .int(2), "rows": rows]))
+        _ = runtime.flush()
+        XCTAssertEqual(elements(runtime, { $0.style.onMove != nil }).count, 1)
     }
 
     private func menuIds(_ calls: Calls) -> [String] {

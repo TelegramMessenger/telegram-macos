@@ -1,0 +1,90 @@
+scenario "default" {
+    width(400)
+    height(480)
+    state(data: [
+        "ready": true,
+        "fileCaptionHeight": 15,
+        "active": [
+            [
+                "id": "d42_0_70", "fileName": "Report.pdf",
+                "sizeText": "1 KB", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_70", "previewCount": 0,
+                "status": "remote", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+            [
+                "id": "d42_0_51", "fileName": "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf",
+                "sizeText": "1.10 KB", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_51", "previewCount": 1,
+                "status": "fetching", "progress": 0.375,
+                "copyProtected": false, "canForward": true,
+            ],
+            [
+                "id": "d42_0_39", "fileName": "",
+                "sizeText": "1023 B", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_39", "previewCount": 0,
+                "status": "paused", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+            [
+                "id": "d42_0_24", "fileName": nil,
+                "sizeText": "0 B", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_24", "previewCount": 0,
+                "status": "", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+        ],
+        "recent": [
+            [
+                "id": "r42_0_19", "fileName": "Very long document name that exceeds the width of the available single line report.pdf",
+                "sizeText": "1.5 MB", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_19", "previewCount": 0,
+                "status": "local", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+            [
+                "id": "r42_0_8", "fileName": "Private.pdf",
+                "sizeText": "1 GB", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_8", "previewCount": 0,
+                "status": "local", "progress": 0,
+                "copyProtected": true, "canForward": false,
+            ],
+            [
+                "id": "r42_0_70", "fileName": "Report.pdf",
+                "sizeText": "1 KB", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_70", "previewCount": 0,
+                "status": "local", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+        ],
+    ])
+}
+
+scenario "empty" {
+    state(data: ["ready": true, "active": [], "recent": [], "fileCaptionHeight": 15])
+}
+
+scenario "one" {
+    state(data: [
+        "ready": true,
+        "fileCaptionHeight": 15,
+        "active": [],
+        "recent": [
+            [
+                "id": "r42_0_24", "fileName": nil,
+                "sizeText": "0 B", "date": "Nov 14, 2023",
+                "thumb": "media:42_0_24", "previewCount": 0,
+                "status": "", "progress": 0,
+                "copyProtected": false, "canForward": true,
+            ],
+        ],
+    ])
+}
+
+scenario "loading" {
+    state(data: ["ready": false, "active": [], "recent": []])
+}
+
+scenario "rtl" {
+    direction("rtl")
+}

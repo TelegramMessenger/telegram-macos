@@ -144,7 +144,7 @@ component LoginDetail(title, primary, secondary, separator = false) {
                 Text(primary).font(.row).lineLimit(1).textAlign(.trailing)
                 Text(secondary).font(.body).color(.secondary).lineLimit(1).textAlign(.trailing)
             }.padding(leading: 16).fillWidth()
-        }.padding(h: 14).frame(height: 51).fillWidth().pixelCenter()
+        }.padding(h: rowInset).frame(height: 51).fillWidth().pixelCenter()
         if separator { RowSeparator().fillWidth().alignSelf(.bottom) }
     }.fillWidth().accessibility(title, value: primary + ", " + secondary)
 }
@@ -179,9 +179,9 @@ FillScreen(bottom: 10) {
         SectionGap().frame(height: 10)
         if selecting {
             Text(l10n("LoginWidget.Confirmation.TapNumber")).font(size: 15, weight: .medium)
-                .textAlign(.center).fillWidth().padding(h: 20, bottom: 5)
+                .textAlign(.center).fillWidth().padding(h: pageInset, bottom: 5)
             Text(l10n("LoginWidget.Confirmation.VerifyIdentity")).font(.body).color(.listGray)
-                .textAlign(.center).fillWidth().padding(h: 20, bottom: 15)
+                .textAlign(.center).fillWidth().padding(h: pageInset, bottom: 15)
             HStack(spacing: 25) {
                 for match, index in prompt.codes key index {
                     let animation = emoji[match]
@@ -201,9 +201,9 @@ FillScreen(bottom: 10) {
             }.frame(width: count(prompt.codes) * 85 - 15).justify(.start).pixelCenter().alignSelf(.center)
         } else {
             Text(l10n(prompt.client.isApp ? "LoginWidget.LogInToApp" : "LoginWidget.LogInTo", name()))
-                .font(size: 15, weight: .medium).textAlign(.center).fillWidth().padding(h: 20, top: 5)
+                .font(size: 15, weight: .medium).textAlign(.center).fillWidth().padding(h: pageInset, top: 5)
             Text(l10n(prompt.phone ? "LoginWidget.PermissionPhone" : "LoginWidget.PermissionInfo"))
-                .font(.caption).color(.listGray).textAlign(.center).markdown().padding(leading: 34, top: 4, bottom: 7, trailing: 20)
+                .font(.caption).color(.listGray).textAlign(.center).markdown().padding(leading: headerInset, top: 4, bottom: 7, trailing: pageInset)
             SectionGap().frame(height: 10)
             if prompt.client != nil {
                 Card(trailing: 0) {
@@ -211,7 +211,7 @@ FillScreen(bottom: 10) {
                     LoginDetail(title: l10n("LoginWidget.IPAddress"), primary: prompt.client.ip, secondary: prompt.client.region)
                 }
                 Text(l10n("LoginWidget.LoginAttemptInfo")).font(.caption).color(.listGray)
-                    .textAlign(.center).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+                    .textAlign(.center).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
             }
             if prompt.write {
                 SectionGap()
@@ -220,7 +220,7 @@ FillScreen(bottom: 10) {
                         .onTap { if ready() { allowMessages = !allowMessages } }
                 }
                 Text(spans: loginWidget.permissionSpans(prompt.bot, l10n("LoginWidget.PermissionApplyTo", permissionBotMarker))).font(.caption).color(.listGray)
-                    .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+                    .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
             }
         }
         SectionGap()
@@ -233,6 +233,6 @@ FillScreen(bottom: 10) {
                     .fillWidth().grow().glass(radius: 20, tint: "accent", interactive: true)
                     .disabled(!ready()).onTap { emit("confirm") }.id("login")
             }
-        }.padding(h: 20, v: 5).fillWidth()
+        }.padding(h: pageInset, v: 5).fillWidth()
     }.fillWidth()
 }

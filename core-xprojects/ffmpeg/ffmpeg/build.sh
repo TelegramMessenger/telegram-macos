@@ -29,14 +29,37 @@ LIBOPUS_PATH="${BUILD_DIR}../../libopus/build/libopus"
 LIBVPX_PATH="${BUILD_DIR}../../libvpx/build/libvpx"
 LIBDAV1D_PATH="${BUILD_DIR}../../dav1d/build/dav1d"
 
-FF_VERSION="8.1.2"
-if [ ! -r "$SOURCE_DIR/ffmpeg-$FF_VERSION" ]; then
-	DETECTED_SOURCES=`find "$SOURCE_DIR" -maxdepth 1 -type d -name 'ffmpeg-*'`
-	if [ `echo "$DETECTED_SOURCES" | grep -c .` -eq 1 ]; then
-		FF_VERSION=`basename "$DETECTED_SOURCES" | sed 's/^ffmpeg-//'`
-	fi
-fi
+FF_VERSION="8.1.4"
 SOURCE="$SOURCE_DIR/ffmpeg-$FF_VERSION"
+if [ ! -r "$SOURCE/configure" ]; then
+    ROOT_DIR=$(CDPATH= cd "$(dirname "$0")/../../.." && pwd)
+    SOURCE_CACHE="$ROOT_DIR/.build/public-sources"
+    SOURCE="$SOURCE_CACHE/ffmpeg-$FF_VERSION"
+    REVISION=b591b1fc0f69af869a2462963b96ef8aeeb456b6
+    if [ ! -d "$SOURCE/.git" ]; then
+        mkdir -p "$SOURCE_CACHE"
+        STAGE=$(mktemp -d "$SOURCE_CACHE/ffmpeg-$FF_VERSION.XXXXXX")
+        trap 'rm -rf "$STAGE"' EXIT
+        git -C "$STAGE" init --quiet
+        git -C "$STAGE" fetch --no-tags --depth=1 https://github.com/FFmpeg/FFmpeg "$REVISION"
+        git -C "$STAGE" switch --quiet --detach "$REVISION"
+        python3 - "$STAGE" "$SOURCE" <<'PY'
+import errno
+import os
+import sys
+
+try:
+    os.rename(sys.argv[1], sys.argv[2])
+except OSError as error:
+    if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+        raise
+PY
+    fi
+    if [ "$(git -C "$SOURCE" rev-parse HEAD)" != "$REVISION" ] || [ ! -r "$SOURCE/configure" ]; then
+        echo "error: $SOURCE does not contain the pinned FFmpeg source" >&2
+        exit 1
+    fi
+fi
 
 GAS_PREPROCESSOR_PATH="$SOURCE_DIR/gas-preprocessor.pl"
 

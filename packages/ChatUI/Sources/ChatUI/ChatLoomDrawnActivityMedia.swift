@@ -1,6 +1,7 @@
 import Cocoa
 import ChatModeTypes
 import HostedRows
+import NeuralActivityViews
 import Postbox
 import SwiftSignalKit
 import TelegramTheme

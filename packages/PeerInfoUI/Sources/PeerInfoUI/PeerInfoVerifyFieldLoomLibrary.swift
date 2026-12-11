@@ -20,8 +20,8 @@ enum PeerInfoVerifyFieldLoomLibrary {
         }
     }
 
-    static func field(context: any AccountContextProtocol, placeholder: String, limit: Int32, draft: Draft) -> ModalAlertData.Field {
-        return ModalAlertData.Field(id: fieldId, context: context, placeholder: placeholder, limit: Int(limit), emoji: true, transforms: false, update: draft.apply)
+    static func field(context: any AccountContextProtocol, limit: Int32, draft: Draft) -> ModalAlertData.Field {
+        return ModalAlertData.Field(id: fieldId, context: context, placeholder: "", placeholderKey: "BotVerification.Verify.Placeholder", limit: Int(limit), emoji: true, transforms: false, update: draft.apply)
     }
 
     static func update(draft: Draft) -> UpdateCustomVerificationValue {

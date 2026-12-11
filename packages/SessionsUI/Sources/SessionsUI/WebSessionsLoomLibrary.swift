@@ -1,7 +1,7 @@
 import Cocoa
-import AlertsUI
+import ModalAlerts
 import DateUtils
-import HiddenChats
+import HiddenChatHooks
 import InputDataUI
 import Localization
 import LoomCore
@@ -15,7 +15,7 @@ import TelegramUtils
 import TGUIKit
 
 enum WebSessionsLoomLibrary {
-    static func record(_ state: WebSessionsContextState, visibility: HiddenChatsVisibility?, removed: Set<Int64>) -> Value {
+    static func record(_ state: WebSessionsContextState, visibility: FeatureHiddenChatsVisibility?, removed: Set<Int64>) -> Value {
         let sessions = state.sessions.filter { !removed.contains($0.hash) && (visibility?.allowsActivity(from: $0.botId) ?? true) }
         let items: [Value] = sessions.compactMap { auth in
             guard let peer = state.peers[auth.botId]?._asPeer() else { return nil }
@@ -52,7 +52,7 @@ enum WebSessionsLoomLibrary {
                 screen.images = avatars
                 return avatars
             }
-            let visibility = HiddenChatsContext.context(for: context.account).visibility |> map(Optional.init)
+            let visibility = FeatureHiddenChatsHooks.context(for: context.account).visibility |> map(Optional.init)
             let disposable = (combineLatest(context.webSessions.state, visibility, removed.get()) |> deliverOnMainQueue).start(next: { state, visibility, removed in
                 avatars?.update(state.peers.values.map { $0._asPeer() })
                 update(record(state, visibility: visibility, removed: removed))

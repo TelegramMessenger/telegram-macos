@@ -2,7 +2,7 @@ import XCTest
 import TelegramCore
 import Postbox
 import RichTextEditorCore
-import RichTextEditorUI
+import RichTextEditorViews
 @testable import ChatUI
 
 final class ChatRichTextMarkerTests: XCTestCase {

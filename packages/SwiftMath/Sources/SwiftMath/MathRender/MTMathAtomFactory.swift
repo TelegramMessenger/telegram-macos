@@ -148,410 +148,146 @@ public class MTMathAtomFactory {
         return commands.keys.map { String($0) }
     }
     
-    static var supportedLatexSymbols: [String: MTMathAtom] = [
-        "square" : MTMathAtomFactory.placeholder(),
-        
-         // Greek characters
-        "alpha" : MTMathAtom(type: .variable, value: "\u{03B1}"),
-        "beta" : MTMathAtom(type: .variable, value: "\u{03B2}"),
-        "gamma" : MTMathAtom(type: .variable, value: "\u{03B3}"),
-        "delta" : MTMathAtom(type: .variable, value: "\u{03B4}"),
-        "varepsilon" : MTMathAtom(type: .variable, value: "\u{03B5}"),
-        "zeta" : MTMathAtom(type: .variable, value: "\u{03B6}"),
-        "eta" : MTMathAtom(type: .variable, value: "\u{03B7}"),
-        "theta" : MTMathAtom(type: .variable, value: "\u{03B8}"),
-        "iota" : MTMathAtom(type: .variable, value: "\u{03B9}"),
-        "kappa" : MTMathAtom(type: .variable, value: "\u{03BA}"),
-        "lambda" : MTMathAtom(type: .variable, value: "\u{03BB}"),
-        "mu" : MTMathAtom(type: .variable, value: "\u{03BC}"),
-        "nu" : MTMathAtom(type: .variable, value: "\u{03BD}"),
-        "xi" : MTMathAtom(type: .variable, value: "\u{03BE}"),
-        "omicron" : MTMathAtom(type: .variable, value: "\u{03BF}"),
-        "pi" : MTMathAtom(type: .variable, value: "\u{03C0}"),
-        "rho" : MTMathAtom(type: .variable, value: "\u{03C1}"),
-        "varsigma" : MTMathAtom(type: .variable, value: "\u{03C2}"),
-        "sigma" : MTMathAtom(type: .variable, value: "\u{03C3}"),
-        "tau" : MTMathAtom(type: .variable, value: "\u{03C4}"),
-        "upsilon" : MTMathAtom(type: .variable, value: "\u{03C5}"),
-        "varphi" : MTMathAtom(type: .variable, value: "\u{03C6}"),
-        "chi" : MTMathAtom(type: .variable, value: "\u{03C7}"),
-        "psi" : MTMathAtom(type: .variable, value: "\u{03C8}"),
-        "omega" : MTMathAtom(type: .variable, value: "\u{03C9}"),
-        // We mark the following greek chars as ordinary so that we don't try
-        // to automatically italicize them as we do with variables.
-        // These characters fall outside the rules of italicization that we have defined.
-        "epsilon" : MTMathAtom(type: .ordinary, value: "\u{0001D716}"),
-        "vartheta" : MTMathAtom(type: .ordinary, value: "\u{0001D717}"),
-        "phi" : MTMathAtom(type: .ordinary, value: "\u{0001D719}"),
-        "varrho" : MTMathAtom(type: .ordinary, value: "\u{0001D71A}"),
-        "varpi" : MTMathAtom(type: .ordinary, value: "\u{0001D71B}"),
-        "varkappa" : MTMathAtom(type: .ordinary, value: "\u{03F0}"),
-        // Note: digamma (U+03DD) and Digamma (U+03DC) are not supported by Latin Modern Math font
+    static var supportedLatexSymbols: [String: MTMathAtom] = makeSupportedLatexSymbols()
 
-        // Capital greek characters
-        "Gamma" : MTMathAtom(type: .variable, value: "\u{0393}"),
-        "Delta" : MTMathAtom(type: .variable, value: "\u{0394}"),
-        "Theta" : MTMathAtom(type: .variable, value: "\u{0398}"),
-        "Lambda" : MTMathAtom(type: .variable, value: "\u{039B}"),
-        "Xi" : MTMathAtom(type: .variable, value: "\u{039E}"),
-        "Pi" : MTMathAtom(type: .variable, value: "\u{03A0}"),
-        "Sigma" : MTMathAtom(type: .variable, value: "\u{03A3}"),
-        "Upsilon" : MTMathAtom(type: .variable, value: "\u{03A5}"),
-        "Phi" : MTMathAtom(type: .variable, value: "\u{03A6}"),
-        "Psi" : MTMathAtom(type: .variable, value: "\u{03A8}"),
-        "Omega" : MTMathAtom(type: .variable, value: "\u{03A9}"),
-
-        // Open
-        "lceil" : MTMathAtom(type: .open, value: "\u{2308}"),
-        "lfloor" : MTMathAtom(type: .open, value: "\u{230A}"),
-        "langle" : MTMathAtom(type: .open, value: "\u{27E8}"),
-        "lgroup" : MTMathAtom(type: .open, value: "\u{27EE}"),
-
-        // Close
-        "rceil" : MTMathAtom(type: .close, value: "\u{2309}"),
-        "rfloor" : MTMathAtom(type: .close, value: "\u{230B}"),
-        "rangle" : MTMathAtom(type: .close, value: "\u{27E9}"),
-        "rgroup" : MTMathAtom(type: .close, value: "\u{27EF}"),
-
-        // Arrows
-        "leftarrow" : MTMathAtom(type: .relation, value: "\u{2190}"),
-        "uparrow" : MTMathAtom(type: .relation, value: "\u{2191}"),
-        "rightarrow" : MTMathAtom(type: .relation, value: "\u{2192}"),
-        "downarrow" : MTMathAtom(type: .relation, value: "\u{2193}"),
-        "leftrightarrow" : MTMathAtom(type: .relation, value: "\u{2194}"),
-        "updownarrow" : MTMathAtom(type: .relation, value: "\u{2195}"),
-        "nwarrow" : MTMathAtom(type: .relation, value: "\u{2196}"),
-        "nearrow" : MTMathAtom(type: .relation, value: "\u{2197}"),
-        "searrow" : MTMathAtom(type: .relation, value: "\u{2198}"),
-        "swarrow" : MTMathAtom(type: .relation, value: "\u{2199}"),
-        "mapsto" : MTMathAtom(type: .relation, value: "\u{21A6}"),
-        "Leftarrow" : MTMathAtom(type: .relation, value: "\u{21D0}"),
-        "Uparrow" : MTMathAtom(type: .relation, value: "\u{21D1}"),
-        "Rightarrow" : MTMathAtom(type: .relation, value: "\u{21D2}"),
-        "Downarrow" : MTMathAtom(type: .relation, value: "\u{21D3}"),
-        "Leftrightarrow" : MTMathAtom(type: .relation, value: "\u{21D4}"),
-        "Updownarrow" : MTMathAtom(type: .relation, value: "\u{21D5}"),
-        "longleftarrow" : MTMathAtom(type: .relation, value: "\u{27F5}"),
-        "longrightarrow" : MTMathAtom(type: .relation, value: "\u{27F6}"),
-        "longleftrightarrow" : MTMathAtom(type: .relation, value: "\u{27F7}"),
-        "Longleftarrow" : MTMathAtom(type: .relation, value: "\u{27F8}"),
-        "Longrightarrow" : MTMathAtom(type: .relation, value: "\u{27F9}"),
-        "Longleftrightarrow" : MTMathAtom(type: .relation, value: "\u{27FA}"),
-        "longmapsto" : MTMathAtom(type: .relation, value: "\u{27FC}"),
-        "hookrightarrow" : MTMathAtom(type: .relation, value: "\u{21AA}"),
-        "hookleftarrow" : MTMathAtom(type: .relation, value: "\u{21A9}"),
-
-
-        // Relations
-        "leq" : MTMathAtom(type: .relation, value: UnicodeSymbol.lessEqual),
-        "geq" : MTMathAtom(type: .relation, value: UnicodeSymbol.greaterEqual),
-        "leqslant" : MTMathAtom(type: .relation, value: "\u{2A7D}"),
-        "geqslant" : MTMathAtom(type: .relation, value: "\u{2A7E}"),
-        "neq" : MTMathAtom(type: .relation, value: UnicodeSymbol.notEqual),
-        "in" : MTMathAtom(type: .relation, value: "\u{2208}"),
-        "notin" : MTMathAtom(type: .relation, value: "\u{2209}"),
-        "ni" : MTMathAtom(type: .relation, value: "\u{220B}"),
-        "propto" : MTMathAtom(type: .relation, value: "\u{221D}"),
-        "mid" : MTMathAtom(type: .relation, value: "\u{2223}"),
-        "parallel" : MTMathAtom(type: .relation, value: "\u{2225}"),
-        "sim" : MTMathAtom(type: .relation, value: "\u{223C}"),
-        "simeq" : MTMathAtom(type: .relation, value: "\u{2243}"),
-        "cong" : MTMathAtom(type: .relation, value: "\u{2245}"),
-        "approx" : MTMathAtom(type: .relation, value: "\u{2248}"),
-        "asymp" : MTMathAtom(type: .relation, value: "\u{224D}"),
-        "doteq" : MTMathAtom(type: .relation, value: "\u{2250}"),
-        "equiv" : MTMathAtom(type: .relation, value: "\u{2261}"),
-        "gg" : MTMathAtom(type: .relation, value: "\u{226B}"),
-        "ll" : MTMathAtom(type: .relation, value: "\u{226A}"),
-        "prec" : MTMathAtom(type: .relation, value: "\u{227A}"),
-        "succ" : MTMathAtom(type: .relation, value: "\u{227B}"),
-        "preceq" : MTMathAtom(type: .relation, value: "\u{2AAF}"),
-        "succeq" : MTMathAtom(type: .relation, value: "\u{2AB0}"),
-        "subset" : MTMathAtom(type: .relation, value: "\u{2282}"),
-        "supset" : MTMathAtom(type: .relation, value: "\u{2283}"),
-        "subseteq" : MTMathAtom(type: .relation, value: "\u{2286}"),
-        "supseteq" : MTMathAtom(type: .relation, value: "\u{2287}"),
-        "sqsubset" : MTMathAtom(type: .relation, value: "\u{228F}"),
-        "sqsupset" : MTMathAtom(type: .relation, value: "\u{2290}"),
-        "sqsubseteq" : MTMathAtom(type: .relation, value: "\u{2291}"),
-        "sqsupseteq" : MTMathAtom(type: .relation, value: "\u{2292}"),
-        "models" : MTMathAtom(type: .relation, value: "\u{22A7}"),
-        "vdash" : MTMathAtom(type: .relation, value: "\u{22A2}"),
-        "dashv" : MTMathAtom(type: .relation, value: "\u{22A3}"),
-        "bowtie" : MTMathAtom(type: .relation, value: "\u{22C8}"),
-        "perp" : MTMathAtom(type: .relation, value: "\u{27C2}"),
-        "implies" : MTMathAtom(type: .relation, value: "\u{27F9}"),
-
-        // Negated relations (amssymb)
-        // Inequality negations
-        "nless" : MTMathAtom(type: .relation, value: "\u{226E}"),
-        "ngtr" : MTMathAtom(type: .relation, value: "\u{226F}"),
-        "nleq" : MTMathAtom(type: .relation, value: "\u{2270}"),
-        "ngeq" : MTMathAtom(type: .relation, value: "\u{2271}"),
-        "nleqslant" : MTMathAtom(type: .relation, value: "\u{2A87}"),
-        "ngeqslant" : MTMathAtom(type: .relation, value: "\u{2A88}"),
-        "lneq" : MTMathAtom(type: .relation, value: "\u{2A87}"),
-        "gneq" : MTMathAtom(type: .relation, value: "\u{2A88}"),
-        "lneqq" : MTMathAtom(type: .relation, value: "\u{2268}"),
-        "gneqq" : MTMathAtom(type: .relation, value: "\u{2269}"),
-        "lnsim" : MTMathAtom(type: .relation, value: "\u{22E6}"),
-        "gnsim" : MTMathAtom(type: .relation, value: "\u{22E7}"),
-        "lnapprox" : MTMathAtom(type: .relation, value: "\u{2A89}"),
-        "gnapprox" : MTMathAtom(type: .relation, value: "\u{2A8A}"),
-
-        // Ordering negations
-        "nprec" : MTMathAtom(type: .relation, value: "\u{2280}"),
-        "nsucc" : MTMathAtom(type: .relation, value: "\u{2281}"),
-        "npreceq" : MTMathAtom(type: .relation, value: "\u{22E0}"),
-        "nsucceq" : MTMathAtom(type: .relation, value: "\u{22E1}"),
-        "precneqq" : MTMathAtom(type: .relation, value: "\u{2AB5}"),
-        "succneqq" : MTMathAtom(type: .relation, value: "\u{2AB6}"),
-        "precnsim" : MTMathAtom(type: .relation, value: "\u{22E8}"),
-        "succnsim" : MTMathAtom(type: .relation, value: "\u{22E9}"),
-        "precnapprox" : MTMathAtom(type: .relation, value: "\u{2AB9}"),
-        "succnapprox" : MTMathAtom(type: .relation, value: "\u{2ABA}"),
-
-        // Similarity/congruence negations
-        "nsim" : MTMathAtom(type: .relation, value: "\u{2241}"),
-        "ncong" : MTMathAtom(type: .relation, value: "\u{2247}"),
-        "nmid" : MTMathAtom(type: .relation, value: "\u{2224}"),
-        "nshortmid" : MTMathAtom(type: .relation, value: "\u{2224}"),
-        "nparallel" : MTMathAtom(type: .relation, value: "\u{2226}"),
-        "nshortparallel" : MTMathAtom(type: .relation, value: "\u{2226}"),
-
-        // Set relation negations
-        "nsubseteq" : MTMathAtom(type: .relation, value: "\u{2288}"),
-        "nsupseteq" : MTMathAtom(type: .relation, value: "\u{2289}"),
-        "subsetneq" : MTMathAtom(type: .relation, value: "\u{228A}"),
-        "supsetneq" : MTMathAtom(type: .relation, value: "\u{228B}"),
-        "subsetneqq" : MTMathAtom(type: .relation, value: "\u{2ACB}"),
-        "supsetneqq" : MTMathAtom(type: .relation, value: "\u{2ACC}"),
-        "varsubsetneq" : MTMathAtom(type: .relation, value: "\u{228A}"),
-        "varsupsetneq" : MTMathAtom(type: .relation, value: "\u{228B}"),
-        "varsubsetneqq" : MTMathAtom(type: .relation, value: "\u{2ACB}"),
-        "varsupsetneqq" : MTMathAtom(type: .relation, value: "\u{2ACC}"),
-        "notni" : MTMathAtom(type: .relation, value: "\u{220C}"),
-        "nni" : MTMathAtom(type: .relation, value: "\u{220C}"),
-
-        // Triangle negations
-        "ntriangleleft" : MTMathAtom(type: .relation, value: "\u{22EA}"),
-        "ntriangleright" : MTMathAtom(type: .relation, value: "\u{22EB}"),
-        "ntrianglelefteq" : MTMathAtom(type: .relation, value: "\u{22EC}"),
-        "ntrianglerighteq" : MTMathAtom(type: .relation, value: "\u{22ED}"),
-
-        // Turnstile negations
-        "nvdash" : MTMathAtom(type: .relation, value: "\u{22AC}"),
-        "nvDash" : MTMathAtom(type: .relation, value: "\u{22AD}"),
-        "nVdash" : MTMathAtom(type: .relation, value: "\u{22AE}"),
-        "nVDash" : MTMathAtom(type: .relation, value: "\u{22AF}"),
-
-        // Square subset negations
-        "nsqsubseteq" : MTMathAtom(type: .relation, value: "\u{22E2}"),
-        "nsqsupseteq" : MTMathAtom(type: .relation, value: "\u{22E3}"),
-
-        // operators
-        "times" : MTMathAtomFactory.times(),
-        "div"   : MTMathAtomFactory.divide(),
-        "pm"    : MTMathAtom(type: .binaryOperator, value: "\u{00B1}"),
-        "dagger" : MTMathAtom(type: .binaryOperator, value: "\u{2020}"),
-        "ddagger" : MTMathAtom(type: .binaryOperator, value: "\u{2021}"),
-        "mp"    : MTMathAtom(type: .binaryOperator, value: "\u{2213}"),
-        "setminus" : MTMathAtom(type: .binaryOperator, value: "\u{2216}"),
-        "ast"   : MTMathAtom(type: .binaryOperator, value: "\u{2217}"),
-        "circ"  : MTMathAtom(type: .binaryOperator, value: "\u{2218}"),
-        "bullet" : MTMathAtom(type: .binaryOperator, value: "\u{2219}"),
-        "wedge" : MTMathAtom(type: .binaryOperator, value: "\u{2227}"),
-        "vee" : MTMathAtom(type: .binaryOperator, value: "\u{2228}"),
-        "cap" : MTMathAtom(type: .binaryOperator, value: "\u{2229}"),
-        "cup" : MTMathAtom(type: .binaryOperator, value: "\u{222A}"),
-        "wr" : MTMathAtom(type: .binaryOperator, value: "\u{2240}"),
-        "uplus" : MTMathAtom(type: .binaryOperator, value: "\u{228E}"),
-        "sqcap" : MTMathAtom(type: .binaryOperator, value: "\u{2293}"),
-        "sqcup" : MTMathAtom(type: .binaryOperator, value: "\u{2294}"),
-        "oplus" : MTMathAtom(type: .binaryOperator, value: "\u{2295}"),
-        "ominus" : MTMathAtom(type: .binaryOperator, value: "\u{2296}"),
-        "otimes" : MTMathAtom(type: .binaryOperator, value: "\u{2297}"),
-        "oslash" : MTMathAtom(type: .binaryOperator, value: "\u{2298}"),
-        "odot" : MTMathAtom(type: .binaryOperator, value: "\u{2299}"),
-        "star"  : MTMathAtom(type: .binaryOperator, value: "\u{22C6}"),
-        "cdot"  : MTMathAtom(type: .binaryOperator, value: "\u{22C5}"),
-        "diamond" : MTMathAtom(type: .binaryOperator, value: "\u{22C4}"),
-        "amalg" : MTMathAtom(type: .binaryOperator, value: "\u{2A3F}"),
-
-        // Additional binary operators (amssymb)
-        "ltimes" : MTMathAtom(type: .binaryOperator, value: "\u{22C9}"),  // left semidirect product
-        "rtimes" : MTMathAtom(type: .binaryOperator, value: "\u{22CA}"),  // right semidirect product
-        "circledast" : MTMathAtom(type: .binaryOperator, value: "\u{229B}"),
-        "circledcirc" : MTMathAtom(type: .binaryOperator, value: "\u{229A}"),
-        "circleddash" : MTMathAtom(type: .binaryOperator, value: "\u{229D}"),
-        "boxdot" : MTMathAtom(type: .binaryOperator, value: "\u{22A1}"),
-        "boxminus" : MTMathAtom(type: .binaryOperator, value: "\u{229F}"),
-        "boxplus" : MTMathAtom(type: .binaryOperator, value: "\u{229E}"),
-        "boxtimes" : MTMathAtom(type: .binaryOperator, value: "\u{22A0}"),
-        "divideontimes" : MTMathAtom(type: .binaryOperator, value: "\u{22C7}"),
-        "dotplus" : MTMathAtom(type: .binaryOperator, value: "\u{2214}"),
-        "lhd" : MTMathAtom(type: .binaryOperator, value: "\u{22B2}"),  // left normal subgroup
-        "rhd" : MTMathAtom(type: .binaryOperator, value: "\u{22B3}"),  // right normal subgroup
-        "unlhd" : MTMathAtom(type: .binaryOperator, value: "\u{22B4}"),  // left normal subgroup or equal
-        "unrhd" : MTMathAtom(type: .binaryOperator, value: "\u{22B5}"),  // right normal subgroup or equal
-        "intercal" : MTMathAtom(type: .binaryOperator, value: "\u{22BA}"),
-        "barwedge" : MTMathAtom(type: .binaryOperator, value: "\u{22BC}"),
-        "veebar" : MTMathAtom(type: .binaryOperator, value: "\u{22BB}"),
-        "curlywedge" : MTMathAtom(type: .binaryOperator, value: "\u{22CF}"),
-        "curlyvee" : MTMathAtom(type: .binaryOperator, value: "\u{22CE}"),
-        "doublebarwedge" : MTMathAtom(type: .binaryOperator, value: "\u{2A5E}"),
-        "centerdot" : MTMathAtom(type: .binaryOperator, value: "\u{22C5}"),  // alias for cdot
-
-        // No limit operators
-        "log" : MTMathAtomFactory.operatorWithName( "log", limits: false),
-        "lg" : MTMathAtomFactory.operatorWithName( "lg", limits: false),
-        "ln" : MTMathAtomFactory.operatorWithName( "ln", limits: false),
-        "sin" : MTMathAtomFactory.operatorWithName( "sin", limits: false),
-        "arcsin" : MTMathAtomFactory.operatorWithName( "arcsin", limits: false),
-        "sinh" : MTMathAtomFactory.operatorWithName( "sinh", limits: false),
-        "cos" : MTMathAtomFactory.operatorWithName( "cos", limits: false),
-        "arccos" : MTMathAtomFactory.operatorWithName( "arccos", limits: false),
-        "cosh" : MTMathAtomFactory.operatorWithName( "cosh", limits: false),
-        "tan" : MTMathAtomFactory.operatorWithName( "tan", limits: false),
-        "arctan" : MTMathAtomFactory.operatorWithName( "arctan", limits: false),
-        "tanh" : MTMathAtomFactory.operatorWithName( "tanh", limits: false),
-        "cot" : MTMathAtomFactory.operatorWithName( "cot", limits: false),
-        "coth" : MTMathAtomFactory.operatorWithName( "coth", limits: false),
-        "sec" : MTMathAtomFactory.operatorWithName( "sec", limits: false),
-        "csc" : MTMathAtomFactory.operatorWithName( "csc", limits: false),
-        // Additional inverse trig functions
-        "arccot" : MTMathAtomFactory.operatorWithName( "arccot", limits: false),
-        "arcsec" : MTMathAtomFactory.operatorWithName( "arcsec", limits: false),
-        "arccsc" : MTMathAtomFactory.operatorWithName( "arccsc", limits: false),
-        // Additional hyperbolic functions
-        "sech" : MTMathAtomFactory.operatorWithName( "sech", limits: false),
-        "csch" : MTMathAtomFactory.operatorWithName( "csch", limits: false),
-        // Inverse hyperbolic functions
-        "arcsinh" : MTMathAtomFactory.operatorWithName( "arcsinh", limits: false),
-        "arccosh" : MTMathAtomFactory.operatorWithName( "arccosh", limits: false),
-        "arctanh" : MTMathAtomFactory.operatorWithName( "arctanh", limits: false),
-        "arccoth" : MTMathAtomFactory.operatorWithName( "arccoth", limits: false),
-        "arcsech" : MTMathAtomFactory.operatorWithName( "arcsech", limits: false),
-        "arccsch" : MTMathAtomFactory.operatorWithName( "arccsch", limits: false),
-        "arg" : MTMathAtomFactory.operatorWithName( "arg", limits: false),
-        "ker" : MTMathAtomFactory.operatorWithName( "ker", limits: false),
-        "dim" : MTMathAtomFactory.operatorWithName( "dim", limits: false),
-        "hom" : MTMathAtomFactory.operatorWithName( "hom", limits: false),
-        "exp" : MTMathAtomFactory.operatorWithName( "exp", limits: false),
-        "deg" : MTMathAtomFactory.operatorWithName( "deg", limits: false),
-        "mod" : MTMathAtomFactory.operatorWithName("mod", limits: false),
-
-        // Limit operators
-        "lim" : MTMathAtomFactory.operatorWithName( "lim", limits: true),
-        "limsup" : MTMathAtomFactory.operatorWithName( "lim sup", limits: true),
-        "liminf" : MTMathAtomFactory.operatorWithName( "lim inf", limits: true),
-        "max" : MTMathAtomFactory.operatorWithName( "max", limits: true),
-        "min" : MTMathAtomFactory.operatorWithName( "min", limits: true),
-        "sup" : MTMathAtomFactory.operatorWithName( "sup", limits: true),
-        "inf" : MTMathAtomFactory.operatorWithName( "inf", limits: true),
-        "det" : MTMathAtomFactory.operatorWithName( "det", limits: true),
-        "Pr" : MTMathAtomFactory.operatorWithName( "Pr", limits: true),
-        "gcd" : MTMathAtomFactory.operatorWithName( "gcd", limits: true),
-
-        // Large operators
-        "prod" : MTMathAtomFactory.operatorWithName( "\u{220F}", limits: true),
-        "coprod" : MTMathAtomFactory.operatorWithName( "\u{2210}", limits: true),
-        "sum" : MTMathAtomFactory.operatorWithName( "\u{2211}", limits: true),
-        "int" : MTMathAtomFactory.operatorWithName( "\u{222B}", limits: false),
-        "iint" : MTMathAtomFactory.operatorWithName( "\u{222C}", limits: false),
-        "iiint" : MTMathAtomFactory.operatorWithName( "\u{222D}", limits: false),
-        "iiiint" : MTMathAtomFactory.operatorWithName( "\u{2A0C}", limits: false),
-        "oint" : MTMathAtomFactory.operatorWithName( "\u{222E}", limits: false),
-        "bigwedge" : MTMathAtomFactory.operatorWithName( "\u{22C0}", limits: true),
-        "bigvee" : MTMathAtomFactory.operatorWithName( "\u{22C1}", limits: true),
-        "bigcap" : MTMathAtomFactory.operatorWithName( "\u{22C2}", limits: true),
-        "bigcup" : MTMathAtomFactory.operatorWithName( "\u{22C3}", limits: true),
-        "bigodot" : MTMathAtomFactory.operatorWithName( "\u{2A00}", limits: true),
-        "bigoplus" : MTMathAtomFactory.operatorWithName( "\u{2A01}", limits: true),
-        "bigotimes" : MTMathAtomFactory.operatorWithName( "\u{2A02}", limits: true),
-        "biguplus" : MTMathAtomFactory.operatorWithName( "\u{2A04}", limits: true),
-        "bigsqcup" : MTMathAtomFactory.operatorWithName( "\u{2A06}", limits: true),
-
-        // Latex command characters
-        "{" : MTMathAtom(type: .open, value: "{"),
-        "}" : MTMathAtom(type: .close, value: "}"),
-        "$" : MTMathAtom(type: .ordinary, value: "$"),
-        "&" : MTMathAtom(type: .ordinary, value: "&"),
-        "#" : MTMathAtom(type: .ordinary, value: "#"),
-        "%" : MTMathAtom(type: .ordinary, value: "%"),
-        "_" : MTMathAtom(type: .ordinary, value: "_"),
-        " " : MTMathAtom(type: .ordinary, value: " "),
-        "backslash" : MTMathAtom(type: .ordinary, value: "\\"),
-
-        // Punctuation
-        // Note: \colon is different from : which is a relation
-        "colon" : MTMathAtom(type: .punctuation, value: ":"),
-        "cdotp" : MTMathAtom(type: .punctuation, value: "\u{00B7}"),
-
-        // Other symbols
-        "degree" : MTMathAtom(type: .ordinary, value: "\u{00B0}"),
-        "neg" : MTMathAtom(type: .ordinary, value: "\u{00AC}"),
-        "angstrom" : MTMathAtom(type: .ordinary, value: "\u{00C5}"),
-		"aa" : MTMathAtom(type: .ordinary, value: "\u{00E5}"),	// NEW å
-		"ae" : MTMathAtom(type: .ordinary, value: "\u{00E6}"),	// NEW æ
-		"o"  : MTMathAtom(type: .ordinary, value: "\u{00F8}"),	// NEW ø
-		"oe" : MTMathAtom(type: .ordinary, value: "\u{0153}"),	// NEW œ
-		"ss" : MTMathAtom(type: .ordinary, value: "\u{00DF}"),	// NEW ß
-		"cc" : MTMathAtom(type: .ordinary, value: "\u{00E7}"),	// NEW ç
-		"CC" : MTMathAtom(type: .ordinary, value: "\u{00C7}"),	// NEW Ç
-		"O"  : MTMathAtom(type: .ordinary, value: "\u{00D8}"),	// NEW Ø
-		"AE" : MTMathAtom(type: .ordinary, value: "\u{00C6}"),	// NEW Æ
-		"OE" : MTMathAtom(type: .ordinary, value: "\u{0152}"),	// NEW Œ
-        "|" : MTMathAtom(type: .ordinary, value: "\u{2016}"),
-        "vert" : MTMathAtom(type: .ordinary, value: "|"),
-        "ldots" : MTMathAtom(type: .ordinary, value: "\u{2026}"),
-        "prime" : MTMathAtom(type: .ordinary, value: "\u{2032}"),
-        "hbar" : MTMathAtom(type: .ordinary, value: "\u{210F}"),
-        "lbar" : MTMathAtom(type: .ordinary, value: "\u{019B}"),  // NEW ƛ
-        "Im" : MTMathAtom(type: .ordinary, value: "\u{2111}"),
-        "ell" : MTMathAtom(type: .ordinary, value: "\u{2113}"),
-        "wp" : MTMathAtom(type: .ordinary, value: "\u{2118}"),
-        "Re" : MTMathAtom(type: .ordinary, value: "\u{211C}"),
-        "mho" : MTMathAtom(type: .ordinary, value: "\u{2127}"),
-        "aleph" : MTMathAtom(type: .ordinary, value: "\u{2135}"),
-        "beth" : MTMathAtom(type: .ordinary, value: "\u{2136}"),
-        "gimel" : MTMathAtom(type: .ordinary, value: "\u{2137}"),
-        "daleth" : MTMathAtom(type: .ordinary, value: "\u{2138}"),
-        "forall" : MTMathAtom(type: .ordinary, value: "\u{2200}"),
-        "exists" : MTMathAtom(type: .ordinary, value: "\u{2203}"),
-        "nexists" : MTMathAtom(type: .ordinary, value: "\u{2204}"),
-        "emptyset" : MTMathAtom(type: .ordinary, value: "\u{2205}"),
-        "varnothing" : MTMathAtom(type: .ordinary, value: "\u{2205}"),
-        "nabla" : MTMathAtom(type: .ordinary, value: "\u{2207}"),
-        "infty" : MTMathAtom(type: .ordinary, value: "\u{221E}"),
-        "angle" : MTMathAtom(type: .ordinary, value: "\u{2220}"),
-        "measuredangle" : MTMathAtom(type: .ordinary, value: "\u{2221}"),
-        "top" : MTMathAtom(type: .ordinary, value: "\u{22A4}"),
-        "bot" : MTMathAtom(type: .ordinary, value: "\u{22A5}"),
-        "vdots" : MTMathAtom(type: .ordinary, value: "\u{22EE}"),
-        "cdots" : MTMathAtom(type: .ordinary, value: "\u{22EF}"),
-        "ddots" : MTMathAtom(type: .ordinary, value: "\u{22F1}"),
-        "triangle" : MTMathAtom(type: .ordinary, value: "\u{25B3}"),
-        "Box" : MTMathAtom(type: .ordinary, value: "\u{25A1}"),
-        "imath" : MTMathAtom(type: .ordinary, value: "\u{0001D6A4}"),
-        "jmath" : MTMathAtom(type: .ordinary, value: "\u{0001D6A5}"),
-        "upquote" : MTMathAtom(type: .ordinary, value: "\u{0027}"),
-        "partial" : MTMathAtom(type: .ordinary, value: "\u{0001D715}"),
-
-        // Spacing
-        "," : MTMathSpace(space: 3),
-        ">" : MTMathSpace(space: 4),
-        ";" : MTMathSpace(space: 5),
-        "!" : MTMathSpace(space: -3),
-        "quad" : MTMathSpace(space: 18),  // quad = 1em = 18mu
-        "qquad" : MTMathSpace(space: 36), // qquad = 2em
-
-        // Style
-        "displaystyle" : MTMathStyle(style: .display),
-        "textstyle" : MTMathStyle(style: .text),
-        "scriptstyle" : MTMathStyle(style: .script),
-        "scriptscriptstyle" : MTMathStyle(style: .scriptOfScript),
-    ]
+    private static func makeSupportedLatexSymbols() -> [String: MTMathAtom] {
+        var map: [String: MTMathAtom] = [:]
+        map.reserveCapacity(300)
+        func add(_ type: MTMathAtomType, _ entries: [(String, String)]) {
+            for (name, value) in entries {
+                map[name] = MTMathAtom(type: type, value: value)
+            }
+        }
+        func addOperators(_ limits: Bool, _ entries: [(String, String)]) {
+            for (name, value) in entries {
+                map[name] = MTMathAtomFactory.operatorWithName(value, limits: limits)
+            }
+        }
+        map["square"] = MTMathAtomFactory.placeholder()
+        add(.variable, [
+            ("alpha", "\u{03B1}"), ("beta", "\u{03B2}"), ("gamma", "\u{03B3}"), ("delta", "\u{03B4}"),
+            ("varepsilon", "\u{03B5}"), ("zeta", "\u{03B6}"), ("eta", "\u{03B7}"), ("theta", "\u{03B8}"),
+            ("iota", "\u{03B9}"), ("kappa", "\u{03BA}"), ("lambda", "\u{03BB}"), ("mu", "\u{03BC}"),
+            ("nu", "\u{03BD}"), ("xi", "\u{03BE}"), ("omicron", "\u{03BF}"), ("pi", "\u{03C0}"),
+            ("rho", "\u{03C1}"), ("varsigma", "\u{03C2}"), ("sigma", "\u{03C3}"), ("tau", "\u{03C4}"),
+            ("upsilon", "\u{03C5}"), ("varphi", "\u{03C6}"), ("chi", "\u{03C7}"), ("psi", "\u{03C8}"),
+            ("omega", "\u{03C9}"),
+            ("Gamma", "\u{0393}"), ("Delta", "\u{0394}"), ("Theta", "\u{0398}"), ("Lambda", "\u{039B}"),
+            ("Xi", "\u{039E}"), ("Pi", "\u{03A0}"), ("Sigma", "\u{03A3}"), ("Upsilon", "\u{03A5}"),
+            ("Phi", "\u{03A6}"), ("Psi", "\u{03A8}"), ("Omega", "\u{03A9}"),
+        ])
+        add(.open, [
+            ("lceil", "\u{2308}"), ("lfloor", "\u{230A}"), ("langle", "\u{27E8}"), ("lgroup", "\u{27EE}"),
+            ("{", "{"),
+        ])
+        add(.close, [
+            ("rceil", "\u{2309}"), ("rfloor", "\u{230B}"), ("rangle", "\u{27E9}"), ("rgroup", "\u{27EF}"),
+            ("}", "}"),
+        ])
+        add(.relation, [
+            ("leftarrow", "\u{2190}"), ("uparrow", "\u{2191}"), ("rightarrow", "\u{2192}"), ("downarrow", "\u{2193}"),
+            ("leftrightarrow", "\u{2194}"), ("updownarrow", "\u{2195}"), ("nwarrow", "\u{2196}"), ("nearrow", "\u{2197}"),
+            ("searrow", "\u{2198}"), ("swarrow", "\u{2199}"), ("mapsto", "\u{21A6}"), ("Leftarrow", "\u{21D0}"),
+            ("Uparrow", "\u{21D1}"), ("Rightarrow", "\u{21D2}"), ("Downarrow", "\u{21D3}"), ("Leftrightarrow", "\u{21D4}"),
+            ("Updownarrow", "\u{21D5}"), ("longleftarrow", "\u{27F5}"), ("longrightarrow", "\u{27F6}"), ("longleftrightarrow", "\u{27F7}"),
+            ("Longleftarrow", "\u{27F8}"), ("Longrightarrow", "\u{27F9}"), ("Longleftrightarrow", "\u{27FA}"), ("longmapsto", "\u{27FC}"),
+            ("hookrightarrow", "\u{21AA}"), ("hookleftarrow", "\u{21A9}"),
+            ("leq", UnicodeSymbol.lessEqual), ("geq", UnicodeSymbol.greaterEqual), ("leqslant", "\u{2A7D}"), ("geqslant", "\u{2A7E}"),
+            ("neq", UnicodeSymbol.notEqual), ("in", "\u{2208}"), ("notin", "\u{2209}"), ("ni", "\u{220B}"),
+            ("propto", "\u{221D}"), ("mid", "\u{2223}"), ("parallel", "\u{2225}"), ("sim", "\u{223C}"),
+            ("simeq", "\u{2243}"), ("cong", "\u{2245}"), ("approx", "\u{2248}"), ("asymp", "\u{224D}"),
+            ("doteq", "\u{2250}"), ("equiv", "\u{2261}"), ("gg", "\u{226B}"), ("ll", "\u{226A}"),
+            ("prec", "\u{227A}"), ("succ", "\u{227B}"), ("preceq", "\u{2AAF}"), ("succeq", "\u{2AB0}"),
+            ("subset", "\u{2282}"), ("supset", "\u{2283}"), ("subseteq", "\u{2286}"), ("supseteq", "\u{2287}"),
+            ("sqsubset", "\u{228F}"), ("sqsupset", "\u{2290}"), ("sqsubseteq", "\u{2291}"), ("sqsupseteq", "\u{2292}"),
+            ("models", "\u{22A7}"), ("vdash", "\u{22A2}"), ("dashv", "\u{22A3}"), ("bowtie", "\u{22C8}"),
+            ("perp", "\u{27C2}"), ("implies", "\u{27F9}"),
+        ])
+        add(.relation, [
+            ("nless", "\u{226E}"), ("ngtr", "\u{226F}"), ("nleq", "\u{2270}"), ("ngeq", "\u{2271}"),
+            ("nleqslant", "\u{2A87}"), ("ngeqslant", "\u{2A88}"), ("lneq", "\u{2A87}"), ("gneq", "\u{2A88}"),
+            ("lneqq", "\u{2268}"), ("gneqq", "\u{2269}"), ("lnsim", "\u{22E6}"), ("gnsim", "\u{22E7}"),
+            ("lnapprox", "\u{2A89}"), ("gnapprox", "\u{2A8A}"), ("nprec", "\u{2280}"), ("nsucc", "\u{2281}"),
+            ("npreceq", "\u{22E0}"), ("nsucceq", "\u{22E1}"), ("precneqq", "\u{2AB5}"), ("succneqq", "\u{2AB6}"),
+            ("precnsim", "\u{22E8}"), ("succnsim", "\u{22E9}"), ("precnapprox", "\u{2AB9}"), ("succnapprox", "\u{2ABA}"),
+            ("nsim", "\u{2241}"), ("ncong", "\u{2247}"), ("nmid", "\u{2224}"), ("nshortmid", "\u{2224}"),
+            ("nparallel", "\u{2226}"), ("nshortparallel", "\u{2226}"), ("nsubseteq", "\u{2288}"), ("nsupseteq", "\u{2289}"),
+            ("subsetneq", "\u{228A}"), ("supsetneq", "\u{228B}"), ("subsetneqq", "\u{2ACB}"), ("supsetneqq", "\u{2ACC}"),
+            ("varsubsetneq", "\u{228A}"), ("varsupsetneq", "\u{228B}"), ("varsubsetneqq", "\u{2ACB}"), ("varsupsetneqq", "\u{2ACC}"),
+            ("notni", "\u{220C}"), ("nni", "\u{220C}"), ("ntriangleleft", "\u{22EA}"), ("ntriangleright", "\u{22EB}"),
+            ("ntrianglelefteq", "\u{22EC}"), ("ntrianglerighteq", "\u{22ED}"), ("nvdash", "\u{22AC}"), ("nvDash", "\u{22AD}"),
+            ("nVdash", "\u{22AE}"), ("nVDash", "\u{22AF}"), ("nsqsubseteq", "\u{22E2}"), ("nsqsupseteq", "\u{22E3}"),
+        ])
+        map["times"] = MTMathAtomFactory.times()
+        map["div"] = MTMathAtomFactory.divide()
+        add(.binaryOperator, [
+            ("pm", "\u{00B1}"), ("dagger", "\u{2020}"), ("ddagger", "\u{2021}"), ("mp", "\u{2213}"),
+            ("setminus", "\u{2216}"), ("ast", "\u{2217}"), ("circ", "\u{2218}"), ("bullet", "\u{2219}"),
+            ("wedge", "\u{2227}"), ("vee", "\u{2228}"), ("cap", "\u{2229}"), ("cup", "\u{222A}"),
+            ("wr", "\u{2240}"), ("uplus", "\u{228E}"), ("sqcap", "\u{2293}"), ("sqcup", "\u{2294}"),
+            ("oplus", "\u{2295}"), ("ominus", "\u{2296}"), ("otimes", "\u{2297}"), ("oslash", "\u{2298}"),
+            ("odot", "\u{2299}"), ("star", "\u{22C6}"), ("cdot", "\u{22C5}"), ("diamond", "\u{22C4}"),
+            ("amalg", "\u{2A3F}"), ("ltimes", "\u{22C9}"), ("rtimes", "\u{22CA}"), ("circledast", "\u{229B}"),
+            ("circledcirc", "\u{229A}"), ("circleddash", "\u{229D}"), ("boxdot", "\u{22A1}"), ("boxminus", "\u{229F}"),
+            ("boxplus", "\u{229E}"), ("boxtimes", "\u{22A0}"), ("divideontimes", "\u{22C7}"), ("dotplus", "\u{2214}"),
+            ("lhd", "\u{22B2}"), ("rhd", "\u{22B3}"), ("unlhd", "\u{22B4}"), ("unrhd", "\u{22B5}"),
+            ("intercal", "\u{22BA}"), ("barwedge", "\u{22BC}"), ("veebar", "\u{22BB}"), ("curlywedge", "\u{22CF}"),
+            ("curlyvee", "\u{22CE}"), ("doublebarwedge", "\u{2A5E}"), ("centerdot", "\u{22C5}"),
+        ])
+        addOperators(false, [
+            ("log", "log"), ("lg", "lg"), ("ln", "ln"), ("sin", "sin"),
+            ("arcsin", "arcsin"), ("sinh", "sinh"), ("cos", "cos"), ("arccos", "arccos"),
+            ("cosh", "cosh"), ("tan", "tan"), ("arctan", "arctan"), ("tanh", "tanh"),
+            ("cot", "cot"), ("coth", "coth"), ("sec", "sec"), ("csc", "csc"),
+            ("arccot", "arccot"), ("arcsec", "arcsec"), ("arccsc", "arccsc"), ("sech", "sech"),
+            ("csch", "csch"), ("arcsinh", "arcsinh"), ("arccosh", "arccosh"), ("arctanh", "arctanh"),
+            ("arccoth", "arccoth"), ("arcsech", "arcsech"), ("arccsch", "arccsch"), ("arg", "arg"),
+            ("ker", "ker"), ("dim", "dim"), ("hom", "hom"), ("exp", "exp"),
+            ("deg", "deg"), ("mod", "mod"),
+            ("int", "\u{222B}"), ("iint", "\u{222C}"), ("iiint", "\u{222D}"), ("iiiint", "\u{2A0C}"),
+            ("oint", "\u{222E}"),
+        ])
+        addOperators(true, [
+            ("lim", "lim"), ("limsup", "lim sup"), ("liminf", "lim inf"), ("max", "max"),
+            ("min", "min"), ("sup", "sup"), ("inf", "inf"), ("det", "det"),
+            ("Pr", "Pr"), ("gcd", "gcd"), ("prod", "\u{220F}"), ("coprod", "\u{2210}"),
+            ("sum", "\u{2211}"), ("bigwedge", "\u{22C0}"), ("bigvee", "\u{22C1}"), ("bigcap", "\u{22C2}"),
+            ("bigcup", "\u{22C3}"), ("bigodot", "\u{2A00}"), ("bigoplus", "\u{2A01}"), ("bigotimes", "\u{2A02}"),
+            ("biguplus", "\u{2A04}"), ("bigsqcup", "\u{2A06}"),
+        ])
+        add(.punctuation, [
+            ("colon", ":"), ("cdotp", "\u{00B7}"),
+        ])
+        add(.ordinary, [
+            ("epsilon", "\u{0001D716}"), ("vartheta", "\u{0001D717}"), ("phi", "\u{0001D719}"), ("varrho", "\u{0001D71A}"),
+            ("varpi", "\u{0001D71B}"), ("varkappa", "\u{03F0}"),
+            ("$", "$"), ("&", "&"), ("#", "#"), ("%", "%"), ("_", "_"), (" ", " "), ("backslash", "\\"),
+            ("degree", "\u{00B0}"), ("neg", "\u{00AC}"), ("angstrom", "\u{00C5}"),
+            ("aa", "\u{00E5}"), ("ae", "\u{00E6}"), ("o", "\u{00F8}"), ("oe", "\u{0153}"),
+            ("ss", "\u{00DF}"), ("cc", "\u{00E7}"), ("CC", "\u{00C7}"), ("O", "\u{00D8}"),
+            ("AE", "\u{00C6}"), ("OE", "\u{0152}"), ("|", "\u{2016}"), ("vert", "|"),
+            ("ldots", "\u{2026}"), ("prime", "\u{2032}"), ("hbar", "\u{210F}"), ("lbar", "\u{019B}"),
+            ("Im", "\u{2111}"), ("ell", "\u{2113}"), ("wp", "\u{2118}"), ("Re", "\u{211C}"),
+            ("mho", "\u{2127}"), ("aleph", "\u{2135}"), ("beth", "\u{2136}"), ("gimel", "\u{2137}"),
+            ("daleth", "\u{2138}"), ("forall", "\u{2200}"), ("exists", "\u{2203}"), ("nexists", "\u{2204}"),
+            ("emptyset", "\u{2205}"), ("varnothing", "\u{2205}"), ("nabla", "\u{2207}"), ("infty", "\u{221E}"),
+            ("angle", "\u{2220}"), ("measuredangle", "\u{2221}"), ("top", "\u{22A4}"), ("bot", "\u{22A5}"),
+            ("vdots", "\u{22EE}"), ("cdots", "\u{22EF}"), ("ddots", "\u{22F1}"), ("triangle", "\u{25B3}"),
+            ("Box", "\u{25A1}"), ("imath", "\u{0001D6A4}"), ("jmath", "\u{0001D6A5}"), ("upquote", "\u{0027}"),
+            ("partial", "\u{0001D715}"),
+        ])
+        map[","] = MTMathSpace(space: 3)
+        map[">"] = MTMathSpace(space: 4)
+        map[";"] = MTMathSpace(space: 5)
+        map["!"] = MTMathSpace(space: -3)
+        map["quad"] = MTMathSpace(space: 18)
+        map["qquad"] = MTMathSpace(space: 36)
+        map["displaystyle"] = MTMathStyle(style: .display)
+        map["textstyle"] = MTMathStyle(style: .text)
+        map["scriptstyle"] = MTMathStyle(style: .script)
+        map["scriptscriptstyle"] = MTMathStyle(style: .scriptOfScript)
+        return map
+    }
 	
 	static var supportedAccentedCharacters: [Character: (String, String)] = [
 		// Acute accents

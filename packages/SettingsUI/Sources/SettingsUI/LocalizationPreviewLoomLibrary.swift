@@ -7,20 +7,14 @@ import TelegramUtils
 import LoomCore
 import LoomTelegram
 
-func localizationPreviewPercent(_ info: LocalizationInfo) -> Int {
-    guard info.totalStringCount > 0 else {
-        return 0
-    }
-    return Int(Float(info.translatedStringCount) / Float(info.totalStringCount) * 100.0)
-}
-
 public enum LocalizationPreviewLoomLibrary {
     public static func state(info: LocalizationInfo) -> [String: Value] {
         [
             "code": .string(info.languageCode),
             "name": .string(info.title),
             "official": .bool(info.isOfficial),
-            "percent": .string("\(localizationPreviewPercent(info))"),
+            "totalStringCount": .int(Int(info.totalStringCount)),
+            "translatedStringCount": .int(Int(info.translatedStringCount)),
         ]
     }
 

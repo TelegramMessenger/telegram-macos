@@ -28,7 +28,7 @@ component OverviewTile(tile, title, skeleton) {
                 ShimmerBlock(radius: 7, color: color(light: "#0000000f", dark: "#ffffff12"), shine: color(light: "#ffffffbf", dark: "#ffffff29")).frame(width: 118, height: 18).margin(top: 9)
             }.padding(top: 14, leading: 14).transition(.fade).animation(duration: 0.22, curve: "easeOut")
         }
-    }.fillWidth().background(.card).cornerRadius(20).accessibility(role: "none").id("overviewTile" + str(tile.id))
+    }.fillWidth().background(.card).cornerRadius(cardCornerRadius).accessibility(role: "none").id("overviewTile" + str(tile.id))
 }
 
 component StatisticsOverview(overview, titles = [:]) {
@@ -45,5 +45,5 @@ component StatisticsOverview(overview, titles = [:]) {
                 }.fillWidth()
             }
         }.frame(maxWidth: 600)
-    }.padding(h: 20).fillWidth().accessibility(skeleton ? l10n("VoiceOver.Common.Loading") : l10n("ChannelStats.Overview"), value: spoken)
+    }.padding(h: pageInset).fillWidth().accessibility(skeleton ? l10n("VoiceOver.Common.Loading") : l10n("ChannelStats.Overview"), value: spoken)
 }

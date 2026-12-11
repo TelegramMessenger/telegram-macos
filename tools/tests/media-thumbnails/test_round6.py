@@ -63,8 +63,8 @@ def long_movie(source):
 
 class Round6Tests(unittest.TestCase):
     def test_content_identity_does_not_depend_on_resource_id(self):
-        source = (ROOT / 'packages/TelegramMedia/Sources/IsolatedMediaInput.swift').read_text()
-        reader = 'final class IsolatedMediaThumbnailInput' + source.split('final class IsolatedMediaThumbnailInput', 1)[1].split('final class IsolatedMediaResourceInput', 1)[0]
+        source = (ROOT / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
+        reader = 'final class IsolatedMediaThumbnailInput' + source.split('final class IsolatedMediaThumbnailInput', 1)[1].split('public final class IsolatedMediaResourceInput', 1)[0]
         support = Path(__file__).with_name('ThumbnailInputTests.swift').read_text().split('let directory =', 1)[0]
         program = '''
 let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -84,7 +84,7 @@ print("content identity survives new resource and path")
         result = swift('import Foundation\nimport Darwin\nimport CommonCrypto\n' + support + reader + program)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_yuv_conversion_retains_native_composite_profile(self):
+    def test_yuv_conversion_uses_the_playback_video_profile(self):
         source = (ROOT / 'packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift').read_text().split('    public static func preparedImage(', 1)[0] + '}\n'
         program = '''
 for (width, height, primary, matrix) in [(1920, 1080, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVImageBufferYCbCrMatrix_ITU_R_709_2), (640, 480, kCVImageBufferColorPrimaries_SMPTE_C, kCVImageBufferYCbCrMatrix_ITU_R_601_4)] {
@@ -96,11 +96,11 @@ for (width, height, primary, matrix) in [(1920, 1080, kCVImageBufferColorPrimari
     memset(CVPixelBufferGetBaseAddressOfPlane(buffer, 0), 100, CVPixelBufferGetBytesPerRowOfPlane(buffer, 0) * height)
     memset(CVPixelBufferGetBaseAddressOfPlane(buffer, 1), 128, CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) * ((height + 1) / 2))
     CVPixelBufferUnlockBaseAddress(buffer, [])
-    let expected = CVImageBufferCreateColorSpaceFromAttachments([kCVImageBufferColorPrimariesKey: primary, kCVImageBufferTransferFunctionKey: kCVImageBufferTransferFunction_ITU_R_709_2, kCVImageBufferYCbCrMatrixKey: matrix] as CFDictionary)!.takeRetainedValue()
+    let expected = CVImageBufferCreateColorSpaceFromAttachments([kCVImageBufferColorPrimariesKey: primary, kCVImageBufferTransferFunctionKey: kCVImageBufferTransferFunction_sRGB, kCVImageBufferYCbCrMatrixKey: matrix] as CFDictionary)!.takeRetainedValue()
     let image = MediaDecodeImages.firstFrameImage(buffer, transform: .identity, aspect: 1, maximumSize: CGSize(width: 800, height: 800))!
     print("YUV profile", width, image.colorSpace as Any)
     fflush(stdout)
-    precondition(CFEqual(image.colorSpace!, expected), "YUV first-frame pixels lost the baseline composite profile")
+    precondition(CFEqual(image.colorSpace!, expected), "YUV first-frame pixels lost the display-referred video profile playback uses")
 }
 '''
         result = swift(source + program)

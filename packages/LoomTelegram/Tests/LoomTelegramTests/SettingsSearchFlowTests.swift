@@ -4,8 +4,8 @@ import XCTest
 import LoomTelegram
 
 final class SettingsSearchFlowTests: XCTestCase {
-    private func item(_ id: String, _ title: String, _ desc: String, _ icon: String) -> Value {
-        return .record(["id": .string(id), "title": .string(title), "desc": .string(desc), "icon": .string(icon)])
+    private func item(_ id: Int, _ title: String, _ breadcrumbs: [String], _ icon: String) -> Value {
+        return .record(["id": .string(String(id)), "title": .string(title), "breadcrumbs": .list(breadcrumbs.map(Value.string)), "icon": .string(icon)])
     }
 
     func testSearchScreenShowsResultsOpensAndClearsThroughTheLibrary() throws {
@@ -59,11 +59,11 @@ final class SettingsSearchFlowTests: XCTestCase {
         XCTAssertEqual(try placeholder().style.animation, 0)
 
         push?(.record(["items": .list([
-            item("1", "Edit Profile", "", "profile"),
-            item("2", "Username", "Edit Profile", "profile"),
-            item("3", "Saved Messages", "", "savedMessages"),
-            item("4", "Privacy and Security", "", "privacy"),
-        ]), "recent": .bool(true), "animated": .bool(false)]))
+            item(1, "Edit Profile", [], "profile"),
+            item(2, "Username", ["Edit Profile"], "profile"),
+            item(3, "Saved Messages", [], "savedMessages"),
+            item(4, "Privacy and Security", [], "privacy"),
+        ]), "recentIds": .list(["1", "2", "3", "4"]), "sequence": .int(1)]))
         _ = runtime.flush()
         let rows = try XCTUnwrap(runtime.lazyForEaches.first)
         XCTAssertEqual(rows.rowCount, 4)
@@ -83,7 +83,7 @@ final class SettingsSearchFlowTests: XCTestCase {
         try tap("clear")
         XCTAssertEqual(calls, ["open 2", "clear"])
 
-        push?(.record(["items": .list([item("5", "Notifications and Sounds", "", "notifications")]), "recent": .bool(false), "animated": .bool(true)]))
+        push?(.record(["items": .list([item(5, "Notifications and Sounds", [], "notifications")]), "sequence": .int(2)]))
         _ = runtime.flush()
         runtime.realizeFixtureRows()
         XCTAssertNil(find("clear"))
@@ -95,7 +95,24 @@ final class SettingsSearchFlowTests: XCTestCase {
         XCTAssertEqual(viewport.style.animation, 0.2, accuracy: 0.0001)
         XCTAssertEqual(resultList.style.animation, 0)
 
-        push?(.record(["items": .list([]), "recent": .bool(false), "animated": .bool(true)]))
+        let order: Value = .list(["4", "1", "3", "3", "99", "42949672961"])
+        push?(.record(["recentIds": order, "sequence": .int(2)]))
+        _ = runtime.flush()
+        runtime.realizeFixtureRows()
+        XCTAssertNotNil(find("5"))
+
+        push?(.record(["items": .list([
+            item(4, "Privacy and Security", [], "privacy"),
+            item(3, "Saved Messages", [], "savedMessages"),
+            item(1, "Edit Profile", [], "profile"),
+            item(42_949_672_961, "Arabic", [], "language"),
+        ]), "recentIds": order, "sequence": .int(3)]))
+        _ = runtime.flush()
+        runtime.realizeFixtureRows()
+        XCTAssertEqual(all { ["1", "3", "4", "99", "42949672961"].contains($0.style.id) }.map { $0.style.id }, ["1", "3", "4"])
+        XCTAssertNotNil(find("clear"))
+
+        push?(.record(["items": .list([]), "sequence": .int(4)]))
         _ = runtime.flush()
         XCTAssertNil(find("5"))
         XCTAssertEqual(viewport.style.opacity, 0)

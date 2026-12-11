@@ -4,7 +4,7 @@ import Accelerate
 import SwiftSignalKit
 import OpusBinding
 import TelegramMedia
-import MediaRecorderUI
+import MediaRecorder
 
 final class ChatDictationRecordingSource {
     private static let sampleRate: Double = 48000

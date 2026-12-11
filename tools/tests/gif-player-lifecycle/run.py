@@ -6,7 +6,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[3]
 parser = argparse.ArgumentParser()
-parser.add_argument('--source', type=Path, default=root / 'packages/TelegramMedia/Sources/GIFPlayerView.swift')
+parser.add_argument('--source', type=Path, default=root / 'packages/GIFPlayer/Sources/GIFPlayer/GIFPlayerView.swift')
 parser.add_argument('--skip')
 parser.add_argument('--filter')
 args = parser.parse_args()

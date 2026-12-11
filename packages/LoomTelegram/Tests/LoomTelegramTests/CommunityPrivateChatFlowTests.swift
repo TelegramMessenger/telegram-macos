@@ -37,10 +37,9 @@ final class CommunityPrivateChatFlowTests: XCTestCase {
     func testPrimaryReturnsMessageOwnerOnce() throws {
         var results: [[Value]] = []
         let runtime = try makeRuntime(state: [
-            "chatTitle": .string("Lab Private Group"),
-            "avatar": .string("peer:123"),
+            "chat": .record(["id": "123", "title": "Lab Private Group"]),
             "memberCount": .int(125),
-            "hasOwner": .bool(true),
+            "requestedById": .string("77"),
         ]) { results.append($0) }
         let rows = elements(runtime.root)
         let header = try XCTUnwrap(rows.first { $0.style.id == "header" })
@@ -62,7 +61,7 @@ final class CommunityPrivateChatFlowTests: XCTestCase {
 
     func testCancelReturnsNoActionWithOrWithoutOwner() throws {
         var results: [[Value]] = []
-        let withOwner = try makeRuntime(state: ["hasOwner": .bool(true)]) { results.append($0) }
+        let withOwner = try makeRuntime(state: ["requestedById": .string("77")]) { results.append($0) }
         XCTAssertTrue(withOwner.handle("cancel"))
         XCTAssertTrue(withOwner.handle("primary"))
         XCTAssertEqual(withOwner.value(of: "finished"), .bool(true))

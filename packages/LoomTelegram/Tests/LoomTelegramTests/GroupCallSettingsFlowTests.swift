@@ -138,10 +138,13 @@ final class GroupCallSettingsFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
-    private func pushDevices(_ calls: Calls, _ runtime: LoomRuntime, input: String = "", output: String = "") throws {
-        let mic: Value = .record(["id": .string("mic1"), "title": .string("Built-in Mic"), "available": .bool(true)])
-        let speaker: Value = .record(["id": .string("spk1"), "title": .string("Speakers"), "available": .bool(true)])
-        try XCTUnwrap(calls.pushDevices)(.record(["ready": .bool(true), "camera": .list([]), "input": .list([mic]), "output": .list([speaker]), "defaultCamera": .string(""), "defaultInput": .string("mic1"), "selected": .record(["camera": .string(""), "input": .string(input), "output": .string(output)])]))
+    private func pushDevices(_ calls: Calls, _ runtime: LoomRuntime, input: String? = nil, output: String? = nil) throws {
+        let mic: Value = ["id": "mic1", "title": "Built-in Mic", "isConnected": true, "isSuspended": false]
+        let speaker: Value = ["id": "spk1", "title": "Speakers"]
+        try XCTUnwrap(calls.pushDevices)(.record([
+            "camera": [], "input": .list([mic]), "output": .list([speaker]), "defaultCamera": .null, "defaultInput": "mic1",
+            "selected": .record(["camera": .null, "input": input.map(Value.string) ?? .null, "output": output.map(Value.string) ?? .null]),
+        ]))
         _ = runtime.flush()
     }
 

@@ -1,7 +1,9 @@
+import IdentifiedEquatable
 import Cocoa
 import FoundationUtils
 import HostedRows
 import TGUIKit
+import HiddenChatHooks
 import InputDataUI
 import LoomUI
 import TelegramCore
@@ -9,29 +11,16 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import TelegramContext
-import DiceCache
-import Reactions
 import TelegramTheme
 import TelegramUtils
 import TelegramLinks
-import TelegramMediaUtils
+import TelegramMediaImages
 import Localization
 import InAppSettings
 import AlertsUI
-import SceneEffects
 import ChatHistoryModel
-import ChatUI
-import StoriesUI
-import BoostUI
-import ChannelAdminUI
-import CallsUI
-import GroupCallScreenUI
-import WebAppUI
 import InlineStickerLayer
 import AppAnalytics
-import ComponentsUI
-import HiddenChats
-
 struct UserInfoPersonalChannel : Equatable {
     let peer: EnginePeer
     let message: EngineMessage?
@@ -166,7 +155,9 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
     
     func archiveStories() {
-        self.pushViewController(StoryMediaController(context: context, peerId: peerId, listContext: PeerStoryListContext(account: context.account, peerId: peerId, isArchived: true, folderId: nil), standalone: true, isArchived: true))
+        if let controller = PeerInfoUIHooks.shared.makeStandaloneArchivedStoriesController(context, peerId, PeerStoryListContext(account: context.account, peerId: peerId, isArchived: true, folderId: nil)) {
+            self.pushViewController(controller)
+        }
     }
     
     func blocked() -> Void {
@@ -188,7 +179,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
             }
             _ = showModalProgress(signal: signal, for: context.window).start(next: { value in
                 if let value = value, let boosts = value.1 {
-                    if let controller = BoostChannelModalController(context: context, peer: value.0, boosts: boosts, myStatus: value.2) {
+                    if let controller = PeerInfoUIHooks.shared.makeBoostChannelModalController(context, value.0, boosts, value.2, false, nil) {
                         showModal(with: controller, for: context.window)
                     }
                 } else {
@@ -200,10 +191,10 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     
     func enableTranslate() {
         let navigation = pullNavigation()
-        let previousChat = (navigation?.previousController as? ChatController<Context>).flatMap { $0.chatInteraction.peerId == peerId ? $0 : nil }
-        if HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId) {
-            if let chatInteraction = previousChat?.chatInteraction, let to = chatInteraction.presentation.translateState?.to {
-                chatInteraction.translateTo(to)
+        let previousChat = PeerInfoUIHooks.shared.isChatControllerForPeer(navigation?.previousController, peerId, false) ? navigation?.previousController : nil
+        if FeatureHiddenChatsHooks.context(for: context.account).current.opensWithoutHistory(peerId) {
+            if let previousChat {
+                PeerInfoUIHooks.shared.triggerChatTranslation(previousChat)
             }
         } else {
             _ = updateChatTranslationStateInteractively(engine: context.engine, peerId: peerId, { current in
@@ -226,32 +217,15 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
         _ = signal.startStandalone(next: { [weak self] peer in
             guard let peer, let navigation = self?.pullNavigation(),
-                  let controller = ChannelEventLogLoomController(context, peer: peer) else { return }
+                  let controller = PeerInfoUIHooks.shared.makeChannelEventLogController(context, peer) else { return }
             navigation.push(controller)
         })
     }
     
     func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: PeerId?) {
         let context = self.context
-        let peerId = self.peerId
-        if let activeCall = current {
-            let join:(PeerId, Date?, Bool)->Void = { joinAs, _, _ in
-                _ = requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: activeCall, initialInfo: nil, joinHash: nil, reference: nil).start(next: { result in
-                    switch result {
-                    case let .samePeer(callContext), let .success(callContext):
-                        applyGroupCallResult(context.sharedContext, callContext)
-                    default:
-                        alert(for: context.window, info: L.error.anError)
-                    }
-                })
-            }
-            if let callJoinPeerId = callJoinPeerId {
-                join(callJoinPeerId, nil, false)
-            } else {
-                selectGroupCallJoiner(context: context, peerId: peerId, completion: join)
-            }
-        } else {
-            createVoiceChat(context: context, peerId: peerId, canBeScheduled: true)
+        PeerInfoUIHooks.shared.makeVoiceChat(context, peerId, current, callJoinPeerId) {
+            alert(for: context.window, info: L.error.anError)
         }
     }
     
@@ -309,23 +283,24 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
     
     func peerChat(_ peerId:PeerId, postId: MessageId? = nil) {
-        pushViewController(ChatAdditionController(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: postId)))
+        if let chat = PeerInfoUIHooks.shared.makeChatAdditionController(context, peerId, postId, nil) {
+            pushViewController(chat)
+        }
     }
     
     func searchChat() {
-        if let navigation = pullNavigation(), let chat = navigation.previousController as? ChatController<Context>,
-           chat.chatLocation.peerId == peerId, chat.chatLocation.threadId == nil {
+        if let navigation = pullNavigation(), PeerInfoUIHooks.shared.isChatControllerForPeer(navigation.previousController, peerId, true) {
+            let previous = navigation.previousController
             navigation.back()
-            chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
-        } else {
-            let chat = ChatAdditionController(context: context, chatLocation: .peer(peerId))
-            chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: true)) }
+            PeerInfoUIHooks.shared.openChatSearch(previous)
+        } else if let chat = PeerInfoUIHooks.shared.makeChatAdditionController(context, peerId, nil, nil) {
+            PeerInfoUIHooks.shared.openChatSearch(chat)
             pushViewController(chat)
         }
     }
 
     func openStory(_ initialId: StoryInitialIndex?) {
-        StoryModalController<Context>.ShowStories(context: context, isHidden: false, initialId: initialId, singlePeer: true, analyticsContext: captureAnalyticsContext())
+        PeerInfoUIHooks.shared.showStories(context, initialId, captureAnalyticsContext())
     }
     
     func openFragment(_ subject: PeerInfoFragmentSubject) {
@@ -352,7 +327,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         let isEditing = (state as? GroupInfoState)?.editingState != nil || (state as? ChannelInfoState)?.editingState != nil || force
         
         let signal = context.account.postbox.peerView(id: peerId) |> take(1) |> mapToSignal { view -> Signal<Bool, NoError> in
-            return removeChatInteractively(context: context, peerId: peerId, userId: peerViewMainPeer(view)?.id, deleteGroup: isEditing && peerViewMainPeer(view)?.groupAccess.isCreator == true, forceRemoveGlobally: isEditing && peerViewMainPeer(view)?.groupAccess.isCreator == true)
+            return PeerInfoUIHooks.shared.removeChatInteractively(context, peerId, peerViewMainPeer(view)?.id, isEditing && peerViewMainPeer(view)?.groupAccess.isCreator == true, isEditing && peerViewMainPeer(view)?.groupAccess.isCreator == true)
         } |> deliverOnMainQueue
         
         deleteDisposable.set(signal.start(next: { [weak self] result in
@@ -392,12 +367,13 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 }
 
 
-struct TemporaryParticipant: Equatable {
+struct TemporaryParticipant: ValueEquatable {
     let peer: Peer
     let presence: PeerPresence?
     let timestamp: Int32
     
-    static func ==(lhs: TemporaryParticipant, rhs: TemporaryParticipant) -> Bool {
+    func isValueEqual(to rhs: TemporaryParticipant) -> Bool {
+        let lhs = self
         if !lhs.peer.isEqual(rhs.peer) {
             return false
         }
@@ -412,10 +388,11 @@ struct TemporaryParticipant: Equatable {
     }
 }
 
-private struct PeerInfoSortableStableId: Hashable {
+private struct PeerInfoSortableStableId: Hashable, ValueEquatable {
     let id: PeerInfoEntryStableId
     
-    static func ==(lhs: PeerInfoSortableStableId, rhs: PeerInfoSortableStableId) -> Bool {
+    func isValueEqual(to rhs: PeerInfoSortableStableId) -> Bool {
+        let lhs = self
         return lhs.id.isEqual(to: rhs.id)
     }
     
@@ -425,7 +402,7 @@ private struct PeerInfoSortableStableId: Hashable {
     
 }
 
-private struct PeerInfoSortableEntry: Identifiable, Comparable {
+private struct PeerInfoSortableEntry: Identifiable, ValueComparable, ValueEquatable {
     let entry: PeerInfoEntry
     let contactEditTheme: PeerInfoRowTheme?
     let isEditing: Bool
@@ -447,11 +424,13 @@ private struct PeerInfoSortableEntry: Identifiable, Comparable {
         return PeerInfoSortableStableId(id: self.entry.stableId)
     }
     
-    static func ==(lhs: PeerInfoSortableEntry, rhs: PeerInfoSortableEntry) -> Bool {
+    func isValueEqual(to rhs: PeerInfoSortableEntry) -> Bool {
+        let lhs = self
         return lhs.contactEditTheme == rhs.contactEditTheme && lhs.isEditing == rhs.isEditing && lhs.entry.isEqual(to: rhs.entry)
     }
     
-    static func <(lhs: PeerInfoSortableEntry, rhs: PeerInfoSortableEntry) -> Bool {
+    func isValueLess(than rhs: PeerInfoSortableEntry) -> Bool {
+        let lhs = self
         return lhs.entry.isOrderedBefore((rhs.entry as? PeerInfoLoomEditEntry)?.rows.first ?? rhs.entry)
     }
 }
@@ -760,8 +739,8 @@ public final class PeerInfoView<Context: AccountContextProtocol> : View {
 
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         let layout = PeerInfoCardAppearance.viewportLayout(size: size, cardInset: cardInset, headerHeight: navigationHeaderHeight, navigationOverflow: navigationOverflow, navigationHeight: Self.navigationHeight)
-        let reservedWidth = DetachedWindowControls.reservedWidth(in: window)
-        let leading = max(0, reservedWidth - DetachedWindowHeaderLayout.sideInset - layout.navigation.minX)
+        let reservedWidth = PeerInfoUIHooks.shared.detachedWindowReservedWidth(window)
+        let leading = max(0, reservedWidth - PeerInfoUIHooks.shared.detachedWindowSideInset - layout.navigation.minX)
         let navigationFrame = CGRect(x: layout.navigation.minX + leading, y: layout.navigation.minY,
                                      width: max(0, layout.navigation.width - leading), height: layout.navigation.height)
         let navigationResized = navigationBarView.frame.size != navigationFrame.size
@@ -888,7 +867,7 @@ public final class PeerInfoView<Context: AccountContextProtocol> : View {
             return
         }
         list.enumerateItems { item in
-            if let item = item as? BotProfileWidgetRowItem {
+            if let item = item as? PeerInfoBotProfileWidgetRow {
                 item.updateViewport(height: height)
                 return false
             }
@@ -1440,7 +1419,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             }
             
                 
-            _ = (combineLatest(context.diceCache.animationEffect(for: emoji) |> take(1), yearStickers) |> deliverOnMainQueue).startStandalone(next: { [weak item, weak self] values, yearStickers in
+            _ = (combineLatest(PeerInfoUIHooks.shared.diceAnimationEffect(context, emoji) |> take(1), yearStickers) |> deliverOnMainQueue).startStandalone(next: { [weak item, weak self] values, yearStickers in
                 if let file = values.first, let itemView = item?.view {
                     
                     let layer = InlineStickerView(account: context.account, file: file.2, size: NSMakeSize(300, 300), playPolicy: .onceEnd)
@@ -1483,7 +1462,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                         }, duration: 3.0)
                     }
                     
-                    PlayConfetti(for: context.window)
+                    PeerInfoUIHooks.shared.playConfetti(context.window)
                 }
             })
         }
@@ -1678,8 +1657,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                 || self._channelArguments?.isLoomEditSaving == true
         }
 
-        if let chat = navigationController?.controller as? ChatController<Context>,
-           chat.chatLocation.peerId == peerId, chat.chatLocation.threadId == nil {
+        if PeerInfoUIHooks.shared.isChatControllerForPeer(navigationController?.controller, peerId, true) {
             _userArguments.openedFromChat = true
         }
 
@@ -1902,7 +1880,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             }
             
             
-            let availableReactions: Signal<AvailableReactions?, NoError> = context.reactions.stateValue
+            let availableReactions: Signal<AvailableReactions?, NoError> = PeerInfoUIHooks.shared.availableReactions(context)
 
             let globalNotificationSettings: Signal<GlobalNotificationSettings, NoError> = context.account.postbox.preferencesView(keys: [PreferencesKeys.globalNotifications]) |> map { view in
                 return view.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self) ?? GlobalNotificationSettings.defaultSettings
@@ -1926,8 +1904,8 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
             
             
             
-            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, inputActivityState.get(), channelMembersPromise.get(), mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(context: context, peerId: peerId), savedMuicProfileState, globalNotificationSettings)
-            |> mapToQueue { view, state, appearance, inputActivities, channelMembers, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppPermissionsState, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
+            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, inputActivityState.get(), channelMembersPromise.get(), mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, PeerInfoUIHooks.shared.webAppLocationPermission(context, peerId), savedMuicProfileState, globalNotificationSettings)
+            |> mapToQueue { view, state, appearance, inputActivities, channelMembers, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(PeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                     
                     
                 let contactEditTheme: PeerInfoRowTheme?
@@ -1939,7 +1917,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
                     contactEditTheme = nil
                 }
                 let isEditing = (state as? UserInfoState)?.editingState != nil || (state as? GroupInfoState)?.editingState != nil || (state as? ChannelInfoState)?.editingState != nil
-                let entries:[AppearanceWrapperEntry<PeerInfoSortableEntry>] = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, inputActivities: inputActivities, channelMembers: channelMembers, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppPermissionsState: webAppPermissionsState, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings).map({PeerInfoSortableEntry(entry: $0, contactEditTheme: contactEditTheme, isEditing: isEditing)}).map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
+                let entries:[AppearanceWrapperEntry<PeerInfoSortableEntry>] = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, inputActivities: inputActivities, channelMembers: channelMembers, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings).map({PeerInfoSortableEntry(entry: $0, contactEditTheme: contactEditTheme, isEditing: isEditing)}).map({AppearanceWrapperEntry(entry: $0, appearance: appearance)})
                     let previous = previousEntries.swap(entries)
                     return prepareEntries(from: previous, to: entries, account: context.account, initialSize: initialSize.modify({$0}), peerId: peerId, arguments:arguments, animated: previous != nil) |> runOn(onMainQueue.swap(false) ? .mainQueue() : prepareQueue) |> map { (view, $0, threadData, threadPeer) }
                     

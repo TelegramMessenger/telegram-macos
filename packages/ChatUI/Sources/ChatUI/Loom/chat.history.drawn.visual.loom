@@ -1,6 +1,7 @@
 import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.chrome.loom"
 import "./chat.history.drawn.markup.loom"
+import "./chat.history.drawn.hosttext.loom"
 component VisualBackdrop(d, m = null) {
     if d.direct {
         Image(d.fill).contentMode(d.fm).frame(width: d.w, height: d.h).animation(m)
@@ -173,7 +174,11 @@ component VisualBubble(b, hovered = false, x = null, ins = 0, upd = null) {
             Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd)
         }
         for p in b.parts key p.k {
-            Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition(p.immediate ? "" : "textMorph").aboveNatives(b.widget != null)
+            if p.f.h {
+                HostTextBlock(s: p.s, x: p.x, y: p.y, f: p.f, m: upd, above: b.widget != null)
+            } else {
+                Text(spans: p.s).offset(x: p.x, y: p.y).animation(upd).contentTransition(p.immediate ? "" : "textMorph").aboveNatives(b.widget != null)
+            }
         }
         for m, i in b.marks key i {
             Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd).aboveNatives(b.widget != null)

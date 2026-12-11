@@ -113,6 +113,8 @@ extension ChatServiceContent {
                     text = L.chatService.addedGroup(authorName, community.title)
                 }
                 self.communityChangedData = .init(text: .init(.initialize(string: text, color: grayTextColor, font: .normal(.text)), alignment: .center), communityId: communityId)
+            } else if communityId == nil {
+                let _ = attributedString.append(string: L.textUtils.removedFromCommunity, color: grayTextColor, font: NSFont.normal(theme.fontSize))
             }
         case .joinedViaCommunity:
             let text: String

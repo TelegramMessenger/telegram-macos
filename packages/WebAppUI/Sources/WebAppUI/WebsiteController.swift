@@ -1,6 +1,7 @@
 import ImageDecodeXPC
 import Cocoa
 import Foundation
+import IdentifiedEquatable
 import WebKit
 import LoomNative
 import TelegramCore
@@ -45,7 +46,7 @@ public func fetchFavicon(context: (any AccountContextProtocol), url: String, siz
 
 
 
-public final class BrowserContentState: Equatable {
+public final class BrowserContentState: ValueEquatable {
     public enum ContentType: Equatable {
         case webPage
         case instantPage
@@ -117,7 +118,8 @@ public final class BrowserContentState: Equatable {
         self.error = error
     }
     
-    public static func == (lhs: BrowserContentState, rhs: BrowserContentState) -> Bool {
+    public func isValueEqual(to rhs: BrowserContentState) -> Bool {
+        let lhs = self
         if lhs.title != rhs.title {
             return false
         }

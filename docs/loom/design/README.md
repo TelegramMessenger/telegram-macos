@@ -56,15 +56,18 @@ No bold 19 pt left-aligned titles; no titles larger than 22 pt outside heroes.
 
 4 · 6 · 8 · 10 · 12 · 14 · 16 · 20 · 30. The important ones:
 
-- Page side inset: **20** (`Card` pads 20 horizontally; modal content too).
-- Row inner padding: **14** horizontally (`Row`, `RowSeparator` inset 14).
-- Between sections: **20** (`SectionGap()`).
-- Header text starts at 34 (`Header`, `Footer`), aligned with the row text inside the card.
+- Page side inset: **20**, `pageInset` (`Card` pads `pageInset` horizontally; modal content too).
+- Row inner padding: **14** horizontally, `rowInset` (`Row`, `RowSeparator`).
+- Row height: **40**, `listRowHeight` (`Row`'s default).
+- Between sections: **20**, `sectionGap` (`SectionGap()`).
+- Header text starts at **34**, `headerInset` (`Header`, `Footer`), aligned with the row text inside the card.
 - Modal bottom button: 20 from the sides and the bottom.
+
+These names are constants declared at the top of the Telegram prelude (`prelude.loom`), visible in every screen without an import. Use them for these roles instead of the number, so a spacing change made in the prelude reaches every screen; the table is in `loom docs prelude` under "Design constants".
 
 ### Radii
 
-- Cards: **20** (`Card`). Inset fields: 20 with `curve: "continuous"`.
+- Cards: **20**, `cardCornerRadius` (`Card`). Inset fields: 20 with `curve: "continuous"`.
 - Icon tiles: 10 (36–42 pt tile), 18 (60 pt tile), always `curve: "continuous"`.
 - Buttons: capsules (`height / 2`, or `.glass(radius: 999)`).
 - Modal chrome buttons: 36 pt circles, `.glass(radius: 18)` or `radius: 999`.

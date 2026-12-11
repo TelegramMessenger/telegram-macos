@@ -5,7 +5,7 @@ import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
 import TGUIKit
 
 struct VideoAvatarLoomLibrary {

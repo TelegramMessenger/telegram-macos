@@ -583,10 +583,12 @@ Screen {
                 PollSettingRow(id: "multipleChoice", icon: "icon.poll.multiple", title: l10n("NewPoll.AllowMultipleAnswers"), desc: l10n("NewPoll.AllowMultipleDesc"), on: mode == "multiple")
                     .onTap { emit("toggleMultiple") }
             }
+            if !preset.isChannel {
+                RowSeparator(inset: 34)
+                PollSettingRow(id: "allowAddingOptions", icon: "icon.poll.plus", title: l10n("NewPoll.AllowAddingOptions"), desc: l10n("NewPoll.AllowAddingDesc"), on: allowAddingOptions)
+                    .onTap { emit("toggleAllowAddingOptions") }
+            }
             if !preset.isChannel || preset.isQuiz != true { RowSeparator(inset: 34) }
-            PollSettingRow(id: "allowAddingOptions", icon: "icon.poll.plus", title: l10n("NewPoll.AllowAddingOptions"), desc: l10n("NewPoll.AllowAddingDesc"), on: allowAddingOptions)
-                .onTap { emit("toggleAllowAddingOptions") }
-            RowSeparator(inset: 34)
             PollSettingRow(id: "allowRevoting", icon: "icon.poll.rotate", title: l10n("NewPoll.AllowRevoting"), desc: l10n("NewPoll.AllowRevotingDesc"), on: allowRevoting)
                 .onTap { allowRevoting.toggle() }
             RowSeparator(inset: 34)
@@ -631,7 +633,7 @@ Screen {
                     Spacer()
                     RowValue(text: deadlineText())
                     Image("next").padding(leading: 6)
-                }.padding(h: 14).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("openDeadlineMenu") }.onMenu { emit("openDeadlineMenu") }.id("deadline")
+                }.padding(h: rowInset).frame(minHeight: 40).fillWidth().pressColor(.highlight).tapOnPress().onTap { emit("openDeadlineMenu") }.onMenu { emit("openDeadlineMenu") }.id("deadline")
                 RowSeparator(inset: 34)
                 Row(id: "hideResults") {
                     Spacer().frame(width: 34)

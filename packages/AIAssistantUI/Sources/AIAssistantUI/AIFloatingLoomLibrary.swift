@@ -4,28 +4,64 @@ import LoomCore
 import LoomTelegram
 
 struct AIFloatingBubbleSnapshot: Equatable {
+    struct FaceInputs: Equatable {
+        var duck = false
+        var eagerness = 0
+        var hasAvatar = false
+        var busy = false
+        var finishing = false
+        var hasBusyIndicator = false
+        var animated = true
+
+        var record: Value {
+            return .record([
+                "duck": .bool(duck),
+                "eagerness": .int(eagerness),
+                "hasAvatar": .bool(hasAvatar),
+                "busy": .bool(busy),
+                "finishing": .bool(finishing),
+                "hasBusyIndicator": .bool(hasBusyIndicator),
+                "animated": .bool(animated),
+            ])
+        }
+    }
+
+    struct RingInputs: Equatable {
+        var duck = false
+        var busy = false
+        var hasBusyIndicator = false
+        var live = false
+
+        var record: Value {
+            return .record([
+                "duck": .bool(duck),
+                "busy": .bool(busy),
+                "hasBusyIndicator": .bool(hasBusyIndicator),
+                "live": .bool(live),
+            ])
+        }
+    }
+
     var duck = false
     var deform = false
-    var face = 0
-    var eager = false
-    var ring = false
+    var faceInputs = FaceInputs()
+    var eagerness = 0
+    var ringInputs = RingInputs()
     var live = false
     var unread = 0
     var selected = 0
-    var snap = false
     var busyHold = false
 
     var record: Value {
         return .record([
             "duck": .bool(duck),
             "deform": .bool(deform),
-            "face": .int(face),
-            "eager": .bool(eager),
-            "ring": .bool(ring),
+            "faceInputs": faceInputs.record,
+            "eagerness": .int(eagerness),
+            "ringInputs": ringInputs.record,
             "live": .bool(live),
             "unread": .int(unread),
             "selected": .int(selected),
-            "snap": .bool(snap),
             "busyHold": .bool(busyHold),
         ])
     }

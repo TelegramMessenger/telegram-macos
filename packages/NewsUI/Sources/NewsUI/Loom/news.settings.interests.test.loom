@@ -1,0 +1,7 @@
+test "toggles topics and saves them" {
+    set(interests: ["loaded": true, "failed": false, "categories": [["id": 1, "title": "Tech", "emoji": "", "selected": true], ["id": 2, "title": "Art", "emoji": "", "selected": false]]])
+    tap("interest_2")
+    expectCall("newsSettings.setInterests", args: [[1, 2]])
+    tap("interest_1")
+    expectCall("newsSettings.setInterests", args: [[2]])
+}

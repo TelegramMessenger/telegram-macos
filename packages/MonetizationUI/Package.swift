@@ -9,10 +9,7 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
     ("ShortPeerRow", "../ShortPeerRow"),
-    ("TelegramMediaUtils", "../TelegramMediaUtils"),
-    ("TelegramMedia", "../TelegramMedia"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("StarsUI", "../StarsUI"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("ChatModeTypes", "../ChatModeTypes"),
 ]
 

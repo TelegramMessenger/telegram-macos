@@ -17,7 +17,7 @@ import Localization
 import ColorPalette
 import MessageUtils
 import FoundationUtils
-import InstantPageUI
+import InstantPageRendering
 import ArchiveUtils
 import AlertsUI
 import ChatModeTypes

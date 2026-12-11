@@ -7,6 +7,7 @@ import TelegramCore
 import TelegramTheme
 import HostedRows
 import TGUIKit
+import Quartz.ImageKit
 
 extension ChatLoomDrawnCard {
     static func cardBackground(blur: Bool, presentation: TelegramPresentationTheme, size: CGSize, radius: CGFloat = 20, into card: inout Self) {

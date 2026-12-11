@@ -1,5 +1,6 @@
 import Cocoa
-import FilePanels
+import FilePanelHooks
+import FeatureNavigation
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -35,7 +36,7 @@ enum ChatExportLoomLibrary {
 
     static func implementSettings(_ libraries: LoomLibraries, context: any AccountContextProtocol) {
         libraries.implementAction("chatExport.pickFolder") { args, call in
-            selectFolder(for: context.window) { path in
+            FeatureFilePanelsHooks.selectFolder(for: context.window) { path in
                 call.send(args[0].text, [folder(path)])
             }
         }

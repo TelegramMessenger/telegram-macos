@@ -66,12 +66,12 @@ component AutomationHeader(title, subtitle, symbol, paused) {
             Text(title).font(size: 14, weight: "medium").color(.text).lineLimit(3)
             Text(subtitle).font(size: 11).color(.secondary).lineLimit(1)
         }.fillWidth()
-    }.pixelCenter().padding(h: 14, v: 12).fillWidth().id("automation-header")
+    }.pixelCenter().padding(h: rowInset, v: 12).fillWidth().id("automation-header")
         .accessibility("\(title), \(subtitle)", role: "staticText")
 }
 
 component AutomationText(content, color) {
-    Text(content.text, spans: content.spans).font(size: 13).color(color).padding(h: 14, v: 12).fillWidth()
+    Text(content.text, spans: content.spans).font(size: 13).color(color).padding(h: rowInset, v: 12).fillWidth()
         .onLink { navigate.link(url) }
 }
 

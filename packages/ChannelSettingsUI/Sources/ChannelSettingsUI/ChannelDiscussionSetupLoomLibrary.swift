@@ -5,9 +5,9 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import TelegramTheme
+import FeatureNavigation
 import InputDataUI
 import ShortPeerRow
-import ChatUI
 import LoomCore
 import LoomTelegram
 
@@ -38,11 +38,12 @@ enum ChannelDiscussionSetupLoomLibrary {
         }
     }
 
-    static func linkedRecord(_ peer: Peer?, canUnlink: Bool) -> Value {
+    static func linkedRecord(_ peer: Peer?, mainCanPin: Bool, linkedCanPin: Bool) -> Value {
         .record([
             "id": .string(peer.map { String($0.id.toInt64()) } ?? ""),
             "channel": .bool(peer?.isChannel == true),
-            "canUnlink": .bool(canUnlink)
+            "mainCanPin": .bool(mainCanPin),
+            "linkedCanPin": .bool(linkedCanPin)
         ])
     }
 
@@ -72,14 +73,12 @@ enum ChannelDiscussionSetupLoomLibrary {
 
         libraries.implementSource("discussion.linked") { [weak context] _, _, update in
             guard let context else { return {} }
-            let disposable = (context.account.postbox.peerView(id: peer.id) |> deliverOnMainQueue).start(next: { view in
-                let linkedId = (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId.peerId
-                let linked = linkedId.flatMap { view.peers[$0] }
+            let disposable = (context.engine.discussionLinkPeers(peerId: peer.id) |> deliverOnMainQueue).start(next: { main, linked in
                 if let linked {
                     avatars.update([linked])
                 }
-                let permissionPeer = (linked as? TelegramChannel).flatMap { $0.isChannel ? $0 : nil } ?? (peerViewMainPeer(view) as? TelegramChannel)
-                update(linkedRecord(linked, canUnlink: permissionPeer?.hasPermission(.pinMessages) ?? false))
+                update(linkedRecord(linked, mainCanPin: main?.hasPermission(.pinMessages) ?? false,
+                                    linkedCanPin: (linked as? TelegramChannel)?.hasPermission(.pinMessages) ?? false))
             })
             return { disposable.dispose() }
         }
@@ -135,7 +134,7 @@ enum ChannelDiscussionSetupLoomLibrary {
     }
 
     private static func pushChat<Context: AccountContextProtocol>(_ context: Context, peerId: PeerId) {
-        context.bindings.rootNavigation().push(ChatAdditionController(context: context, chatLocation: .peer(peerId)))
+        AppActions.perform(.channelSettingsPushChatAddition, context, peerId)
     }
 
     private static func setLink(context: any AccountContextProtocol, channel: PeerId, group: PeerId?, makeHistoryVisible: Bool) -> Signal<Bool, LinkFailure> {

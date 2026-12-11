@@ -399,7 +399,6 @@
 			<array>
 				<string>8DC2EF5A0486A6940098B216</string>
 				<string>61AAE8220A321A7F00D8810D</string>
-				<string>55C14BD8136EF00C00649790</string>
 				<string>729C51272E58015600D7365A</string>
 				<string>72FE54412E56A14100227A91</string>
 			</array>
@@ -583,17 +582,6 @@
 					<string>Public</string>
 				</array>
 			</dict>
-		</dict>
-		<key>146EC84E19A68CF8004A50C5</key>
-		<dict>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>lastKnownFileType</key>
-			<string>text</string>
-			<key>path</key>
-			<string>Sparkle.podspec</string>
-			<key>sourceTree</key>
-			<string>SOURCE_ROOT</string>
 		</dict>
 		<key>14732BB1195FF6B700593899</key>
 		<dict>
@@ -1245,6 +1233,7 @@
 				<string>723EDC3F26885A8E000BCBA4</string>
 				<string>720DC50427A51A6500DFF3EC</string>
 				<string>72E6D9712C04DE1A005496E4</string>
+				<string>72C6F2DD303BE80200D39EF2</string>
 				<string>72526BE62EF3349D005791ED</string>
 				<string>72AC6B2E1B9B218C00F62325</string>
 				<string>C23E885B1BE7B24F0050BB73</string>
@@ -1272,6 +1261,7 @@
 				<string>722545B626805FF80036465C</string>
 				<string>723414172EBFB482009727E0</string>
 				<string>7202DC9A269ABD3500737EC4</string>
+				<string>72C6F2DB303BE56100D39EF2</string>
 				<string>5F1510A21C96E591006E1629</string>
 				<string>729F7EAC27366353004592DC</string>
 			</array>
@@ -1314,6 +1304,8 @@
 				<string>F8761EB21ADC50EB000C9034</string>
 				<string>726FC0352C1E787A00177986</string>
 				<string>726FC0372C1E96AA00177986</string>
+				<string>72C6F2D8303BE56100D39EF2</string>
+				<string>72C6F2DC303BE80200D39EF2</string>
 				<string>72EB735E29BE981300FBCEE7</string>
 				<string>72EB736029BEB36100FBCEE7</string>
 				<string>726B20602CF4F1D300E6F7DB</string>
@@ -1912,26 +1904,6 @@
 			<string>Autoupdate</string>
 			<key>sourceTree</key>
 			<string>&lt;group&gt;</string>
-		</dict>
-		<key>55C14BD8136EF00C00649790</key>
-		<dict>
-			<key>fileEncoding</key>
-			<string>4</string>
-			<key>isa</key>
-			<string>PBXFileReference</string>
-			<key>lastKnownFileType</key>
-			<string>file.xib</string>
-			<key>path</key>
-			<string>SUStatus.xib</string>
-			<key>sourceTree</key>
-			<string>&lt;group&gt;</string>
-		</dict>
-		<key>55C14BEF136EF21700649790</key>
-		<dict>
-			<key>fileRef</key>
-			<string>55C14BD8136EF00C00649790</string>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
 		</dict>
 		<key>55C14F04136EF6DB00649790</key>
 		<dict>
@@ -2736,7 +2708,6 @@
 				<string>14652F8219A9746000959E44</string>
 				<string>7267E5F81D3D91A800D1BF90</string>
 				<string>7267E5F71D3D919600D1BF90</string>
-				<string>72BEBFEF1D7287570019146B</string>
 				<string>7267E5ED1D3D912E00D1BF90</string>
 				<string>72316BD41E0DB37E0039EFD9</string>
 				<string>7210C7681B9A9A1500EB90AC</string>
@@ -2898,7 +2869,6 @@
 				<string>72C56E1E2F04AC890005A484</string>
 				<string>72A4A23F1BB6567D00E7820D</string>
 				<string>5AF6C74C1AEA40760014A3AB</string>
-				<string>72BEBFEE1D7287560019146B</string>
 				<string>7210C7671B9A9A1500EB90AC</string>
 				<string>5A5DD400249585E70045EB3E</string>
 				<string>14950074195FDF5900BC5B5B</string>
@@ -3598,6 +3568,7 @@
 				<string>72E45CFC1B641961005C701A</string>
 				<string>725F97A61C8B304D00265BE4</string>
 				<string>723ABE02259A9E9E00BDB4FA</string>
+				<string>723F25FE2E75F76400462999</string>
 				<string>72F0EC45278A55CA002A876A</string>
 				<string>72E45CF81B640DAE005C701A</string>
 			</array>
@@ -3820,6 +3791,7 @@
 				<string>72E45CF51B640DAE005C701A</string>
 				<string>72E45CF61B640DAE005C701A</string>
 				<string>61B5F90409C4CEE200B25A18</string>
+				<string>723F25FD2E75F76400462999</string>
 				<string>72F0EC44278A55CA002A876A</string>
 			</array>
 			<key>isa</key>
@@ -5557,6 +5529,7 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 				<string>72D954801CBACC35006F28BD</string>
 				<string>72D954851CBAD4AE006F28BD</string>
 				<string>72D954821CBAD34F006F28BD</string>
+				<string>72C4E01F30340BE400DAF61C</string>
 				<string>72D954841CBAD418006F28BD</string>
 				<string>72EB87E91CB8798800C37F42</string>
 				<string>722194511D3BF987004C34FF</string>
@@ -7158,6 +7131,24 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 		<dict>
 			<key>fileRef</key>
 			<string>723EDC3E26885A8E000BCBA4</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>723F25FD2E75F76400462999</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>folder.iconcomposer.icon</string>
+			<key>path</key>
+			<string>AppIcon.icon</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>723F25FE2E75F76400462999</key>
+		<dict>
+			<key>fileRef</key>
+			<string>723F25FD2E75F76400462999</string>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>
@@ -12586,25 +12577,27 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>
-		<key>72BEBFEE1D7287560019146B</key>
+		<key>72C4E01F30340BE400DAF61C</key>
 		<dict>
-			<key>fileEncoding</key>
-			<string>4</string>
 			<key>isa</key>
 			<string>PBXFileReference</string>
 			<key>lastKnownFileType</key>
-			<string>sourcecode.swift</string>
+			<string>sourcecode.c.h</string>
 			<key>path</key>
-			<string>SUSpotlightImporterTest.swift</string>
+			<string>SPUInstallerProgressLocalizedStrings.h</string>
 			<key>sourceTree</key>
 			<string>&lt;group&gt;</string>
 		</dict>
-		<key>72BEBFEF1D7287570019146B</key>
+		<key>72C4E02030340C2B00DAF61C</key>
 		<dict>
-			<key>fileRef</key>
-			<string>72BEBFEE1D7287560019146B</string>
 			<key>isa</key>
-			<string>PBXBuildFile</string>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>text.script.python</string>
+			<key>path</key>
+			<string>generate_progress_tool_localizations.py</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
 		</dict>
 		<key>72C56E042EFB45B10005A484</key>
 		<dict>
@@ -12788,6 +12781,42 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 		<dict>
 			<key>fileRef</key>
 			<string>72C56E212F04C28B0005A484</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>72C6F2D8303BE56100D39EF2</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>file</string>
+			<key>path</key>
+			<string>SparkleTestCodeSignApp.license.no-text.dmg</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>72C6F2DB303BE56100D39EF2</key>
+		<dict>
+			<key>fileRef</key>
+			<string>72C6F2D8303BE56100D39EF2</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>72C6F2DC303BE80200D39EF2</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>file</string>
+			<key>path</key>
+			<string>SparkleTestCodeSignApp.license.large-formatted-multi-lang-text.dmg</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>72C6F2DD303BE80200D39EF2</key>
+		<dict>
+			<key>fileRef</key>
+			<string>72C6F2DC303BE80200D39EF2</string>
 			<key>isa</key>
 			<string>PBXBuildFile</string>
 		</dict>
@@ -13741,13 +13770,6 @@ touch "$DERIVED_FILE_DIR/link-tools.stamp"
 					<string>RemoveHeadersOnCopy</string>
 				</array>
 			</dict>
-		</dict>
-		<key>72EB87EC1CB8887E00C37F42</key>
-		<dict>
-			<key>fileRef</key>
-			<string>55C14BD8136EF00C00649790</string>
-			<key>isa</key>
-			<string>PBXBuildFile</string>
 		</dict>
 		<key>72EE17FA26D1CBC000C58B19</key>
 		<dict>
@@ -16620,7 +16642,7 @@ python3 "$SRCROOT/../../buildbox/sparkle2/prepare.py" "$DERIVED_FILE_DIR"
 				<string>72045CE426FEE708004F96E5</string>
 				<string>720C192827127A3800740C8E</string>
 				<string>720B4C2325EBFAFD005A0592</string>
-				<string>146EC84E19A68CF8004A50C5</string>
+				<string>72C4E02030340C2B00DAF61C</string>
 			</array>
 			<key>isa</key>
 			<string>PBXGroup</string>

@@ -1,11 +1,12 @@
 import Cocoa
+import IdentifiedEquatable
 
 import Postbox
 import TelegramCore
 import Colors
 
 
-public final class VideoMediaResourceAdjustments: PostboxCoding, Equatable {
+public final class VideoMediaResourceAdjustments: PostboxCoding, ValueEquatable {
     let data: MemoryBuffer
     let digest: MemoryBuffer
     
@@ -24,7 +25,8 @@ public final class VideoMediaResourceAdjustments: PostboxCoding, Equatable {
         encoder.encodeBytes(self.digest, forKey: "h")
     }
     
-    public static func ==(lhs: VideoMediaResourceAdjustments, rhs: VideoMediaResourceAdjustments) -> Bool {
+    public func isValueEqual(to rhs: VideoMediaResourceAdjustments) -> Bool {
+        let lhs = self
         return lhs.data == rhs.data && lhs.digest == rhs.digest
     }
 }

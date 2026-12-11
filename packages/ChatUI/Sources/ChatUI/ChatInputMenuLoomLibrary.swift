@@ -132,7 +132,7 @@ final class ChatInputMenuLoomHost {
             (item.itemImage?(theme.colors.text, item) as? AppMenuAnimatedImage)?.localSticker.rawValue
         }, spans: { InputDataUI.LoomContextMenuRecords.spans($0, emoji: InlineStickerItem.loomEmojiId) }, custom: { [weak avatars] item in
             guard let item = item as? ContextSendAsMenuItem else { return nil }
-            return ChatInputMenuLoomHost.sendAsRecord(item, avatars: avatars)
+            return ChatInputMenuLoomHost.sendAsData(item, avatars: avatars)
         })
         let libraries = LoomLibraries([LoomTelegramLibraries.chatInputMenu])
         libraries.implementAction("chatInputMenu.pick") { [weak bridge] args, _ in
@@ -149,15 +149,19 @@ final class ChatInputMenuLoomHost {
         self.avatars = avatars
     }
 
-    static func sendAsRecord(_ item: ContextSendAsMenuItem, avatars: ChatInputSendAsAvatars?) -> [String: Value] {
+    static func sendAsData(_ item: ContextSendAsMenuItem, avatars: ChatInputSendAsAvatars?) -> [String: Value] {
         let peer = item.peer.peer._asPeer()
         avatars?.update(peer)
         return [
             "title": .string(item.title),
-            "avatar": .string(ChatInputSendAsAvatars.name(peer.id)),
-            "status": .string(ContextSendAsMenuItem.status(item.peer)),
-            "ring": .bool(item.isSelected),
-            "lock": .bool(item.peer.isPremiumRequired && !item.context.isPremium),
+            "sendAsAvatar": .string(ChatInputSendAsAvatars.name(peer.id)),
+            "isUser": .bool(peer.isUser),
+            "isGroup": .bool(peer.isGroup),
+            "isSupergroup": .bool(peer.isSupergroup),
+            "subscribers": item.peer.subscribers.map { .int(Int($0)) } ?? .null,
+            "selected": .bool(item.isSelected),
+            "requiresPremium": .bool(item.peer.isPremiumRequired),
+            "isPremium": .bool(item.context.isPremium),
         ]
     }
 

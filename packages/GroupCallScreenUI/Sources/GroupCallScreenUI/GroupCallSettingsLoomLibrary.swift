@@ -6,9 +6,8 @@ import TelegramCore
 import Postbox
 import InAppSettings
 import HotKey
-import AlertsUI
+import BasicAlerts
 import CallCaptions
-import CallsUI
 import InputDataUI
 import ShortPeerRow
 import TelegramCallsCore
@@ -30,7 +29,7 @@ public enum GroupCallSettingsLoomLibrary {
             context.theme.colors["purple"] = GroupCallTheme.purple.cgColor
             let fallback = context.theme.images
             let avatar = TelegramThemeHooks.shared.image(.iconGroupCallRecordAvatar1)._cgImage
-            let inactiveLevelBar = CallSettingsLoom.levelBar(GroupCallTheme.grayStatusColor)
+            let inactiveLevelBar = GroupCallScreenUIHooks.shared.makeCallLevelBarImage(GroupCallTheme.grayStatusColor)
             context.theme.images = { name in
                 switch name {
                 case "icon.callLevelOff": return inactiveLevelBar
@@ -74,13 +73,23 @@ public enum GroupCallSettingsLoomLibrary {
             "mutedByDefault": muted,
             "messagesEnabled": call.messagesEnabled.map { .record(["canChange": .bool($0.canChange), "isEnabled": .bool($0.isEnabled)]) } ?? .null,
             "joinAs": .string(String(joinAs.toInt64())),
-            "account": GroupCallDisplayAsLoomLibrary.peerRecord(accountPeer, subscribers: nil),
-            "peers": list.map { .list($0.map { GroupCallDisplayAsLoomLibrary.peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) }) } ?? .null,
+            "account": peerRecord(accountPeer, subscribers: nil),
+            "peers": list.map { .list($0.map { peerRecord($0.peer._asPeer(), subscribers: $0.subscribers) }) } ?? .null,
             "mode": .string(mode(settings.mode)),
             "shortcut": settings.pushToTalk.map { .string($0.string) } ?? .null,
             "noise": .bool(settings.noiseSuppression),
             "permission": permission.map { .bool($0) } ?? .null,
             "credentials": credentials.map { .record(["keyLength": .int($0.streamKey.count), "revision": .int(revision)]) } ?? .null,
+        ])
+    }
+
+    private static func peerRecord(_ peer: Peer, subscribers: Int32?) -> Value {
+        .record([
+            "id": .string(String(peer.id.toInt64())),
+            "title": .string(peer.displayTitle),
+            "avatar": .string(LoomPeerAvatars.name(peer.id)),
+            "kind": .string(peer.isChannel ? "channel" : (peer.isSupergroup || peer.isGroup ? "group" : "")),
+            "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
         ])
     }
 

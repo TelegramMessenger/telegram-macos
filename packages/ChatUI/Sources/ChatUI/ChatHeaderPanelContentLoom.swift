@@ -77,40 +77,15 @@ struct ChatPinnedParticlesLayout: Equatable {
     static let size = NSMakeSize(2, 30)
 
     let count: Int
-    let selectedIndex: Int
     let itemHeight: CGFloat
     let listHeight: CGFloat
-    let listY: CGFloat
-    let dotY: CGFloat
 
-    init(count: Int, selectedIndex: Int, size: NSSize = ChatPinnedParticlesLayout.size) {
-        let count = max(1, count)
-        var itemHeight: CGFloat = 12
-        if count <= 3 {
-            itemHeight = floor((size.height - (CGFloat(count - 1) * size.width)) / CGFloat(count))
-        }
-        let listHeight = itemHeight * CGFloat(count) + size.width * CGFloat(count - 1)
-        let itemPos = floor((itemHeight * CGFloat(selectedIndex)) + (CGFloat(selectedIndex) * size.width))
-        let maxDifference = -(listHeight - size.height)
-        var pos: CGFloat = 0
-        if count > 3 {
-            let topDifference = itemPos + itemHeight - size.height
-            pos = max(min(0, -topDifference - ((size.height - itemHeight) / 2)), maxDifference)
-        }
-        let selected: CGFloat
-        if pos == 0 {
-            selected = itemPos
-        } else if pos == maxDifference {
-            selected = size.height - itemHeight
-        } else {
-            selected = (size.height - itemHeight) / 2
-        }
-        self.count = count
-        self.selectedIndex = selectedIndex
-        self.itemHeight = itemHeight
-        self.listHeight = listHeight
-        self.listY = size.height - (pos + listHeight)
-        self.dotY = size.height - (selected + itemHeight)
+    init(count: Int) {
+        self.count = max(1, count)
+        let size = Self.size
+        let gaps = CGFloat(self.count - 1) * size.width
+        self.itemHeight = self.count <= 3 ? floor((size.height - gaps) / CGFloat(self.count)) : 12
+        self.listHeight = itemHeight * CGFloat(self.count) + gaps
     }
 
     static func particle(_ itemSize: NSSize, color: NSColor) -> CGImage? {
@@ -145,12 +120,14 @@ final class ChatPinnedParticlesContent {
     private var key: Key?
     private var list: CGImage?
     private var dot: CGImage?
-    private(set) var layout = ChatPinnedParticlesLayout(count: 1, selectedIndex: 0)
+    private var layout = ChatPinnedParticlesLayout(count: 1)
+    private var selectedIndex = 0
     private var animated = false
     var color: NSColor = theme.colors.text
 
     func update(count: Int, selectedIndex: Int, animated: Bool) {
-        layout = ChatPinnedParticlesLayout(count: count, selectedIndex: selectedIndex)
+        layout = ChatPinnedParticlesLayout(count: count)
+        self.selectedIndex = selectedIndex
         self.animated = animated
     }
 
@@ -169,12 +146,12 @@ final class ChatPinnedParticlesContent {
         ]) ?? ["", ""]
         return .record(LoomRecord([
             "list": .string(names[0]),
-            "listY": .double(Double(layout.listY)),
             "listH": .double(Double(layout.listHeight)),
             "dot": .string(names[1]),
-            "dotY": .double(Double(layout.dotY)),
             "dotH": .double(Double(layout.itemHeight)),
-            "duration": .double(animated ? 0.4 : 0),
+            "count": .int(layout.count),
+            "index": .int(selectedIndex),
+            "animated": .bool(animated),
         ]))
     }
 }
@@ -299,22 +276,15 @@ final class ChatPromoContent {
             lineKey = (layout.height, hex)
         }
         let lineName = images?.names([ChatHeaderClusterButton(id: "promo:line", image: line, label: "", value: "")]).first ?? ""
-        let inner = max(0, width - ChatPromoContentLayout.leftInset - ChatPromoContentLayout.rightInset)
         return .record(LoomRecord([
-            "drawn": .bool(true),
             "boxW": .double(Double(max(0, width))),
             "boxH": .double(Double(layout.height)),
             "boxY": .double(Double(layout.boxY)),
             "bg": .string(ChatHeaderPanelContent.hex(main.withAlphaComponent(0.1))),
             "line": .string(lineName),
             "header": ChatHeaderPanelContent.spans(layout.header.attributedString, emojis: &emojis),
-            "headerX": .double(Double(ChatPromoContentLayout.leftInset)),
-            "headerY": .double(2),
-            "headerW": .double(Double(inner)),
+            "headerHeight": .double(Double(layout.header.layoutSize.height)),
             "message": ChatHeaderPanelContent.spans(layout.message.attributedString, emojis: &emojis),
-            "messageX": .double(Double(ChatPromoContentLayout.leftInset)),
-            "messageY": .double(Double(layout.header.layoutSize.height + 2)),
-            "messageW": .double(Double(inner)),
         ]))
     }
 }
@@ -336,19 +306,17 @@ enum ChatBotAdPhotoState: Equatable {
         }
     }
 
-    var progress: String {
+    var record: Value {
         switch self {
-        case .remote: return "remote"
-        case .fetching: return "fetching"
-        case .none, .local: return ""
+        case .none:
+            return .record(["kind": .string("none")])
+        case .remote:
+            return .record(["kind": .string("remote")])
+        case let .fetching(progress):
+            return .record(["kind": .string("fetching"), "fraction": .double(Double(progress))])
+        case .local:
+            return .record(["kind": .string("local")])
         }
-    }
-
-    var value: Double {
-        if case let .fetching(progress) = self {
-            return Double(progress)
-        }
-        return 0
     }
 }
 
@@ -361,7 +329,7 @@ final class ChatBotAdContent {
     private var photoKey: String?
     private(set) var photo: TelegramMediaImage?
     private(set) var state: ChatBotAdPhotoState = .none
-    private var animatesState = false
+    private var statusIsUpdate = false
     private let statusDisposable = MetaDisposable()
     private let fetchDisposable = MetaDisposable()
     var stateChanged: (() -> Void)?
@@ -402,7 +370,7 @@ final class ChatBotAdContent {
         statusDisposable.set((chatMessagePhotoStatus(account: account, photo: image) |> deliverOnMainQueue).start(next: { [weak self] status in
             guard let self else { return }
             let state = ChatBotAdPhotoState(status)
-            self.animatesState = !first
+            self.statusIsUpdate = !first
             first = false
             guard state != self.state else { return }
             self.state = state
@@ -442,13 +410,9 @@ final class ChatBotAdContent {
         let fields: [String: Value] = [
             "drawn": .bool(true),
             "text": text(botAd.text),
-            "textMax": .double(Double(max(botAd.text.layoutSize.width, botAd.text.constrainedWidth))),
-            "textY": .double(Double(10 + botAd.adHeader.layoutSize.height + 4 + botAd.header.layoutSize.height + 4)),
             "photo": .string(photoKey.map(LoomMediaImages.name) ?? ""),
-            "progress": .string(state.progress),
-            "progressValue": .double(state.value),
-            "progressAnimated": .bool(animatesState),
-            "progressBg": .string(ChatHeaderPanelContent.hex(.blackTransparent)),
+            "photoStatus": state.record,
+            "photoStatusIsUpdate": .bool(statusIsUpdate),
         ]
         return fields
     }

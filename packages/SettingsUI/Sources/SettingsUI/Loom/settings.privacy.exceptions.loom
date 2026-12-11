@@ -11,6 +11,19 @@ state data = ["ready": false, "items": []] from privacyExceptions.list()
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit"]]
 
+func groupDigits(digits) {
+    let split = count(digits) - 3
+    return split <= 0 ? digits : groupDigits(substring(digits, 0, split)) + " " + substring(digits, split)
+}
+
+func groupedMemberStatus(members) {
+    let digits = str(members)
+    return replace(l10nPlural("PrivacySettings.GroupMembersCount", members), digits, groupDigits(digits))
+}
+
+func memberStatus(members) = members == nil ? "" : members < 1000
+    ? l10nPlural("PrivacySettings.GroupMembersCount", members) : groupedMemberStatus(members)
+
 on barButton(id) {
     if id == "edit" {
         editing = !editing
@@ -36,7 +49,7 @@ SettingsScreen {
                 List(spacing: 0) {
                     for p, i in data.items key p.id {
                         if i > 0 { RowSeparator(inset: editing ? 92 : 54) }
-                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: p.status, height: 44, photo: 30, deleting: editing)
+                        PeerRow(id: p.id, avatar: p.avatar, title: p.title, status: memberStatus(p.participantCount), height: 44, photo: 30, deleting: editing)
                     }
                 }
             }

@@ -100,8 +100,14 @@ func sendMenuItems() = (session.canSendSilent ? [["id": "silent", "title": l10n(
     + (session.canScheduleInMenu
         ? [["id": "schedule", "title": l10n(session.isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]]
             + (!session.isSelfChat && session.canScheduleWhenOnline ? [["id": "online", "title": l10n("Chat.Send.SendWhenOnline"), "icon": "menu_online"]] : [])
-            + [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]]
+            + (session.canSpoiler ? [["id": "spoiler", "title": l10n("PreviewSender.SendAsSpoiler"), "icon": "menu_send_spoiler"]] : [])
         : [])
+
+func attachmentMenuItems(attachment) = [[
+    "id": attachment.id,
+    "title": l10n(attachment.spoiler ? "PreviewSender.SpoilerTooltip.Disable" : "PreviewSender.SpoilerTooltip.Enable"),
+    "icon": "menu_send_spoiler"
+]]
 
 on change(name) {
     if name == "session" {
@@ -173,6 +179,19 @@ on sendMenuPicked(choice) {
     } else if choice == "spoiler" {
         emit("send", false, "", true, "sendMenu")
     }
+}
+
+on attachmentMenu(key, x, y) {
+    if session.canSpoiler && !session.isPreparing {
+        let attachment = previewSender.attachmentAt(key, x, y)
+        if attachment != nil && attachment.canSpoiler {
+            ui.menu("attachmentPicked", attachmentMenuItems(attachment))
+        }
+    }
+}
+
+on attachmentPicked(id) {
+    previewSender.toggleAttachmentSpoiler(id)
 }
 
 on enterPressed(via) {
@@ -272,18 +291,24 @@ on discardConfirmed() {
 }
 
 ZStack {
+    Media("previewSender.dropzone").fillWidth().fillHeight().hitThrough().aboveNatives().id("dropzone")
     ScrollView {
         VStack(spacing: 0) {
             if session.singlePhoto {
                 let row = session.rows[0]
-                Media("previewSender.photo:" + row.key).fillWidth().frame(height: row.height).id("row." + row.id)
+                Media("previewSender.photo:" + row.key)
+                    .fillWidth()
+                    .frame(height: row.height)
+                    .onMenu { emit("attachmentMenu", row.key, x, y) }
+                    .id("row." + row.id)
             } else {
                 Spacer().frame(height: 44)
-                if count(session.rows) > 1 {
+                if count(session.rows) > 1 && !(session.mode == "media" && session.isCollage) {
                     for row in session.rows key row.id {
                         Media("previewSender.row:" + row.key)
                             .fillWidth()
                             .frame(height: row.height)
+                            .onMenu { emit("attachmentMenu", row.key, x, y) }
                             .id("row." + row.id)
                     }.onMove {
                         if from != to {
@@ -295,6 +320,7 @@ ZStack {
                         Media("previewSender.row:" + row.key)
                             .fillWidth()
                             .frame(height: row.height)
+                            .onMenu { emit("attachmentMenu", row.key, x, y) }
                             .id("row." + row.id)
                     }
                 }
@@ -421,5 +447,4 @@ ZStack {
         }
     }.fillWidth().alignSelf(.bottom).id("composerContainer")
 
-    Media("previewSender.dropzone").fillWidth().fillHeight().hitThrough().aboveNatives().id("dropzone")
 }.fillWidth().fillHeight().background(.card)

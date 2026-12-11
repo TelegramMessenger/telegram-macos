@@ -10,7 +10,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InlineStickerLayer
-import StarsUI
 import InputDataUI
 
 struct GiftCraftingInlineText {
@@ -42,7 +41,7 @@ struct GiftCraftingInlineText {
 }
 
 enum GiftCraftingAreaText {
-    static func giftName(_ data: GiftCraftingAreaData) -> String? {
+    static func giftName(_ data: GiftCraftingAreaInput) -> String? {
         if let firstGift = data.selectedSlots.compactMap({ $0 }).first, let unique = firstGift.gift.unique {
             return "\(unique.title) #\(unique.number)"
         }
@@ -53,7 +52,7 @@ enum GiftCraftingAreaText {
         .initialize(string: L.starGift.craftTitle, color: .white, font: .medium(.title))
     }
 
-    static func description(_ data: GiftCraftingAreaData) -> GiftCraftingInlineText {
+    static func description(_ data: GiftCraftingAreaInput) -> GiftCraftingInlineText {
         let attributed = NSMutableAttributedString()
         attributed.append(string: L.starGift.craftDescription(clown_space, giftName(data) ?? "gift"), color: NSColor.white.withAlphaComponent(0.7), font: .normal(.text))
         if let giftFile = data.giftFile {
@@ -63,7 +62,7 @@ enum GiftCraftingAreaText {
         return GiftCraftingInlineText(attributed)
     }
 
-    static func variants(_ data: GiftCraftingAreaData) -> GiftCraftingInlineText {
+    static func variants(_ data: GiftCraftingAreaInput) -> GiftCraftingInlineText {
         let attributed = NSMutableAttributedString()
         attributed.append(string: L.starGift.craftViewAllModels(clown_space), color: .white, font: .medium(.short))
         if let giftFile = data.giftFile {
@@ -140,7 +139,7 @@ struct GiftCraftingAreaLayout {
     struct Chance {
         let index: Int
         let isBackdrop: Bool
-        let indicator: GiftCraftChanceIndicator
+        let indicator: GiftCraftingChanceBadge
         let origin: CGPoint
         let pillSize: CGSize
     }
@@ -156,7 +155,7 @@ struct GiftCraftingAreaLayout {
     let chevronOrigin: CGPoint
     let craftY: CGFloat
 
-    static func make(data: GiftCraftingAreaData, width: CGFloat) -> GiftCraftingAreaLayout {
+    static func make(data: GiftCraftingAreaInput, width: CGFloat) -> GiftCraftingAreaLayout {
         let description = GiftCraftingAreaText.description(data)
         let variants = GiftCraftingAreaText.variants(data)
         let descriptionLayout = description.shape(width: width - 40)

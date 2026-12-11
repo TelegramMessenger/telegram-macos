@@ -4,17 +4,18 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import SwiftSignalKit
-import TelegramCore
 import TGUIKit
 
 public enum VCardLoomLibrary {
-    static func title(_ contact: TelegramMediaContact) -> String {
-        contact.firstName.isEmpty ? contact.lastName : "\(contact.firstName) \(contact.lastName)"
-    }
-
     public static func install(_ libraries: LoomLibraries) {
         libraries.implement("vcard.displayText") { args in
             .string(args[0].text.trimmed.fullTrimmed)
+        }
+        libraries.implementAction("vcard.setTitle") { args, call in
+            guard let view = call.origin as? NSView, let screen = LoomScreenController.owner(of: view),
+                  screen.screenId == "chat.vcard", let title = args.first?.asString else { return }
+            screen.titleText = title
+            screen.hostModal?.modal?.updateHeader(animated: false)
         }
         libraries.implementAction("vcard.copy") { args, _ in
             copyToClipboard(args[0].text)
@@ -67,7 +68,7 @@ public enum VCardLoomLibrary {
                 .record([
                     "id": .string(field.identifier),
                     "kind": .string(field.kind.rawValue),
-                    "label": .string(field.label ?? ""),
+                    "label": field.label.map(Value.string) ?? .null,
                     "value": .string(field.value),
                 ])
             }),

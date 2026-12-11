@@ -4,48 +4,6 @@ import SwiftSignalKit
 import ColorPalette
 import IdentifiedEquatable
 
-private func combineIntersectingRectangles(_ rectangles: [TextViewBlockQuote]) -> [TextViewBlockQuote] {
-    
-    if rectangles.isEmpty {
-        return []
-    } else if rectangles.count == 1 {
-        return rectangles
-    }
-    var result: [TextViewBlockQuote] = []
-    var big: TextViewBlockQuote = rectangles[0]
-    
-    var max_w: CGFloat = big.frame.width
-    
-    for i in 1 ..< rectangles.count {
-        let current: TextViewBlockQuote = rectangles[i]
-        if current.id == big.id && current.frame.intersects(big.frame) {
-            big.frame = big.frame.union(current.frame)
-            if i == rectangles.count - 1 {
-                result.append(big)
-            }
-        } else {
-            result.append(big)
-            if i == rectangles.count - 1 {
-                result.append(rectangles[i])
-            } else {
-                big = rectangles[i]
-            }
-        }
-        max_w = max(max_w, current.frame.width)
-    }
-
-    for value in result {
-        value.frame = CGRect(origin: value.frame.origin, size: NSMakeSize(max_w, value.frame.height))
-    }
-    
-    return result
-}
-
-
-
-
-
-
 public struct TextInputAttributes {
     public static let bold = NSAttributedString.Key(rawValue: "Attribute__Bold")
     public static let italic = NSAttributedString.Key(rawValue: "Attribute__Italic")
@@ -112,44 +70,6 @@ private func codeCopyIcon(_ color: NSColor) -> CGImage? {
     return image
 }
 
-private func fillBlockBackgroundOnClearedArea(_ ctx: CGContext, frame: CGRect, radius: CGFloat, color: CGColor) {
-    let ctm = ctx.ctm
-    let deviceFrame = frame.applying(ctm)
-    let scale = max(abs(ctm.a), abs(ctm.d))
-    let inset = radius * scale + 1
-    let innerMinX = ceil(deviceFrame.minX + inset)
-    let innerMinY = ceil(deviceFrame.minY + inset)
-    let innerMaxX = floor(deviceFrame.maxX - inset)
-    let innerMaxY = floor(deviceFrame.maxY - inset)
-    let path = CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
-    ctx.setFillColor(color)
-    guard ctm.b == 0, ctm.c == 0, ctm.a == ctm.a.rounded(), ctm.d == ctm.d.rounded(), innerMaxX > innerMinX, innerMaxY > innerMinY else {
-        ctx.addPath(path)
-        ctx.fillPath()
-        return
-    }
-    let inner = CGRect(x: innerMinX, y: innerMinY, width: innerMaxX - innerMinX, height: innerMaxY - innerMinY)
-    let outer = CGRect(x: floor(deviceFrame.minX), y: floor(deviceFrame.minY), width: ceil(deviceFrame.maxX) - floor(deviceFrame.minX), height: ceil(deviceFrame.maxY) - floor(deviceFrame.minY))
-    let inverse = ctm.inverted()
-    let strips = [
-        CGRect(x: outer.minX, y: outer.minY, width: outer.width, height: inner.minY - outer.minY),
-        CGRect(x: outer.minX, y: inner.maxY, width: outer.width, height: outer.maxY - inner.maxY),
-        CGRect(x: outer.minX, y: inner.minY, width: inner.minX - outer.minX, height: inner.height),
-        CGRect(x: inner.maxX, y: inner.minY, width: outer.maxX - inner.maxX, height: inner.height)
-    ]
-    ctx.saveGState()
-    ctx.setBlendMode(.copy)
-    ctx.fill(inner.applying(inverse))
-    ctx.restoreGState()
-    for strip in strips where strip.width > 0 && strip.height > 0 {
-        ctx.saveGState()
-        ctx.clip(to: strip.applying(inverse))
-        ctx.addPath(path)
-        ctx.fillPath()
-        ctx.restoreGState()
-    }
-}
-
 private let quoteIcon: CGImage = {
     return NSImage(named: "Icon_Quote")!.precomposed(flipVertical: false)
 }()
@@ -205,8 +125,8 @@ public final class TextViewBlockQuote {
     public var colors: PeerNameColors.Colors
     public var isCode: Bool
     public var header: (TextNodeLayout, TextNode)?
-    let id: Int
-    init(id: Int, frame: CGRect, range: NSRange, colors: PeerNameColors.Colors, isCode: Bool, header: (TextNodeLayout, TextNode)?) {
+    fileprivate let id: Int
+    fileprivate init(id: Int, frame: CGRect, range: NSRange, colors: PeerNameColors.Colors, isCode: Bool, header: (TextNodeLayout, TextNode)?) {
         self.id = id
         self.frame = frame
         self.range = range
@@ -252,7 +172,7 @@ public final class TextViewBlockQuoteData: NSObject {
         TextViewBlockQuote(id: id, frame: frame, range: range, colors: colors, isCode: isCode, header: header)
     }
 
-    var headerInset: CGFloat {
+    fileprivate var headerInset: CGFloat {
         if header != nil {
             return 20
         } else {
@@ -260,7 +180,7 @@ public final class TextViewBlockQuoteData: NSObject {
         }
     }
     
-    var minimumHeaderSize: CGFloat {
+    fileprivate var minimumHeaderSize: CGFloat {
         if let header = header {
             return header.0.size.width
         } else {
@@ -769,7 +689,7 @@ public final class TextViewInteractions {
     }
 }
 
-struct TextViewStrikethrough {
+private struct TextViewStrikethrough {
     let color: NSColor
     let frame: NSRect
     init(color: NSColor, frame: NSRect) {
@@ -778,7 +698,7 @@ struct TextViewStrikethrough {
     }
 }
 
-struct TextViewUnderline {
+private struct TextViewUnderline {
     let color: NSColor
     let frame: NSRect
     init(color: NSColor, frame: NSRect) {
@@ -794,9 +714,9 @@ public final class TextViewLine {
     fileprivate let lineRange: NSRange
     public var penFlush: CGFloat
     public let isRTL: Bool
-    let isBlocked: Bool
-    let strikethrough:[TextViewStrikethrough]
-    let underlines:[TextViewUnderline]
+    private let isBlocked: Bool
+    fileprivate let strikethrough:[TextViewStrikethrough]
+    fileprivate let underlines:[TextViewUnderline]
     fileprivate let embeddedItems:[TextViewEmbeddedItem]
     fileprivate init(line: CTLine, frame: CGRect, range: NSRange, lineRange: NSRange, penFlush: CGFloat, isBlocked: Bool = false, isRTL: Bool = false, strikethrough: [TextViewStrikethrough] = [], underlines: [TextViewUnderline] = [], embeddedItems:[TextViewEmbeddedItem] = []) {
         self.line = line
@@ -1044,7 +964,7 @@ public final class TextViewLayout : ValueEquatable {
         return lines[lines.count - 1].frame.width
     }
     
-    func calculateLayout(isBigEmoji: Bool = false, lineSpacing: CGFloat? = nil, saveRTL: Bool = false) -> Void {
+    private func calculateLayout(isBigEmoji: Bool = false, lineSpacing: CGFloat? = nil, saveRTL: Bool = false) -> Void {
         self.isBigEmoji = isBigEmoji
         isPerfectSized = true
         
@@ -1615,6 +1535,42 @@ public final class TextViewLayout : ValueEquatable {
             
         }
         
+        func combineIntersectingRectangles(_ rectangles: [TextViewBlockQuote]) -> [TextViewBlockQuote] {
+            if rectangles.isEmpty {
+                return []
+            } else if rectangles.count == 1 {
+                return rectangles
+            }
+            var result: [TextViewBlockQuote] = []
+            var big: TextViewBlockQuote = rectangles[0]
+
+            var max_w: CGFloat = big.frame.width
+
+            for i in 1 ..< rectangles.count {
+                let current: TextViewBlockQuote = rectangles[i]
+                if current.id == big.id && current.frame.intersects(big.frame) {
+                    big.frame = big.frame.union(current.frame)
+                    if i == rectangles.count - 1 {
+                        result.append(big)
+                    }
+                } else {
+                    result.append(big)
+                    if i == rectangles.count - 1 {
+                        result.append(rectangles[i])
+                    } else {
+                        big = rectangles[i]
+                    }
+                }
+                max_w = max(max_w, current.frame.width)
+            }
+
+            for value in result {
+                value.frame = CGRect(origin: value.frame.origin, size: NSMakeSize(max_w, value.frame.height))
+            }
+
+            return result
+        }
+
         self.blockQuotes = combineIntersectingRectangles(self.blockQuotes)
        
         
@@ -2532,8 +2488,7 @@ public final class TextViewLayout : ValueEquatable {
         
         attributedString.enumerateAttribute(TextInputAttributes.quote, in: attributedString.range, using: { value, range, _ in
             if value as? TextViewBlockQuoteData === inBlock {
-                inBlockRange.location = min(range.location, inBlockRange.location)
-                inBlockRange.length += range.length
+                inBlockRange = NSUnionRange(inBlockRange, range)
             }
         })
         
@@ -2634,6 +2589,44 @@ extension TextSelectedRange {
 //}
 
 private func drawTextViewContent(_ layout: TextViewLayout?, in ctx: CGContext, size: NSSize, drawingSize: NSSize, backingScaleFactor: CGFloat, backgroundColor: NSColor = .clear, disableBackgroundDrawing: Bool = true, hasBackground: Bool = false, isSelectable: Bool = false, isKeyWindow: Bool = false, clearExceptRevealed: Bool = false, inAnimation: Bool = false, canDrawBlocks: Bool = true, smoothFonts: Bool = false) -> [(NSRect, NSRange)] {
+    func fillBlockBackgroundOnClearedArea(_ ctx: CGContext, frame: CGRect, radius: CGFloat, color: CGColor) {
+        let ctm = ctx.ctm
+        let deviceFrame = frame.applying(ctm)
+        let scale = max(abs(ctm.a), abs(ctm.d))
+        let inset = radius * scale + 1
+        let innerMinX = ceil(deviceFrame.minX + inset)
+        let innerMinY = ceil(deviceFrame.minY + inset)
+        let innerMaxX = floor(deviceFrame.maxX - inset)
+        let innerMaxY = floor(deviceFrame.maxY - inset)
+        let path = CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        ctx.setFillColor(color)
+        guard ctm.b == 0, ctm.c == 0, ctm.a == ctm.a.rounded(), ctm.d == ctm.d.rounded(), innerMaxX > innerMinX, innerMaxY > innerMinY else {
+            ctx.addPath(path)
+            ctx.fillPath()
+            return
+        }
+        let inner = CGRect(x: innerMinX, y: innerMinY, width: innerMaxX - innerMinX, height: innerMaxY - innerMinY)
+        let outer = CGRect(x: floor(deviceFrame.minX), y: floor(deviceFrame.minY), width: ceil(deviceFrame.maxX) - floor(deviceFrame.minX), height: ceil(deviceFrame.maxY) - floor(deviceFrame.minY))
+        let inverse = ctm.inverted()
+        let strips = [
+            CGRect(x: outer.minX, y: outer.minY, width: outer.width, height: inner.minY - outer.minY),
+            CGRect(x: outer.minX, y: inner.maxY, width: outer.width, height: outer.maxY - inner.maxY),
+            CGRect(x: outer.minX, y: inner.minY, width: inner.minX - outer.minX, height: inner.height),
+            CGRect(x: inner.maxX, y: inner.minY, width: outer.maxX - inner.maxX, height: inner.height)
+        ]
+        ctx.saveGState()
+        ctx.setBlendMode(.copy)
+        ctx.fill(inner.applying(inverse))
+        ctx.restoreGState()
+        for strip in strips where strip.width > 0 && strip.height > 0 {
+            ctx.saveGState()
+            ctx.clip(to: strip.applying(inverse))
+            ctx.addPath(path)
+            ctx.fillPath()
+            ctx.restoreGState()
+        }
+    }
+
     var blockHeaderRects: [(NSRect, NSRange)] = []
     if let layout {
 
@@ -3159,8 +3152,8 @@ open class TextView: Control, NSViewToolTipOwner, ViewDisplayDelegate {
     
     private var blockHeaderRects: [(NSRect, NSRange)] = []
     
-    private var shimmerEffect: ShimmerView?
-    private var shimmerMask: SimpleLayer?
+    @_spi(Shimmer) public var shimmerEffect: View?
+    @_spi(Shimmer) public var shimmerMask: SimpleLayer?
     
     public var selectionWasCleared: Bool = false
 
@@ -4342,60 +4335,6 @@ public extension TextView {
         } else if drawLayer.mask is TextShimmerMaskLayer {
             drawLayer.mask = nil
         }
-    }
-
-    func setIsShimmering(_ value: Bool, animated: Bool) {
-        if value, let blockImage = textLayout?.maskBlockImage.1 {
-            let size = blockImage.size
-            let current: ShimmerView
-            if let view = self.shimmerEffect {
-                current = view
-            } else {
-                current = ShimmerView()
-                self.shimmerEffect = current
-                self.addSubview(current)
-                
-                if animated {
-                    current.layer?.animateAlpha(from: 0, to: 1, duration: 0.2)
-                }
-            }
-            current.update(backgroundColor: .blackTransparent, data: nil, size: size, imageSize: size)
-            current.updateAbsoluteRect(size.bounds, within: size)
-            
-            let frame = self.bounds
-            current.frame = blockImage.backingSize.bounds.offsetBy(dx: frame.minX - 5, dy: frame.minY - 1)
-            
-            if let blockImage = textLayout?.maskBlockImage.1 {
-                if shimmerMask == nil {
-                    shimmerMask = SimpleLayer()
-                }
-                var fr = CATransform3DIdentity
-                fr = CATransform3DTranslate(fr, blockImage.backingSize.width / 2, 0, 0)
-                fr = CATransform3DScale(fr, 1, -1, 1)
-                fr = CATransform3DTranslate(fr, -(blockImage.backingSize.width / 2), 0, 0)
-                
-                shimmerMask?.transform = fr
-                shimmerMask?.contentsScale = 2.0
-                shimmerMask?.contents = blockImage
-                shimmerMask?.frame = CGRect(origin: .zero, size: blockImage.backingSize)
-                current.layer?.mask = shimmerMask
-            } else {
-                self.shimmerMask = nil
-                current.layer?.mask = nil
-            }
-        } else {
-            if let view = self.shimmerEffect {
-                let shimmerMask = self.shimmerMask
-                performSubviewRemoval(view, animated: animated, completed: { [weak shimmerMask] _ in
-                    shimmerMask?.removeFromSuperlayer()
-                })
-                self.shimmerEffect = nil
-                self.shimmerMask = nil
-            }
-        }
-    }
-    func reloadAnimation() {
-        self.shimmerEffect?.reloadAnimation()
     }
 }
 

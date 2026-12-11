@@ -63,11 +63,15 @@ final class WidgetStickersFlowTests: XCTestCase {
         return result
     }
 
-    private func state(mode: String, packs: [String]) -> Value {
+    private func pack(_ id: Int) -> Value {
+        .record(["id": .int(id), "title": .string("Pack \(id)"), "nativeKey": .int(id)])
+    }
+
+    private func state(mode: Int, packs: [Int], randomOrder: [Int]? = nil) -> Value {
         .record([
-            "mode": .string(mode),
-            "packs": .list(packs.map { .record(["id": .string($0), "title": .string("Pack " + $0), "media": .string("widgetStickers:" + $0)]) }),
-            "cellWidth": .double(290 / Double(max(packs.count, 1))),
+            "mode": .int(mode),
+            "packs": .list(packs.map(pack)),
+            "randomOrder": .list((randomOrder ?? Array(packs.indices)).map(Value.int)),
         ])
     }
 
@@ -78,7 +82,7 @@ final class WidgetStickersFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["ready"], .string("data"))
         XCTAssertTrue(texts(in: runtime).contains("Suggest Stickers By Emoji"))
         XCTAssertNil(element("none", in: runtime))
-        calls.update?(state(mode: "installed", packs: ["1", "2", "3"]))
+        calls.update?(state(mode: 2, packs: [1, 2, 3]))
         for text in ["None", "My Sets", "All Sets", "Trending Stickers"] {
             XCTAssertTrue(texts(in: runtime).contains(text), text)
         }
@@ -88,27 +92,29 @@ final class WidgetStickersFlowTests: XCTestCase {
         try tap("installed", in: runtime)
         try tap("all", in: runtime)
         XCTAssertEqual(calls.actions, ["mode:none", "mode:installed", "mode:all"])
-        calls.update?(state(mode: "all", packs: ["1", "2", "3"]))
+        calls.update?(state(mode: 1, packs: [1, 2, 3]))
         XCTAssertEqual(Array(images(in: runtime).prefix(3)), ["widgetStickers.none", "widgetStickers.mysets", "widgetStickers.allsets.active"])
     }
 
     func testPacksAndPreview() throws {
         let calls = Calls()
         let (runtime, _) = try screen(calls)
-        calls.update?(state(mode: "all", packs: ["1", "2", "3"]))
+        calls.update?(state(mode: 1, packs: [1, 2, 3, 4], randomOrder: [1, 0, 2, 3]))
         for id in ["1", "2", "3"] {
             XCTAssertNotNil(element("pack." + id, in: runtime), id)
             XCTAssertTrue(texts(in: runtime).contains("Pack " + id))
         }
-        XCTAssertEqual(images(in: runtime).filter { $0.hasPrefix("widgetStickers:") }, ["widgetStickers:1", "widgetStickers:2", "widgetStickers:3"])
+        XCTAssertNil(element("pack.4", in: runtime))
+        XCTAssertEqual(images(in: runtime).filter { $0.hasPrefix("widgetStickers:") }, ["widgetStickers:2", "widgetStickers:1", "widgetStickers:3"])
         try tap("pack.2", in: runtime)
         XCTAssertEqual(calls.actions, ["preview:2"])
-        calls.update?(state(mode: "all", packs: ["1", "4", "3"]))
+        calls.update?(state(mode: 1, packs: [5]))
+        XCTAssertNotNil(element("pack.2", in: runtime))
+        XCTAssertNil(element("pack.5", in: runtime))
+        XCTAssertTrue(runtime.handle("packAdded", [.string("2"), pack(5)]))
         XCTAssertNil(element("pack.2", in: runtime))
-        XCTAssertNotNil(element("pack.4", in: runtime))
-        calls.update?(state(mode: "all", packs: ["5"]))
         XCTAssertNotNil(element("pack.5", in: runtime))
-        XCTAssertNil(element("pack.1", in: runtime))
+        XCTAssertEqual(images(in: runtime).filter { $0.hasPrefix("widgetStickers:") }, ["widgetStickers:5", "widgetStickers:1", "widgetStickers:3"])
     }
 
     func testTrendingLink() throws {

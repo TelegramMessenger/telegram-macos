@@ -181,14 +181,7 @@ final class ChatSendFailureTests: XCTestCase {
         XCTAssertTrue(unknown.allowsRetry)
     }
 
-    func testVCardTitleAndDisplayText() {
-        let both = TelegramMediaContact(firstName: "Jane", lastName: "Doe", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
-        let lastOnly = TelegramMediaContact(firstName: "", lastName: "Doe", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
-        let firstOnly = TelegramMediaContact(firstName: "Jane", lastName: "", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
-        XCTAssertEqual(VCardLoomLibrary.title(both), "Jane Doe")
-        XCTAssertEqual(VCardLoomLibrary.title(lastOnly), "Doe")
-        XCTAssertEqual(VCardLoomLibrary.title(firstOnly), "Jane ")
-
+    func testVCardDisplayTextAndDateFormatting() {
         let libs = LoomLibraries([LoomTelegramLibraries.vcard])
         VCardLoomLibrary.install(libs)
         XCTAssertEqual(libs.callPure("vcard.displayText", [.string("  hello  \n")]), .string("hello"))

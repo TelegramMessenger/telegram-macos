@@ -645,6 +645,24 @@ final class ChatLoomHistoryModelFlowTests: XCTestCase {
         XCTAssertEqual(surface.focused, [AnyHashable(12)])
     }
 
+    func testPageUpAndPageDownScrollNineTenthsOfTheVisibleHeightAnimated() {
+        let (model, surface) = makeModel(rows: 40)
+        XCTAssertEqual(model.pageScrollOffset, 360)
+        model.scrollPage(up: true)
+        XCTAssertEqual(surface.animations.last?.distance, 360)
+        XCTAssertEqual(surface.animationDurations.last, 0.35)
+        XCTAssertEqual(model.clipBounds.minY, 360)
+        model.scrollPage(up: true)
+        XCTAssertEqual(model.clipBounds.minY, 720)
+        model.scrollPage(up: false)
+        XCTAssertEqual(model.clipBounds.minY, 360)
+        model.scrollPage(up: false)
+        model.scrollPage(up: false)
+        XCTAssertEqual(model.clipBounds.minY, 0)
+        model.contentInsets = NSEdgeInsets(top: 50, left: 0, bottom: 50, right: 0)
+        XCTAssertEqual(model.pageScrollOffset, 270)
+    }
+
     func testAnAnimatedScrollReportsTheDestinationAsTheDocumentOffset() {
         let (model, surface) = makeModel(rows: 40)
         var completed: Bool?

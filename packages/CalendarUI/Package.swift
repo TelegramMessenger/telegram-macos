@@ -10,9 +10,10 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(path: "../CalendarUtils"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
-        .package(name: "TelegramMediaUtils", path: "../TelegramMediaUtils"),
+        .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -22,9 +23,10 @@ let package = Package(
             name: "CalendarUI",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "CalendarUtils", package: "CalendarUtils"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils"),
+                .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

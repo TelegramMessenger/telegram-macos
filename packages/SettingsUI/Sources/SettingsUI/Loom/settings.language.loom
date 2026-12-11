@@ -10,14 +10,58 @@ import language
 import navigate
 import ui
 
-state data = ["ready": false, "current": "", "loading": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoreTitle": "", "codes": []] from language.list()
+state data = ["current": "", "baseLanguage": "", "loading": "", "saved": [], "official": [], "translateChats": false, "premium": false, "ignoredCodes": [], "translationLanguages": []] from language.list()
+state packs = ["official": [], "saved": []]
 state query = ""
 state searchResponding = false
 state focus = ""
 state removing = ""
 
 func matches(pack, text) = text == "" || contains(lower(pack.title), text) || contains(lower(pack.localized), text)
-func ignoreMenu() = map(data.codes, code => ["title": code.title, "id": code.id, "icon": code.checked ? "menu_check_selected" : ""])
+func findTranslationLanguage(code) {
+    let exact = find(data.translationLanguages, language => contains(language.codes, code))
+    let prefix = first(split(code, "-"))
+    let normalized = prefix == "nb" ? "no" : prefix
+    return exact ?? find(data.translationLanguages, language => contains(language.codes, normalized))
+}
+
+func ignoredLanguages() {
+    let ignored = filter(map(data.ignoredCodes, code => findTranslationLanguage(code)), language => language != nil)
+    let base = findTranslationLanguage(data.baseLanguage)
+    return count(ignored) > 0 ? sortBy(ignored, "language") : base == nil ? [] : [base]
+}
+
+func ignoreMenu() {
+    let ignoredNames = map(ignoredLanguages(), "language")
+    let alphabetical = sortBy(data.translationLanguages, "language")
+    let checked = filter(alphabetical, language => contains(ignoredNames, language.language))
+    let unchecked = filter(alphabetical, language => !contains(ignoredNames, language.language))
+    let ordered = checked + unchecked
+    let base = findIndex(ordered, language => contains(language.codes, data.baseLanguage))
+    let languages = base == -1 ? ordered : [ordered[base]] + removeAt(ordered, base)
+    return map(filter(languages, language => first(language.codes) != nil), language =>
+        ["title": language.language, "id": first(language.codes), "icon": contains(ignoredNames, language.language) ? "menu_check_selected" : ""])
+}
+
+func firstPacksByCode(groups, codes) = map(codes, code => first(groups[code]))
+
+func uniquePacks(packs) {
+    let codes = unique(map(packs, "code"))
+    return count(codes) == count(packs) ? packs : firstPacksByCode(groupBy(packs, "code"), codes)
+}
+
+func packSections(model) {
+    let codes = unique(map(model.official, "code"))
+    let unchanged = count(codes) == count(model.official)
+    let groups = unchanged && count(model.saved) == 0 ? [:] : groupBy(model.official, "code")
+    let official = unchanged ? model.official : firstPacksByCode(groups, codes)
+    let saved = uniquePacks(filter(model.saved, pack => groups[pack.code] == nil))
+    return ["official": official, "saved": saved]
+}
+
+on change(slot) {
+    if slot == "data" { packs = packSections(data) }
+}
 
 on appear() {
     if focus != "" {
@@ -76,7 +120,10 @@ component PackRow(pack, current, loading, saved = false) {
 
 FillScreen {
     let search = lower(query)
-    let official = data.ready ? filter(data.official, pack => matches(pack, search)) : []
+    let ready = count(data.official) > 0 || count(data.saved) > 0
+    let official = search == "" ? packs.official : filter(packs.official, pack => matches(pack, search))
+    let saved = packs.saved
+    let ignoreTitle = join(map(ignoredLanguages(), language => l10n(language.localizationKey)), ", ")
     SettingsColumn {
         SectionGap()
         Header(text: l10n("Language.TranslateMessages.Header"))
@@ -84,9 +131,9 @@ FillScreen {
             Row(id: "doNotTranslate") {
                 RowTitle(text: l10n("Language.TranslateMessages.DoNotTranslate"))
                 Spacer()
-                if data.ignoreTitle != "" {
-                    RowValue(text: data.ignoreTitle).lineLimit(1).padding(leading: 16)
-                    if count(data.codes) > 0 { RowNext() }
+                if ignoreTitle != "" {
+                    RowValue(text: ignoreTitle).lineLimit(1).padding(leading: 16)
+                    if any(data.translationLanguages, language => first(language.codes) != nil) { RowNext() }
                 }
             }.tapOnPress().onTap { emit("select", "doNotTranslate") }
             RowSeparator()
@@ -94,10 +141,10 @@ FillScreen {
         }
         Footer(text: l10n("Language.TranslateMessages.Channel.Info"))
         SectionGap()
-        if data.ready {
-            if count(data.saved) > 0 {
+        if ready {
+            if count(saved) > 0 {
                 Card {
-                    for pack, i in data.saved key pack.code {
+                    for pack, i in saved key pack.code {
                         if i > 0 { RowSeparator() }
                         PackRow(pack: pack, current: data.current, loading: data.loading, saved: true)
                     }
@@ -109,7 +156,7 @@ FillScreen {
                     HStack(spacing: 0) {
                         SearchField(l10n("SearchField.Search"), text: $query).id("search").fillWidth()
                             .onFocus { searchResponding = responder }
-                    }.padding(h: 14, v: 10).frame(height: 50).fillWidth()
+                    }.padding(h: rowInset, v: 10).frame(height: 50).fillWidth()
                     for pack, i in official key pack.code {
                         RowSeparator().padding(top: i == 0 ? -1 : 0)
                         PackRow(pack: pack, current: data.current, loading: data.loading)
@@ -118,7 +165,7 @@ FillScreen {
             }
         }
     }
-    if !data.ready {
+    if !ready {
         Spacer().frame(height: 50)
         LoadingState()
     } else if count(official) == 0 && query != "" {

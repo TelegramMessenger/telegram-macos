@@ -128,6 +128,8 @@ final class RemoteWidgetDestructionTests: XCTestCase {
         override var bytesPerElement: Int { 4 }
         override var pixelFormat: OSType { kCVPixelFormatType_32BGRA }
         override var planeCount: Int { 0 }
+        override func removeAllAttachments() {}
+        override func setAttachment(_ anObject: any Sendable, forKey key: String) {}
         override var baseAddress: UnsafeMutableRawPointer { bytes }
         override var description: String { "MemorySurface" }
         override var debugDescription: String { description }

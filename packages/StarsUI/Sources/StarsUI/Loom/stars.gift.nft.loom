@@ -7,6 +7,7 @@ meta width = 340
 meta height = 300
 meta background = "card"
 meta modalBackground = "none"
+meta footerFade = false
 meta analytics = "gifts.unique"
 meta ready = "data"
 
@@ -426,7 +427,7 @@ ZStack(alignment: .topLeading) {
                                             .accessibility(h.wearTooltip, role: "button")
                                             .id("wearBadge")
                                     }
-                                }.padding(h: 20).offsetX(3)
+                                }.padding(h: pageInset).offsetX(3)
                             } else {
                                 if count(h.titleHostSpans) > 0 {
                                     ZStack(alignment: .top) {
@@ -434,7 +435,7 @@ ZStack(alignment: .topLeading) {
                                             .frame(width: h.titleWidth + 4, height: h.titleHeight).id("headerTitle")
                                     }.pixelCenter("round").fillWidth()
                                 } else {
-                                    Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: 20).fillWidth().id("headerTitle")
+                                    Text(spans: h.titleSpans).font(size: 18, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("headerTitle")
                                 }
                             }
                             Spacer().frame(height: 5)
@@ -491,7 +492,7 @@ ZStack(alignment: .topLeading) {
                                             }.spacing(0).pressOpacity(1).onTap { starGiftNft.openAuthorMenu() }.id("headerAuthor")
                                         }
                                     } else if h.infoText != "" {
-                                        Text(h.infoText).font(.body).color("white@0.8").textAlign(.center).padding(h: 20).fillWidth().id("headerInfo")
+                                        Text(h.infoText).font(.body).color("white@0.8").textAlign(.center).padding(h: pageInset).fillWidth().id("headerInfo")
                                     }
                                 }.justify(.start).frame(height: 20).fillWidth()
                             }
@@ -543,14 +544,14 @@ ZStack(alignment: .topLeading) {
                             CraftAboutFeature(id: "craftRare", image: "starGiftNftIcon:optionDiamond", title: "StarGift.Craft.FeatureRareModels", description: "StarGift.Craft.FeatureRareModelsDesc")
                             CraftAboutFeature(id: "craftChances", image: "starGiftNftIcon:optionDice", title: "StarGift.Craft.FeatureMaximizeChances", description: "StarGift.Craft.FeatureMaximizeChancesDesc")
                             CraftAboutFeature(id: "craftAffect", image: "starGiftNftIcon:optionCraft", title: "StarGift.Craft.FeatureAffectResult", description: "StarGift.Craft.FeatureAffectResultDesc")
-                        }.padding(h: 20).fillWidth().id("craftFeatures")
+                        }.padding(h: pageInset).fillWidth().id("craftFeatures")
                         Spacer().frame(height: 20)
                         VStack(spacing: 0, alignment: .center) {
                             ModalWideButton(title: l10n(data.fromManualShow ? "Monetization.Intro.Understood" : "StarGift.Craft.StartCrafting"), color: "accentText", height: 40)
                                 .glass(radius: 20, tint: .accent)
                                 .onTap { starGiftNft.startCrafting() }
                                 .id("craftStartButton")
-                        }.padding(h: 20, v: 10).fillWidth()
+                        }.padding(h: pageInset, v: 10).fillWidth()
                         Spacer().frame(height: 10)
                     } else if data.converted {
                         VStack(spacing: 0, alignment: .leading) {
@@ -559,7 +560,7 @@ ZStack(alignment: .topLeading) {
                                     GiftTableRow(row: row, leftWidth: data.table.leftWidth, last: i == count(data.table.rows) - 1)
                                 }
                             }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth()
-                        }.padding(h: 20).fillWidth().id("attributesTable")
+                        }.padding(h: pageInset).fillWidth().id("attributesTable")
 
                         if data.showProfileVisibility {
                             Text(l10n(data.profileSaved ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"))
@@ -578,13 +579,13 @@ ZStack(alignment: .topLeading) {
                             let wearTitle = wearing ? l10n("Star.Nft.Wear.Title", h.wearTooltip) : ""
                             if wearTitle != "" {
                                 Text(wearTitle).font(size: 18, weight: .medium).color(.text).textAlign(.center)
-                                    .padding(h: 20).fillWidth().id("wearTitle")
+                                    .padding(h: pageInset).fillWidth().id("wearTitle")
                                 Spacer().frame(height: 5)
                                 Text(l10n("Star.Nft.Wear.Info")).font(.body).color(.text).textAlign(.center)
-                                    .padding(h: 20).fillWidth().id("wearInfo")
+                                    .padding(h: pageInset).fillWidth().id("wearInfo")
                                 Spacer().frame(height: 20)
                             }
-                            OptionsList(options: wearing ? wearOptions() : upgradeOptions(contains(["preview", "quickLook", "craftSuccess"], data.mode)), spacing: 20).padding(h: 20).id("options")
+                            OptionsList(options: wearing ? wearOptions() : upgradeOptions(contains(["preview", "quickLook", "craftSuccess"], data.mode)), spacing: 20).padding(h: pageInset).id("options")
                             if data.hasToggle {
                                 Spacer().frame(height: 23)
                                 Button {

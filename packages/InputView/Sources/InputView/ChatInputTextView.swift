@@ -125,7 +125,7 @@ private final class EmojiProviderView: View {
         var index: Int
     }
     
-    fileprivate var emojiViewProvider: ((TextInputTextCustomEmojiAttribute, NSSize, InputViewTheme) -> NSView)?
+    fileprivate var emojiViewProvider: ((TextInputTextCustomEmojiAttribute, NSSize, InputViewTheme) -> NSView?)?
     
     
     private var emojiLayers: [Key: NSView] = [:]
@@ -260,7 +260,7 @@ open class ChatInputTextView: ScrollView, NSTextViewDelegate {
     
     
     private var emojiContent: EmojiProviderView
-    public var emojiViewProvider: ((TextInputTextCustomEmojiAttribute, NSSize, InputViewTheme) -> NSView)? {
+    public var emojiViewProvider: ((TextInputTextCustomEmojiAttribute, NSSize, InputViewTheme) -> NSView?)? {
         get {
             return emojiContent.emojiViewProvider
         } set {
@@ -1641,6 +1641,13 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
             return nil
         }
         return textStorage.attribute(TextInputAttributes.quote, at: range.location - 1, effectiveRange: nil) as? TextInputTextQuoteAttribute
+    }
+
+    public override func unmarkText() {
+        if self.isReplacingContent {
+            return
+        }
+        super.unmarkText()
     }
 
     public override func insertText(_ string: Any, replacementRange: NSRange) {

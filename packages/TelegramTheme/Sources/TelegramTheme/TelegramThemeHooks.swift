@@ -4,770 +4,770 @@ import ColorPalette
 import TelegramIconsTheme
 import InAppSettings
 
-public enum TelegramThemeImage {
-    case iconCheck
-    case iconSelectionUncheck
-    case iconChannelCommentsOverlay
-    case iconChannelShare
-    case iconChannelViews
-    case iconChatInvoice
-    case iconChatPinnedMessage
-    case iconCopyCode
-    case iconEmptyShowTips
-    case iconGeneralNext
-    case iconGotoBubbleMessage
-    case iconInlineBotCopy
-    case iconInlineBotProfile
-    case iconInlineBotShare
-    case iconInlineBotUrl
-    case iconMessageCheckMark1
-    case iconMessageCheckmark2
-    case iconMessageSentFailed
-    case iconPaidMessageStatus
-    case iconQuote
-    case iconQuoteCollapse
-    case iconQuoteExpand
-    case iconTonCurrency
-    case icons8CircledPlay48
-    case iconYouTubePlay
-    case iconVimeoPlay
-    case iconRegisterAddPhoto
-    case iconPremiumLock
-    case iconPremiumStickerPack
-    case iconPeerPremium
-    case iconAffiliateChevron
-    case iconStoryRepost
-    case iconStoryInputRepost
-    case iconFilterBots
-    case iconEmojiLock
-    case starSmall
-    case iconUsernameAvailability
-    case iconCommunityHidden
-    case iconChatAdmins
-    case iconCommunityPendingRequests
-    case iconInstantViewFavicon
-    case iconMiniAppMembers
-    case iconChatActionsActive
-    case iconPipClose
-    case iconChatNavigationBack
-    case iconNavigationBack
-    case iconSmallChevronUp
-    case iconSmallChevronDown
-    case iconExportedInvitationLink
-    case iconExportedInvitationExpired
-    case iconBusinessLinksAdd
-    case textSpeckleNormal
-    case iconVideoMessageShadow
-    case videoMessagePlaceholder
-    case iconNftUnlist
-    case iconNftSell
-    case iconAuctionPreviewArrow
-    case giftRibbon
-    case iconAffiliateEarnStars
-    case iconAuctionInfoOption1
-    case iconAuctionInfoOption2
-    case iconAuctionInfoOption3
-    case iconChannelFeatureCoverIcon
-    case iconChatActionInfo
-    case iconChatActions
-    case iconChatAttach
-    case iconChatListPinned
-    case iconCustomEmojiSmall
-    case iconGiftThemeUndo
-    case iconHorizontalChevron
-    case iconMarket
-    case iconNFTRadiantBadge
-    case iconNFTShare
-    case iconNFTTradable
-    case iconNFTTransfer
-    case iconNFTTransferable
-    case iconNFTUnique
-    case iconNFTVerification
-    case iconNFTWear
-    case iconNftAnvil
-    case iconOptionCraft
-    case iconOptionDiamond
-    case iconOptionDice
-    case iconSendMessage
-    case iconSendViaTon
-    case iconStarCurrency
-    case iconStarGiftLock
-    case iconStarInfoBot
-    case iconStarInfoCash
-    case iconStarInfoGift
-    case iconStarInfoLock
-    case iconStarTransactionAnonymous
-    case iconStarTransactionPreviewAndroid
-    case iconStarTransactionPreviewAppStore
-    case iconStarTransactionPreviewFragment
-    case iconStarTransactionPreviewPremiumBot
-    case iconStarTransactionPreviewUnknown
-    case iconStarTransactionRowAndroid
-    case iconStarTransactionRowFragment
-    case iconStarTransactionRowPaidBroadcast
-    case iconStarTransactionRowPremiumBot
-    case iconStarTransactionRowStars
-    case iconVideoPlayerPause
-    case iconVideoPlayerPlay
-    case menuCalendarUp
-    case menuCashUp
-    case menuCocoon
-    case menuDelete
-    case menuEyeSlash
-    case menuHashtagUp
-    case iconPremiumPlus
-    case starReactionParticle
-    case iconPremiumBoardingAI
-    case iconPremiumBoardingAds
-    case iconPremiumBoardingArticle
-    case iconPremiumBoardingBadge
-    case iconPremiumBoardingBusiness
-    case iconPremiumBoardingChats
-    case iconPremiumBoardingEmoji
-    case iconPremiumBoardingExpirationDurations
-    case iconPremiumBoardingFiles
-    case iconPremiumBoardingHighQuality
-    case iconPremiumBoardingLastSeen
-    case iconPremiumBoardingLinksAndFormatting
-    case iconPremiumBoardingLongerCaptions
-    case iconPremiumBoardingMessagePrivacy
-    case iconPremiumBoardingNoforward
-    case iconPremiumBoardingPermanentViewsHistory
-    case iconPremiumBoardingPriorityOrder
-    case iconPremiumBoardingProfile
-    case iconPremiumBoardingReactions
-    case iconPremiumBoardingSaveStoriesToGallery
-    case iconPremiumBoardingSpeed
-    case iconPremiumBoardingStatus
-    case iconPremiumBoardingStealthMode
-    case iconPremiumBoardingStickers
-    case iconPremiumBoardingTag
-    case iconPremiumBoardingTodo
-    case iconPremiumBoardingTranslations
-    case iconPremiumBoardingVoice
-    case iconPremiumBoardingX2
-    case iconPremiumBusinessAway
-    case iconPremiumBusinessBot
-    case iconPremiumBusinessFeatureAway
-    case iconPremiumBusinessFeatureGreeting
-    case iconPremiumBusinessFeatureHours
-    case iconPremiumBusinessFeatureIntro
-    case iconPremiumBusinessFeatureLinks
-    case iconPremiumBusinessFeatureLocation
-    case iconPremiumBusinessFeatureReply
-    case iconPremiumBusinessGreeting
-    case iconPremiumBusinessHours
-    case iconPremiumBusinessIntro
-    case iconPremiumBusinessLinks
-    case iconPremiumBusinessLocation
-    case iconPremiumBusinessQuickReply
-    case iconPremiumIphone
-    case iconPremiumLimitAccounts
-    case iconPremiumLimitChats
-    case iconPremiumLimitFile
-    case iconPremiumLimitFolders
-    case iconPremiumLimitGIF
-    case iconPremiumLimitLink
-    case iconPremiumLimitPin
-    case iconPremiumLimitSticker
-    case iconPremiumPeerColors
-    case iconPremiumStories
-    case iconPremiumWallpapers
-    case iconBotAffiliateShield
-    case iconBotAffiliateEye
-    case iconBotAffiliateThumb
-    case iconAffiliateExpand
-    case iconAffiliateBadge
-    case iconAffiliateLinkSmallBadge
-    case iconAffiliatePersonSmall
-    case iconBotAffiliateChannel
-    case iconBotAffiliateLink
-    case iconBotAffiliateStar
-    case iconAgeVerification
-    case iconChannelGift
-    case iconDataUsageAudio
-    case iconDataUsageFiles
-    case iconDataUsageMessages
-    case iconDataUsagePhotos
-    case iconDataUsageVideos
-    case iconLocationPin
-    case iconGiftStars
-    case iconLiteModeBlur
-    case iconLiteModeEffects
-    case iconLiteModeEmoji
-    case iconLiteModeEmojiEffects
-    case iconLiteModeGifs
-    case iconLiteModeMenu
-    case iconLiteModeStickers
-    case iconLiteModeVideos
-    case iconRatingAlert
-    case iconRatingCrown
-    case iconStarRefund
-    case iconStorageClearedCheck
-    case iconStoryStealthMode
-    case iconStoryStealthModeRewind25
-    case iconStoryStealthModeRewind5
-    case iconSvgParticleFiles
-    case iconSvgParticleMusic
-    case iconSvgParticleOther
-    case iconSvgParticlePhotos
-    case iconSvgParticleVideos
-    case iconUserTag
-    case iconUserTagMessageBubble
-    case iconUserTagMessageContent
-    case iconCallStar
-    case iconCallStarHighlighted
-    case iconChatSearchCancel
-    case iconCreatePhoneCall
-    case iconEmptySearchResults
-    case iconGroupCallInviteLarge
-    case iconInviteViaLink
-    case iconJoinGroupCall
-    case iconNetworkUsage
-    case iconPasskeySettings
-    case iconPrivacySettingsEmail
-    case iconShareStickerPack
-    case iconStorageUsage
-    case iconStoryShare
-    case iconThemeBubble
-    case iconThemePreviewDino
-    case iconThemePreviewDuck
-    case iconAccountAddAccount
-    case iconAttachPhoto
-    case iconEditorDelete
-    case iconGroupBlockBoost
-    case iconMediaSensitiveContent
-    case iconPeerStorySomeUsers
-    case iconPeerStoryContacts
-    case iconPeerStoryCloseFriends
-    case iconPeerStoryPinned
-    case iconColoredGroup
-    case iconColoredChannel
-    case iconColoredPrivate
-    case iconMonoforumToggle
-    case iconMonoforumPin
-    case iconSidebarAllChats
-    case iconNewThreadSmall
-    case iconMonoforumLock
-    case iconVideoMessageMutedIcon
-    case iconAdHide
-    case iconAdMore
-    case iconBrowserCloseTab
-    case iconBusinessChatAway
-    case iconBusinessChatGreetings
-    case iconBusinessChatQuickReply
-    case iconChatLinksToChat
-    case iconChatPremiumRequired
-    case iconManageBotCode
-    case iconManageBotPattern
-    case iconNewThreadLarge
-    case iconPollSelected
-    case iconReactionTagBackground
-    case iconTodoOtherCheck
-    case iconUnsupportedBackground
-    case iconUnsupportedForeground
-    case menuAdd
-    case menuLock
-    case iconExpandRichText
-    case iconMessageActionPanelDelete
-    case iconMessageActionPanelForward
-    case iconAiRichComposer
-    case iconMenuStar
-    case iconMenuStarOutline
-    case iconRichEditorLatex
-    case iconRichEditorLock
-    case iconRichMediaGrid
-    case iconRichMediaMore
-    case iconRichMediaPlus
-    case iconRichMediaStack
-    case iconRichTextAttach
-    case iconRichTextEmoji
-    case iconRichTextFormat
-    case iconRichTextLink
-    case iconRichTextList
-    case iconRichTextQuote
-    case iconRichTextTable
-    case iconSendMessageLarge
-    case menuAddAbove
-    case menuAddBelow
-    case menuAddButton
-    case menuAddLeft
-    case menuAddRight
-    case menuAlignLeft
-    case menuAlignRight
-    case menuBold
-    case menuBulletList
-    case menuButtonRow
-    case menuCenterHorizontal
-    case menuChecklist
-    case menuCode
-    case menuCopy
-    case menuCut
-    case menuDeleteCell
-    case menuFormula
-    case menuHeading
-    case menuHeading1
-    case menuHeading2
-    case menuHeading3
-    case menuHeading4
-    case menuHeading5
-    case menuHeading6
-    case menuHighlight
-    case menuIndent
-    case menuItalic
-    case menuLink
-    case menuNone
-    case menuNumberedList
-    case menuOutdent
-    case menuPaste
-    case menuPullquote
-    case menuQuote
-    case menuRemoveHighlight
-    case menuSelectAll
-    case menuSpoiler
-    case menuStrikethrough
-    case menuTable
-    case menuText
-    case menuUnderline
-    case iconSavedMessagesPremiumTag
-    case iconSearchInputTag
-    case iconCopyLink
-    case iconEmojiTabRecent
-    case groupCallShareScreen
-    case groupCallShareVideo
-    case groupCallStopShareScreen
-    case groupCallStopShareVideo
-    case iconEntertainments
-    case iconGroupCallDecline
-    case iconGroupCallInvite
-    case iconGroupCallInvited
-    case iconGroupCallMessage
-    case iconGroupCallPin
-    case iconGroupCallRaiseHandSmall
-    case iconGroupCallRecordAvatar1
-    case iconGroupCallSettings
-    case iconGroupCallSettingsSmall
-    case iconGroupCallSmallMuted
-    case iconGroupCallSmallUnmuted
-    case iconGroupCallStatusMuted
-    case iconGroupCallStatusScreencast
-    case iconGroupCallStatusUnmuted
-    case iconGroupCallStatusVideo
-    case iconGroupCallUnpin
-    case iconGroupCallVideoBoxMuted
-    case iconGroupCallVideoBoxUnmuted
-    case iconPeerAudioCall
-    case iconPeerVideoCall
-    case iconVoiceChatHidePeers
-    case iconVoiceChatInviteListener
-    case iconVoiceChatInviteSpeaker
-    case iconVoiceChatPausedVideo
-    case iconVoiceChatPinVideo
-    case iconVoiceChatTooltipClose
-    case iconVoiceChatUnpinVideo
-    case iconVoiceChatVideoLimit
-    case iconTouchBarSearch
-    case iconFilterArchive
-    case iconPeerMusicChevron
-    case iconCommunityAvatarDropdown
-    case iconRecentLogs
-    case iconChannelPromoInfo
-    case iconCalendar
-    case iconPersonalChannelOff
-    case iconChatActionClose
-    case iconChatEntertainmentSticker
-    case iconInputSuggestPost
-    case iconLiveStreamMessageConceal
-    case iconLiveStreamMessageReveal
-    case iconLiveStreamTopCrown
-    case iconPeerMusicWaveform
-    case iconRecordVideoMessage
-    case iconRecordVoice
-    case iconSendMessageSmall
-    case iconStoryChevron
-    case iconStoryClose
-    case iconStoryCloseFriends
-    case iconStoryContacts
-    case iconStoryDelete
-    case iconStoryForwarded
-    case iconStoryInlineReaction
-    case iconStoryInlineReactionShadow
-    case iconStoryLike
-    case iconStoryLikeCount
-    case iconStoryMore
-    case iconStoryMute
-    case iconStoryRepostFrom
-    case iconStorySelectedContacts
-    case iconStoryUnmute
-    case iconStoryViewers
-    case iconStoryViewersFilter
-    case iconStoryViewRepost
-    case iconChannelFeatureCover
-    case iconSettingsBotCap
-    case iconDoubleChevron
-    case iconAccountChangeStatus
-    case iconAccountSetStatus
-    case iconAddFeaturedStickers
-    case iconAiInput
-    case iconAppearanceAddTheme
-    case iconAppearanceSettings
-    case iconAppUpdate
-    case iconArchiveAvatar
-    case iconAttachCamera
-    case iconAttachLocation
-    case iconAudioPlayerList
-    case iconAuthorHidden
-    case iconBoostBoost
-    case iconBoostGift
-    case iconBoostInfo
-    case iconBoostPrepaid
-    case iconBoostTranslation
-    case iconBotManagerSettings
-    case iconBrowserClose
-    case iconCallDeclineInline
-    case iconCallDeviceSettings
-    case iconCallMuteInline
-    case iconCallNavigationHeader
-    case iconCallOutgoing
-    case iconCallUnmutedInline
-    case iconCallWindowClose
-    case iconChannelCommentsBubble
-    case iconChannelCommentsNext
-    case iconChannelFeatureBackground
-    case iconChannelFeatureBackgroundPhoto
-    case iconChannelFeatureEmojiPack
-    case iconChannelFeatureLink
-    case iconChannelFeatureLinkIcon
-    case iconChannelFeatureName
-    case iconChannelFeatureReaction
-    case iconChannelFeatureStatus
-    case iconChannelFeatureStories
-    case iconChannelFeatureVoiceToText
-    case iconChannelIntro
-    case iconChannelStatsLikes
-    case iconChannelStatsShares
-    case iconChatBanned
-    case iconChatDoneCheckbox
-    case iconChatGoMessage
-    case iconChatInputMessageSuggestion
-    case iconChatInputScheduled
-    case iconChatIV
-    case iconChatListApps
-    case iconChatListArrow
-    case iconChatListMention
-    case iconChatListPollBadge
-    case iconChatListThumbPlay
-    case iconChatMembers
-    case iconChatMention
-    case iconChatMusicPause
-    case iconChatMusicPlay
-    case iconChatOverlayRecordingSend
-    case iconChatPermissions
-    case iconChatPinnedList
-    case iconChatSearchFrom
-    case iconChatStateSending
-    case iconChatSwipingDelete
-    case iconChatSwipingPin
-    case iconChatTranslate
-    case iconClearChat
-    case iconCompactStreamingFetchingCancel
-    case iconCreateChannel
-    case iconCreateGroup
-    case iconDeletedAccount
-    case iconDetailedInfo
-    case iconDialogMute
-    case iconDialogSendingError
-    case iconDropdownArrow
-    case iconEditorCrop
-    case iconEditorPaint
-    case iconEmojiTabCar
-    case iconEmojiTabFlag
-    case iconEmojiTabFood
-    case iconEmojiTabNature
-    case iconEmojiTabObjects
-    case iconEmojiTabSmiles
-    case iconEmojiTabSports
-    case iconEmojiTabSymbols
-    case iconEmptyChat
-    case iconEmptyChatDark
-    case iconEmptyChatLight
-    case iconEmptyChatStickersAllSets
-    case iconEmptyChatStickersMySets
-    case iconEmptyChatStickersNone
-    case iconEmptyChatSystem
-    case iconEmptySharedFiles
-    case iconEmptySharedLinks
-    case iconEmptySharedMedia
-    case iconEmptySharedMusic
-    case iconFastCopyLink
-    case iconFaveStickers
-    case iconFilterAdd
-    case iconFilterChannels
-    case iconFilterCustom
-    case iconFilterExistingChats
-    case iconFilterGroups
-    case iconFilterLargeGroups
-    case iconFilterMuted
-    case iconFilterNewChats
-    case iconFilterNonContacts
-    case iconFilterPrivateChats
-    case iconFilterRead
-    case iconFilterUnmuted
-    case iconFilterUnread
-    case iconForumClosedTopic
-    case iconFragmentNoAds
-    case iconGalleryFastSave
-    case iconGalleryMore
-    case iconGalleryNext
-    case iconGalleryPrev
-    case iconGalleryRotate
-    case iconGalleryShare
-    case iconGalleryZoomIn
-    case iconGalleryZoomOut
-    case iconGifTrending
-    case iconGigagroupInfo
-    case iconGradientAdd
-    case iconGradientClose
-    case iconGradientRotate
-    case iconGroupInfoAddMember
-    case iconGroupStickerNotFound
-    case iconInlinePlayerNext
-    case iconInlinePlayerRepeat
-    case iconInlinePlayerRepeatOne
-    case iconInlinePlayerVolumeOff
-    case iconInlinePlayerVolumeOn
-    case iconInlineResultCancel
-    case iconInputChannelMute
-    case iconInputChannelUnmute
-    case iconInstalledStickersArchive
-    case iconInstalledStickersCustomEmoji
-    case iconInstalledStickersDynamicOrder
-    case iconInstalledStickersLoop
-    case iconInstalledStickersReaction
-    case iconInstalledStickersSuggest
-    case iconInstalledStickersTrending
-    case iconInstantViewBack
-    case iconInstantViewSafari
-    case iconLeftSidebarEditFolders
-    case iconLoginQRCap
-    case iconLogoutOptionAddAccount
-    case iconLogoutOptionChangePhoneNumber
-    case iconLogoutOptionClearCache
-    case iconLogoutOptionContactSupport
-    case iconLogoutOptionSetPasscode
-    case iconMapLocate
-    case iconMapPinned
-    case iconMediaDownload
-    case iconMessageFile
-    case iconMusicPlayerSmallAlbumArtPlaceholder
-    case iconMyNotes
-    case iconNewContact
-    case iconNewMessage
-    case iconNotificationAdd
-    case iconPasscodeLogin
-    case iconPassportDriverLicense
-    case iconPassportIdCard
-    case iconPassportIdCardReverse
-    case iconPassportPassport
-    case iconPassportSelfie
-    case iconPassportSettings
-    case iconPeerInfoBalance
-    case iconPeerInfoBotUsername
-    case iconPeerInfoChannel
-    case iconPeerInfoReactions
-    case iconPeerInfoStarsBalance
-    case iconPeerInfoTonBalance
-    case iconPhotoCameraPlus
-    case iconPhotoCameraSuggest
-    case iconPipMuted
-    case iconPipOut
-    case iconPipPause
-    case iconPipPlay
-    case iconPipUnmuted
-    case iconPlayListNext
-    case iconPlayListOrder
-    case iconPlayListRandom
-    case iconPlayListRepeat
-    case iconPlayListRepeatOne
-    case iconPollAddOption
-    case iconPollSelectedIncorrect
-    case iconPremiumRequiredForward
-    case iconPremiumSettings
-    case iconPreviewSenderDelete
-    case iconPrivacySettingsActiveSessions
-    case iconPrivacySettingsAutoDelete
-    case iconPrivacySettingsBlocked
-    case iconPrivacySettingsTwoStep
-    case iconProfileAddMember
-    case iconProfileArchive
-    case iconProfileBlock
-    case iconProfileBoost
-    case iconProfileCallNew
-    case iconProfileChannelStats
-    case iconProfileChannelType
-    case iconProfileDestruct
-    case iconProfileDiscussion
-    case iconProfileEditPhoto
-    case iconProfileGroupType
-    case iconProfileJoinChannel
-    case iconProfileLeave
-    case iconProfileLinks
-    case iconProfileMessage
-    case iconProfileMore
-    case iconProfileMute
-    case iconProfileRecentLog
-    case iconProfileRemoved
-    case iconProfileReport
-    case iconProfileRequests
-    case iconProfileSearch
-    case iconProfileSecretChat
-    case iconProfileShare
-    case iconProfileStats
-    case iconProfileTopics
-    case iconProfileTranslate
-    case iconProfileUnblock
-    case iconProfileUnmute
-    case iconProfileVideoCall
-    case iconProfileVoiceChat
-    case iconProgressWindowCheck
-    case iconProxyEnable
-    case iconProxyEnabled
-    case iconProxyState
-    case iconQuizExplanation
-    case iconReactionBadge
-    case iconReactionButton
-    case iconRecordingVoice
-    case iconRepliesChat
-    case iconReplyMarkupButton
-    case iconResort
-    case iconSearchArrow
-    case iconSearchChatMessages
-    case iconSearchClear
-    case iconSearchField
-    case iconSearchRemoveRecent
-    case iconSearchSaved
-    case iconSecretAutoremoveMedia
-    case iconSecretChatLock
-    case iconSecretTimer
-    case iconSecureIdAuth
-    case iconSettingsAddPassword
-    case iconSettingsAskQuestion
-    case iconSettingsBio
-    case iconSettingsBusiness
-    case iconSettingsFaq
-    case iconSettingsFilters
-    case iconSettingsGeneral
-    case iconSettingsGiftPremium
-    case iconSettingsLanguage
-    case iconSettingsLogout
-    case iconSettingsNotifications
-    case iconSettingsNotifyChannels
-    case iconSettingsNotifyGroupChats
-    case iconSettingsNotifyPrivateChats
-    case iconSettingsNotifyReactions
-    case iconSettingsNotifyStories
-    case iconSettingsProfile
-    case iconSettingsProxy
-    case iconSettingsSecurity
-    case iconSettingsStars
-    case iconSettingsStickers
-    case iconSettingsStorage
-    case iconSettingsStories
-    case iconSettingsUpdate
-    case iconSettingsWallet
-    case iconStarCurrencyBigSize
-    case iconStarOutline
-    case iconStarOutlineBigSize
-    case iconStoryReply
-    case iconStoryViewRead
-    case iconStreamingDownload
-    case iconTabChatList
-    case iconTabContacts
-    case iconTabRecentCalls
-    case iconTabSettings
-    case iconTonBalanceFilled
-    case iconTouchId
-    case iconTwoStepVerificationCreate
-    case iconVerifiedTelegram
-    case iconVerifyDialog
-    case iconVideoCompactFetching
-    case iconVideoPlayerClose
-    case iconVideoPlayerEnterFullScreen
-    case iconVideoPlayerExitFullScreen
-    case iconVideoPlayerPIPIN
-    case iconVideoPlayerPIPOUT
-    case iconVideoPlayerRewind15Backward
-    case iconVideoPlayerRewind15Forward
-    case iconVideoPlayerVolume
-    case iconVideoPlayerVolumeOff
-    case iconVoiceChatTitle
-    case iconWalletQR
-    case iconWidgetPeersBoth
-    case iconWidgetPeersFavorite
-    case iconWidgetPeersRecent
-    case msgEmojiActivities
-    case msgEmojiAngry
-    case msgEmojiBath
-    case msgEmojiBusy
-    case msgEmojiDislike
-    case msgEmojiFood
-    case msgEmojiHaha
-    case msgEmojiHeart
-    case msgEmojiHi2
-    case msgEmojiHome
-    case msgEmojiLike
-    case msgEmojiNeutral
-    case msgEmojiOmg
-    case msgEmojiParty
-    case msgEmojiPremium
-    case msgEmojiSad
-    case msgEmojiSleep
-    case msgEmojiTongue
-    case msgEmojiVacation
-    case msgEmojiWhat
-    case msgEmojiWork
-    case premiumBoardingFeatureNext
-    case statusIcon
-    case iconSharedFolder
-    case tabsselectTopGray
-    case tabsselectTopSystemcol
-    case tabsselectLeftGray
-    case tabsselectLeftSystemcol
-    case iconForumTabs
-    case iconForumList
-    case iconFragmentAdsLogo
-    case iconBoosterMultiplier
-    case iconGiveawayStars
-    case iconGiveawayRandom
-    case iconBoostGiveaway
-    case iconGiftBirthday
-    case iconEyeOn
-    case iconEyeOff
-    case iconBotAffiliate
-    case iconPeerInfoVerifyAccounts
-    case iconPeerInfoBotStatus
-    case iconPeerInfoBotLocation
-    case iconPeerInfoBotIntro
-    case iconPeerInfoBotCommands
-    case iconPeerInfoBotSettings
-    case iconPeerInfoPostSuggestion
-    case iconAutoTranslate
-    case iconContactPhotoChevron
-    case iconBirthdaySuggest
-    case cocoon120
-    case hand120
-    case iconOptionLock
-    case iconOptionStatistics
-    case iconOptionGift
-    case iconOptionNoScreenshots
-    case iconOptionNoForwarding
-    case iconOptionNoSaving
-    case iconOptionTelegram
-    case iconOptionCash
-    case iconOptionGram
-    case iconLivePhotoBadge
-    case iconGalleryLivePhotoPlay
-    case iconGalleryLivePhotoPlaying
+public enum TelegramThemeImage: String, CaseIterable {
+    case iconCheck = "Icon_Check"
+    case iconSelectionUncheck = "Icon_SelectionUncheck"
+    case iconChannelCommentsOverlay = "Icon_ChannelComments_Overlay"
+    case iconChannelShare = "Icon_ChannelShare"
+    case iconChannelViews = "Icon_ChannelViews"
+    case iconChatInvoice = "Icon_ChatInvoice"
+    case iconChatPinnedMessage = "Icon_ChatPinnedMessage"
+    case iconCopyCode = "Icon_CopyCode"
+    case iconEmptyShowTips = "Icon_Empty_ShowTips"
+    case iconGeneralNext = "Icon_GeneralNext"
+    case iconGotoBubbleMessage = "Icon_GotoBubbleMessage"
+    case iconInlineBotCopy = "Icon_InlineBotCopy"
+    case iconInlineBotProfile = "Icon_InlineBotProfile"
+    case iconInlineBotShare = "Icon_InlineBotShare"
+    case iconInlineBotUrl = "Icon_InlineBotUrl"
+    case iconMessageCheckMark1 = "Icon_MessageCheckMark1"
+    case iconMessageCheckmark2 = "Icon_MessageCheckmark2"
+    case iconMessageSentFailed = "Icon_MessageSentFailed"
+    case iconPaidMessageStatus = "Icon_PaidMessage_Status"
+    case iconQuote = "Icon_Quote"
+    case iconQuoteCollapse = "Icon_Quote_Collapse"
+    case iconQuoteExpand = "Icon_Quote_Expand"
+    case iconTonCurrency = "Icon_Ton_Currency"
+    case icons8CircledPlay48 = "icons8-circled-play-48"
+    case iconYouTubePlay = "icon_YouTubePlay"
+    case iconVimeoPlay = "Icon_VimeoPlay"
+    case iconRegisterAddPhoto = "Icon_Register_AddPhoto"
+    case iconPremiumLock = "Icon_Premium_Lock"
+    case iconPremiumStickerPack = "Icon_Premium_StickerPack"
+    case iconPeerPremium = "Icon_Peer_Premium"
+    case iconAffiliateChevron = "Icon_Affiliate_Chevron"
+    case iconStoryRepost = "Icon_StoryRepost"
+    case iconStoryInputRepost = "Icon_StoryInputRepost"
+    case iconFilterBots = "Icon_FilterBots"
+    case iconEmojiLock = "Icon_EmojiLock"
+    case starSmall = "star_small"
+    case iconUsernameAvailability = "Icon_UsernameAvailability"
+    case iconCommunityHidden = "Icon_Community_Hidden"
+    case iconChatAdmins = "Icon_ChatAdmins"
+    case iconCommunityPendingRequests = "Icon_Community_PendingRequests"
+    case iconInstantViewFavicon = "Icon_InstantView_Favicon"
+    case iconMiniAppMembers = "Icon_MiniApp_Members"
+    case iconChatActionsActive = "Icon_ChatActionsActive"
+    case iconPipClose = "Icon_Pip_Close"
+    case iconChatNavigationBack = "Icon_ChatNavigationBack"
+    case iconNavigationBack = "Icon_NavigationBack"
+    case iconSmallChevronUp = "Icon_Small_Chevron_Up"
+    case iconSmallChevronDown = "Icon_Small_Chevron_Down"
+    case iconExportedInvitationLink = "Icon_ExportedInvitation_Link"
+    case iconExportedInvitationExpired = "Icon_ExportedInvitation_Expired"
+    case iconBusinessLinksAdd = "Icon_Business_Links_Add"
+    case textSpeckleNormal = "textSpeckle_Normal"
+    case iconVideoMessageShadow = "Icon_VideoMessageShadow"
+    case videoMessagePlaceholder = "VideoMessagePlaceholder"
+    case iconNftUnlist = "Icon_Nft_Unlist"
+    case iconNftSell = "Icon_Nft_Sell"
+    case iconAuctionPreviewArrow = "Icon_AuctionPreview_Arrow"
+    case giftRibbon = "GiftRibbon"
+    case iconAffiliateEarnStars = "Icon_Affiliate_EarnStars"
+    case iconAuctionInfoOption1 = "Icon_Auction_Info_Option1"
+    case iconAuctionInfoOption2 = "Icon_Auction_Info_Option2"
+    case iconAuctionInfoOption3 = "Icon_Auction_Info_Option3"
+    case iconChannelFeatureCoverIcon = "Icon_ChannelFeature_CoverIcon"
+    case iconChatActionInfo = "Icon_ChatActionInfo"
+    case iconChatActions = "Icon_ChatActions"
+    case iconChatAttach = "Icon_ChatAttach"
+    case iconChatListPinned = "Icon_ChatListPinned"
+    case iconCustomEmojiSmall = "Icon_CustomEmoji_Small"
+    case iconGiftThemeUndo = "Icon_GiftTheme_Undo"
+    case iconHorizontalChevron = "Icon_HorizontalChevron"
+    case iconMarket = "Icon_Market"
+    case iconNFTRadiantBadge = "Icon_NFT_Radiant_Badge"
+    case iconNFTShare = "Icon_NFT_Share"
+    case iconNFTTradable = "Icon_NFT_Tradable"
+    case iconNFTTransfer = "Icon_NFT_Transfer"
+    case iconNFTTransferable = "Icon_NFT_Transferable"
+    case iconNFTUnique = "Icon_NFT_Unique"
+    case iconNFTVerification = "Icon_NFT_Verification"
+    case iconNFTWear = "Icon_NFT_Wear"
+    case iconNftAnvil = "Icon_Nft_Anvil"
+    case iconOptionCraft = "Icon_Option_Craft"
+    case iconOptionDiamond = "Icon_Option_Diamond"
+    case iconOptionDice = "Icon_Option_Dice"
+    case iconSendMessage = "Icon_SendMessage"
+    case iconSendViaTon = "Icon_SendVia_Ton"
+    case iconStarCurrency = "Icon_Star_Currency"
+    case iconStarGiftLock = "Icon_StarGift_Lock"
+    case iconStarInfoBot = "Icon_StarInfo_Bot"
+    case iconStarInfoCash = "Icon_StarInfo_Cash"
+    case iconStarInfoGift = "Icon_StarInfo_Gift"
+    case iconStarInfoLock = "Icon_StarInfo_Lock"
+    case iconStarTransactionAnonymous = "Icon_StarTransaction_Anonymous"
+    case iconStarTransactionPreviewAndroid = "Icon_StarTransaction_Preview_Android"
+    case iconStarTransactionPreviewAppStore = "Icon_StarTransaction_Preview_AppStore"
+    case iconStarTransactionPreviewFragment = "Icon_StarTransaction_Preview_Fragment"
+    case iconStarTransactionPreviewPremiumBot = "Icon_StarTransaction_Preview_PremiumBot"
+    case iconStarTransactionPreviewUnknown = "Icon_StarTransaction_Preview_Unknown"
+    case iconStarTransactionRowAndroid = "Icon_StarTransaction_Row_Android"
+    case iconStarTransactionRowFragment = "Icon_StarTransaction_Row_Fragment"
+    case iconStarTransactionRowPaidBroadcast = "Icon_StarTransaction_Row_PaidBroadcast"
+    case iconStarTransactionRowPremiumBot = "Icon_StarTransaction_Row_PremiumBot"
+    case iconStarTransactionRowStars = "Icon_StarTransaction_Row_Stars"
+    case iconVideoPlayerPause = "Icon_VideoPlayer_Pause"
+    case iconVideoPlayerPlay = "Icon_VideoPlayer_Play"
+    case menuCalendarUp = "menu_calendar_up"
+    case menuCashUp = "menu_cash_up"
+    case menuCocoon = "menu_cocoon"
+    case menuDelete = "menu_delete"
+    case menuEyeSlash = "menu_eye_slash"
+    case menuHashtagUp = "menu_hashtag_up"
+    case iconPremiumPlus = "Icon_Premium_Plus"
+    case starReactionParticle = "star_reaction_particle"
+    case iconPremiumBoardingAI = "Icon_PremiumBoarding_AI"
+    case iconPremiumBoardingAds = "Icon_Premium_Boarding_Ads"
+    case iconPremiumBoardingArticle = "Icon_Premium_Boarding_Article"
+    case iconPremiumBoardingBadge = "Icon_Premium_Boarding_Badge"
+    case iconPremiumBoardingBusiness = "Icon_PremiumBoarding_Business"
+    case iconPremiumBoardingChats = "Icon_Premium_Boarding_Chats"
+    case iconPremiumBoardingEmoji = "Icon_Premium_Boarding_Emoji"
+    case iconPremiumBoardingExpirationDurations = "Icon_PremiumBoarding_ExpirationDurations"
+    case iconPremiumBoardingFiles = "Icon_Premium_Boarding_Files"
+    case iconPremiumBoardingHighQuality = "Icon_PremiumBoarding_HighQuality"
+    case iconPremiumBoardingLastSeen = "Icon_Premium_Boarding_LastSeen"
+    case iconPremiumBoardingLinksAndFormatting = "Icon_PremiumBoarding_LinksAndFormatting"
+    case iconPremiumBoardingLongerCaptions = "Icon_PremiumBoarding_LongerCaptions"
+    case iconPremiumBoardingMessagePrivacy = "Icon_Premium_Boarding_MessagePrivacy"
+    case iconPremiumBoardingNoforward = "Icon_PremiumBoarding_Noforward"
+    case iconPremiumBoardingPermanentViewsHistory = "Icon_PremiumBoarding_PermanentViewsHistory"
+    case iconPremiumBoardingPriorityOrder = "Icon_PremiumBoarding_PriorityOrder"
+    case iconPremiumBoardingProfile = "Icon_Premium_Boarding_Profile"
+    case iconPremiumBoardingReactions = "Icon_Premium_Boarding_Reactions"
+    case iconPremiumBoardingSaveStoriesToGallery = "Icon_PremiumBoarding_SaveStoriesToGallery"
+    case iconPremiumBoardingSpeed = "Icon_Premium_Boarding_Speed"
+    case iconPremiumBoardingStatus = "Icon_Premium_Boarding_Status"
+    case iconPremiumBoardingStealthMode = "Icon_PremiumBoarding_StealthMode"
+    case iconPremiumBoardingStickers = "Icon_Premium_Boarding_Stickers"
+    case iconPremiumBoardingTag = "Icon_Premium_Boarding_Tag"
+    case iconPremiumBoardingTodo = "Icon_Premium_Boarding_Todo"
+    case iconPremiumBoardingTranslations = "Icon_Premium_Boarding_Translations"
+    case iconPremiumBoardingVoice = "Icon_Premium_Boarding_Voice"
+    case iconPremiumBoardingX2 = "Icon_Premium_Boarding_X2"
+    case iconPremiumBusinessAway = "Icon_Premium_Business_Away"
+    case iconPremiumBusinessBot = "Icon_Premium_Business_Bot"
+    case iconPremiumBusinessFeatureAway = "Icon_Premium_Business_Feature_Away"
+    case iconPremiumBusinessFeatureGreeting = "Icon_Premium_Business_Feature_Greeting"
+    case iconPremiumBusinessFeatureHours = "Icon_Premium_Business_Feature_Hours"
+    case iconPremiumBusinessFeatureIntro = "Icon_Premium_Business_Feature_Intro"
+    case iconPremiumBusinessFeatureLinks = "Icon_Premium_Business_Feature_Links"
+    case iconPremiumBusinessFeatureLocation = "Icon_Premium_Business_Feature_Location"
+    case iconPremiumBusinessFeatureReply = "Icon_Premium_Business_Feature_Reply"
+    case iconPremiumBusinessGreeting = "Icon_Premium_Business_Greeting"
+    case iconPremiumBusinessHours = "Icon_Premium_Business_Hours"
+    case iconPremiumBusinessIntro = "Icon_Premium_Business_Intro"
+    case iconPremiumBusinessLinks = "Icon_Premium_Business_Links"
+    case iconPremiumBusinessLocation = "Icon_Premium_Business_Location"
+    case iconPremiumBusinessQuickReply = "Icon_Premium_Business_QuickReply"
+    case iconPremiumIphone = "Icon_Premium_Iphone"
+    case iconPremiumLimitAccounts = "Icon_Premium_Limit_Accounts"
+    case iconPremiumLimitChats = "Icon_Premium_Limit_Chats"
+    case iconPremiumLimitFile = "Icon_Premium_Limit_File"
+    case iconPremiumLimitFolders = "Icon_Premium_Limit_Folders"
+    case iconPremiumLimitGIF = "Icon_Premium_Limit_GIF"
+    case iconPremiumLimitLink = "Icon_Premium_Limit_Link"
+    case iconPremiumLimitPin = "Icon_Premium_Limit_Pin"
+    case iconPremiumLimitSticker = "Icon_Premium_Limit_Sticker"
+    case iconPremiumPeerColors = "Icon_Premium_Peer_Colors"
+    case iconPremiumStories = "Icon_Premium_Stories"
+    case iconPremiumWallpapers = "Icon_Premium_Wallpapers"
+    case iconBotAffiliateShield = "Icon_BotAffiliate_Shield"
+    case iconBotAffiliateEye = "Icon_BotAffiliate_Eye"
+    case iconBotAffiliateThumb = "Icon_BotAffiliate_Thumb"
+    case iconAffiliateExpand = "Icon_Affiliate_Expand"
+    case iconAffiliateBadge = "Icon_Affiliate_Badge"
+    case iconAffiliateLinkSmallBadge = "Icon_Affiliate_LinkSmall_Badge"
+    case iconAffiliatePersonSmall = "Icon_Affiliate_PersonSmall"
+    case iconBotAffiliateChannel = "Icon_BotAffiliate_Channel"
+    case iconBotAffiliateLink = "Icon_BotAffiliate_Link"
+    case iconBotAffiliateStar = "Icon_BotAffiliate_Star"
+    case iconAgeVerification = "Icon_AgeVerification"
+    case iconChannelGift = "Icon_Channel_Gift"
+    case iconDataUsageAudio = "Icon_DataUsage_Audio"
+    case iconDataUsageFiles = "Icon_DataUsage_Files"
+    case iconDataUsageMessages = "Icon_DataUsage_Messages"
+    case iconDataUsagePhotos = "Icon_DataUsage_Photos"
+    case iconDataUsageVideos = "Icon_DataUsage_Videos"
+    case iconLocationPin = "Icon_LocationPin"
+    case iconGiftStars = "Icon_Gift_Stars"
+    case iconLiteModeBlur = "Icon_LiteMode_Blur"
+    case iconLiteModeEffects = "Icon_LiteMode_Effects"
+    case iconLiteModeEmoji = "Icon_LiteMode_Emoji"
+    case iconLiteModeEmojiEffects = "Icon_LiteMode_Emoji_Effects"
+    case iconLiteModeGifs = "Icon_LiteMode_Gifs"
+    case iconLiteModeMenu = "Icon_LiteMode_Menu"
+    case iconLiteModeStickers = "Icon_LiteMode_Stickers"
+    case iconLiteModeVideos = "Icon_LiteMode_Videos"
+    case iconRatingAlert = "Icon_Rating_Alert"
+    case iconRatingCrown = "Icon_Rating_Crown"
+    case iconStarRefund = "Icon_Star_Refund"
+    case iconStorageClearedCheck = "Icon_StorageCleared_Check"
+    case iconStoryStealthMode = "Icon_Story_StealthMode"
+    case iconStoryStealthModeRewind25 = "Icon_Story_StealthMode_Rewind_25"
+    case iconStoryStealthModeRewind5 = "Icon_Story_StealthMode_Rewind_5"
+    case iconSvgParticleFiles = "Icon_Svg_Particle_Files"
+    case iconSvgParticleMusic = "Icon_Svg_Particle_Music"
+    case iconSvgParticleOther = "Icon_Svg_Particle_Other"
+    case iconSvgParticlePhotos = "Icon_Svg_Particle_Photos"
+    case iconSvgParticleVideos = "Icon_Svg_Particle_Videos"
+    case iconUserTag = "Icon_UserTag"
+    case iconUserTagMessageBubble = "Icon_UserTag_MessageBubble"
+    case iconUserTagMessageContent = "Icon_UserTag_MessageContent"
+    case iconCallStar = "Icon_CallStar"
+    case iconCallStarHighlighted = "Icon_CallStar_Highlighted"
+    case iconChatSearchCancel = "Icon_ChatSearchCancel"
+    case iconCreatePhoneCall = "Icon_CreatePhoneCall"
+    case iconEmptySearchResults = "Icon_EmptySearchResults"
+    case iconGroupCallInviteLarge = "Icon_GroupCall_Invite_Large"
+    case iconInviteViaLink = "Icon_InviteViaLink"
+    case iconJoinGroupCall = "Icon_JoinGroupCall"
+    case iconNetworkUsage = "Icon_NetworkUsage"
+    case iconPasskeySettings = "Icon_Passkey_Settings"
+    case iconPrivacySettingsEmail = "Icon_PrivacySettings_Email"
+    case iconShareStickerPack = "Icon_ShareStickerPack"
+    case iconStorageUsage = "Icon_StorageUsage"
+    case iconStoryShare = "Icon_StoryShare"
+    case iconThemeBubble = "Icon_ThemeBubble"
+    case iconThemePreviewDino = "Icon_ThemePreview_Dino"
+    case iconThemePreviewDuck = "Icon_ThemePreview_Duck"
+    case iconAccountAddAccount = "Icon_Account_Add_Account"
+    case iconAttachPhoto = "Icon_AttachPhoto"
+    case iconEditorDelete = "Icon_Editor_Delete"
+    case iconGroupBlockBoost = "Icon_GroupBlock_Boost"
+    case iconMediaSensitiveContent = "Icon_Media_SensitiveContent"
+    case iconPeerStorySomeUsers = "Icon_PeerStory_SomeUsers"
+    case iconPeerStoryContacts = "Icon_PeerStory_Contacts"
+    case iconPeerStoryCloseFriends = "Icon_PeerStory_CloseFriends"
+    case iconPeerStoryPinned = "Icon_PeerStory_Pinned"
+    case iconColoredGroup = "Icon_Colored_Group"
+    case iconColoredChannel = "Icon_Colored_Channel"
+    case iconColoredPrivate = "Icon_Colored_Private"
+    case iconMonoforumToggle = "Icon_MonoforumToggle"
+    case iconMonoforumPin = "Icon_Monoforum_Pin"
+    case iconSidebarAllChats = "Icon_Sidebar_AllChats"
+    case iconNewThreadSmall = "Icon_NewThread_Small"
+    case iconMonoforumLock = "Icon_Monoforum_Lock"
+    case iconVideoMessageMutedIcon = "Icon_VideoMessageMutedIcon"
+    case iconAdHide = "Icon_Ad_Hide"
+    case iconAdMore = "Icon_Ad_More"
+    case iconBrowserCloseTab = "Icon_Browser_CloseTab"
+    case iconBusinessChatAway = "Icon_Business_Chat_Away"
+    case iconBusinessChatGreetings = "Icon_Business_Chat_Greetings"
+    case iconBusinessChatQuickReply = "Icon_Business_Chat_QuickReply"
+    case iconChatLinksToChat = "Icon_Chat_LinksToChat"
+    case iconChatPremiumRequired = "Icon_Chat_PremiumRequired"
+    case iconManageBotCode = "Icon_ManageBot_Code"
+    case iconManageBotPattern = "Icon_ManageBot_Pattern"
+    case iconNewThreadLarge = "Icon_NewThread_Large"
+    case iconPollSelected = "Icon_PollSelected"
+    case iconReactionTagBackground = "Icon_ReactionTagBackground"
+    case iconTodoOtherCheck = "Icon_Todo_Other_Check"
+    case iconUnsupportedBackground = "Icon_Unsupported_Background"
+    case iconUnsupportedForeground = "Icon_Unsupported_Foreground"
+    case menuAdd = "menu_add"
+    case menuLock = "menu_lock"
+    case iconExpandRichText = "Icon_ExpandRichText"
+    case iconMessageActionPanelDelete = "Icon_MessageActionPanelDelete"
+    case iconMessageActionPanelForward = "Icon_MessageActionPanelForward"
+    case iconAiRichComposer = "Icon_Ai_RichComposer"
+    case iconMenuStar = "Icon_Menu_Star"
+    case iconMenuStarOutline = "Icon_Menu_Star_Outline"
+    case iconRichEditorLatex = "Icon_RichEditor_Latex"
+    case iconRichEditorLock = "Icon_RichEditor_Lock"
+    case iconRichMediaGrid = "Icon_Rich_Media_Grid"
+    case iconRichMediaMore = "Icon_Rich_Media_More"
+    case iconRichMediaPlus = "Icon_Rich_Media_Plus"
+    case iconRichMediaStack = "Icon_Rich_Media_Stack"
+    case iconRichTextAttach = "Icon_RichText_Attach"
+    case iconRichTextEmoji = "Icon_RichText_Emoji"
+    case iconRichTextFormat = "Icon_RichText_Format"
+    case iconRichTextLink = "Icon_RichText_Link"
+    case iconRichTextList = "Icon_RichText_List"
+    case iconRichTextQuote = "Icon_RichText_Quote"
+    case iconRichTextTable = "Icon_RichText_Table"
+    case iconSendMessageLarge = "Icon_SendMessage_Large"
+    case menuAddAbove = "menu_add_above"
+    case menuAddBelow = "menu_add_below"
+    case menuAddButton = "menu_add_button"
+    case menuAddLeft = "menu_add_left"
+    case menuAddRight = "menu_add_right"
+    case menuAlignLeft = "menu_align_left"
+    case menuAlignRight = "menu_align_right"
+    case menuBold = "menu_bold"
+    case menuBulletList = "menu_bullet_list"
+    case menuButtonRow = "menu_button_row"
+    case menuCenterHorizontal = "menu_center_horizontal"
+    case menuChecklist = "menu_checklist"
+    case menuCode = "menu_code"
+    case menuCopy = "menu_copy"
+    case menuCut = "menu_cut"
+    case menuDeleteCell = "menu_delete_cell"
+    case menuFormula = "menu_formula"
+    case menuHeading = "menu_heading"
+    case menuHeading1 = "menu_heading_1"
+    case menuHeading2 = "menu_heading_2"
+    case menuHeading3 = "menu_heading_3"
+    case menuHeading4 = "menu_heading_4"
+    case menuHeading5 = "menu_heading_5"
+    case menuHeading6 = "menu_heading_6"
+    case menuHighlight = "menu_highlight"
+    case menuIndent = "menu_indent"
+    case menuItalic = "menu_italic"
+    case menuLink = "menu_link"
+    case menuNone = "menu_none"
+    case menuNumberedList = "menu_numbered_list"
+    case menuOutdent = "menu_outdent"
+    case menuPaste = "menu_paste"
+    case menuPullquote = "menu_pullquote"
+    case menuQuote = "menu_quote"
+    case menuRemoveHighlight = "menu_remove_highlight"
+    case menuSelectAll = "menu_select_all"
+    case menuSpoiler = "menu_spoiler"
+    case menuStrikethrough = "menu_strikethrough"
+    case menuTable = "menu_table"
+    case menuText = "menu_text"
+    case menuUnderline = "menu_underline"
+    case iconSavedMessagesPremiumTag = "Icon_SavedMessages_Premium_Tag"
+    case iconSearchInputTag = "Icon_SearchInputTag"
+    case iconCopyLink = "Icon_CopyLink"
+    case iconEmojiTabRecent = "Icon_EmojiTabRecent"
+    case groupCallShareScreen = "group_call_share_screen"
+    case groupCallShareVideo = "group_call_share_video"
+    case groupCallStopShareScreen = "group_call_stop_share_screen"
+    case groupCallStopShareVideo = "group_call_stop_share_video"
+    case iconEntertainments = "Icon_Entertainments"
+    case iconGroupCallDecline = "Icon_GroupCall_Decline"
+    case iconGroupCallInvite = "Icon_GroupCall_Invite"
+    case iconGroupCallInvited = "Icon_GroupCall_Invited"
+    case iconGroupCallMessage = "Icon_GroupCall_Message"
+    case iconGroupCallPin = "Icon_GroupCall_Pin"
+    case iconGroupCallRaiseHandSmall = "Icon_GroupCall_RaiseHand_Small"
+    case iconGroupCallRecordAvatar1 = "Icon_GroupCall_Record_Avatar1"
+    case iconGroupCallSettings = "Icon_GroupCall_Settings"
+    case iconGroupCallSettingsSmall = "Icon_GroupCall_SettingsSmall"
+    case iconGroupCallSmallMuted = "Icon_GroupCall_Small_Muted"
+    case iconGroupCallSmallUnmuted = "Icon_GroupCall_Small_Unmuted"
+    case iconGroupCallStatusMuted = "Icon_GroupCall_Status_Muted"
+    case iconGroupCallStatusScreencast = "Icon_GroupCall_Status_Screencast"
+    case iconGroupCallStatusUnmuted = "Icon_GroupCall_Status_Unmuted"
+    case iconGroupCallStatusVideo = "Icon_GroupCall_Status_Video"
+    case iconGroupCallUnpin = "Icon_GroupCall_Unpin"
+    case iconGroupCallVideoBoxMuted = "Icon_GroupCall_VideoBox_Muted"
+    case iconGroupCallVideoBoxUnmuted = "Icon_GroupCall_VideoBox_Unmuted"
+    case iconPeerAudioCall = "Icon_Peer_AudioCall"
+    case iconPeerVideoCall = "Icon_Peer_VideoCall"
+    case iconVoiceChatHidePeers = "Icon_VoiceChat_HidePeers"
+    case iconVoiceChatInviteListener = "Icon_VoiceChat_InviteListener"
+    case iconVoiceChatInviteSpeaker = "Icon_VoiceChat_InviteSpeaker"
+    case iconVoiceChatPausedVideo = "Icon_VoiceChat_PausedVideo"
+    case iconVoiceChatPinVideo = "Icon_VoiceChat_PinVideo"
+    case iconVoiceChatTooltipClose = "Icon_VoiceChat_Tooltip_Close"
+    case iconVoiceChatUnpinVideo = "Icon_VoiceChat_UnpinVideo"
+    case iconVoiceChatVideoLimit = "Icon_VoiceChat_VideoLimit"
+    case iconTouchBarSearch = "Icon_TouchBar_Search"
+    case iconFilterArchive = "Icon_FilterArchive"
+    case iconPeerMusicChevron = "Icon_Peer_Music_Chevron"
+    case iconCommunityAvatarDropdown = "Icon_Community_AvatarDropdown"
+    case iconRecentLogs = "Icon_RecentLogs"
+    case iconChannelPromoInfo = "Icon_ChannelPromoInfo"
+    case iconCalendar = "Icon_Calendar"
+    case iconPersonalChannelOff = "Icon_PersonalChannel_Off"
+    case iconChatActionClose = "Icon_ChatAction_Close"
+    case iconChatEntertainmentSticker = "Icon_ChatEntertainmentSticker"
+    case iconInputSuggestPost = "Icon_Input_Suggest_Post"
+    case iconLiveStreamMessageConceal = "Icon_LiveStream_Message_Conceal"
+    case iconLiveStreamMessageReveal = "Icon_LiveStream_Message_Reveal"
+    case iconLiveStreamTopCrown = "Icon_LiveStream_TopCrown"
+    case iconPeerMusicWaveform = "Icon_Peer_Music_Waveform"
+    case iconRecordVideoMessage = "Icon_RecordVideoMessage"
+    case iconRecordVoice = "Icon_RecordVoice"
+    case iconSendMessageSmall = "Icon_SendMessage_Small"
+    case iconStoryChevron = "Icon_StoryChevron"
+    case iconStoryClose = "Icon_StoryClose"
+    case iconStoryCloseFriends = "Icon_StoryCloseFriends"
+    case iconStoryContacts = "Icon_Story_Contacts"
+    case iconStoryDelete = "Icon_StoryDelete"
+    case iconStoryForwarded = "Icon_Story_Forwarded"
+    case iconStoryInlineReaction = "Icon_Story_InlineReaction"
+    case iconStoryInlineReactionShadow = "Icon_Story_InlineReaction_Shadow"
+    case iconStoryLike = "Icon_StoryLike"
+    case iconStoryLikeCount = "Icon_StoryLike_Count"
+    case iconStoryMore = "Icon_StoryMore"
+    case iconStoryMute = "Icon_StoryMute"
+    case iconStoryRepostFrom = "Icon_StoryRepostFrom"
+    case iconStorySelectedContacts = "Icon_Story_Selected_Contacts"
+    case iconStoryUnmute = "Icon_StoryUnmute"
+    case iconStoryViewers = "Icon_Story_Viewers"
+    case iconStoryViewersFilter = "Icon_StoryViewers_Filter"
+    case iconStoryViewRepost = "Icon_StoryView_Repost"
+    case iconChannelFeatureCover = "Icon_ChannelFeature_CoverColor"
+    case iconSettingsBotCap = "Icon_Settings_BotCap"
+    case iconDoubleChevron = "Icon_Double_Chevron"
+    case iconAccountChangeStatus = "Icon_Account_Change_Status"
+    case iconAccountSetStatus = "Icon_Account_Set_Status"
+    case iconAddFeaturedStickers = "Icon_AddFeaturedStickers"
+    case iconAiInput = "Icon_Ai_Input"
+    case iconAppearanceAddTheme = "Icon_AppearanceAddTheme"
+    case iconAppearanceSettings = "Icon_AppearanceSettings"
+    case iconAppUpdate = "Icon_AppUpdate"
+    case iconArchiveAvatar = "Icon_ArchiveAvatar"
+    case iconAttachCamera = "Icon_AttachCamera"
+    case iconAttachLocation = "Icon_AttachLocation"
+    case iconAudioPlayerList = "Icon_AudioPlayer_List"
+    case iconAuthorHidden = "Icon_AuthorHidden"
+    case iconBoostBoost = "Icon_Boost_Boost"
+    case iconBoostGift = "Icon_Boost_Gift"
+    case iconBoostInfo = "Icon_Boost_Info"
+    case iconBoostPrepaid = "Icon_Boost_Prepaid"
+    case iconBoostTranslation = "Icon_Boost_Translation"
+    case iconBotManagerSettings = "Icon_BotManager_Settings"
+    case iconBrowserClose = "Icon_Browser_Close"
+    case iconCallDeclineInline = "Icon_CallDecline_Inline"
+    case iconCallDeviceSettings = "Icon_CallDeviceSettings"
+    case iconCallMuteInline = "Icon_CallMute_Inline"
+    case iconCallNavigationHeader = "Icon_callNavigationHeader"
+    case iconCallOutgoing = "Icon_CallOutgoing"
+    case iconCallUnmutedInline = "Icon_CallUnmuted_Inline"
+    case iconCallWindowClose = "Icon_CallWindowClose"
+    case iconChannelCommentsBubble = "Icon_ChannelComments_Bubble"
+    case iconChannelCommentsNext = "Icon_ChannelComments_Next"
+    case iconChannelFeatureBackground = "Icon_ChannelFeature_Background"
+    case iconChannelFeatureBackgroundPhoto = "Icon_ChannelFeature_BackgroundPhoto"
+    case iconChannelFeatureEmojiPack = "Icon_ChannelFeature_EmojiPack"
+    case iconChannelFeatureLink = "Icon_ChannelFeature_LinkColor"
+    case iconChannelFeatureLinkIcon = "Icon_ChannelFeature_LinkIcon"
+    case iconChannelFeatureName = "Icon_ChannelFeature_NameColor"
+    case iconChannelFeatureReaction = "Icon_ChannelFeature_Reaction"
+    case iconChannelFeatureStatus = "Icon_ChannelFeature_Status"
+    case iconChannelFeatureStories = "Icon_ChannelFeature_Stories"
+    case iconChannelFeatureVoiceToText = "Icon_ChannelFeature_VoiceToText"
+    case iconChannelIntro = "Icon_ChannelIntro"
+    case iconChannelStatsLikes = "Icon_ChannelStats_Likes"
+    case iconChannelStatsShares = "Icon_ChannelStats_Shares"
+    case iconChatBanned = "Icon_ChatBanned"
+    case iconChatDoneCheckbox = "Icon_Chat_Done_Checkbox"
+    case iconChatGoMessage = "Icon_ChatGoMessage"
+    case iconChatInputMessageSuggestion = "Icon_ChatInput_MessageSuggestion"
+    case iconChatInputScheduled = "Icon_ChatInputScheduled"
+    case iconChatIV = "Icon_ChatIV"
+    case iconChatListApps = "Icon_ChatList_Apps"
+    case iconChatListArrow = "Icon_ChatList_Arrow"
+    case iconChatListMention = "Icon_ChatListMention"
+    case iconChatListPollBadge = "Icon_ChatList_PollBadge"
+    case iconChatListThumbPlay = "Icon_ChatListThumbPlay"
+    case iconChatMembers = "Icon_ChatMembers"
+    case iconChatMention = "Icon_ChatMention"
+    case iconChatMusicPause = "Icon_ChatMusicPause"
+    case iconChatMusicPlay = "Icon_ChatMusicPlay"
+    case iconChatOverlayRecordingSend = "Icon_ChatOverlayRecordingSend"
+    case iconChatPermissions = "Icon_ChatPermissions"
+    case iconChatPinnedList = "Icon_ChatPinnedList"
+    case iconChatSearchFrom = "Icon_ChatSearchFrom"
+    case iconChatStateSending = "Icon_ChatStateSending"
+    case iconChatSwipingDelete = "Icon_ChatSwipingDelete"
+    case iconChatSwipingPin = "Icon_ChatSwipingPin"
+    case iconChatTranslate = "Icon_Chat_Translate"
+    case iconClearChat = "Icon_ClearChat"
+    case iconCompactStreamingFetchingCancel = "Icon_CompactStreamingFetchingCancel"
+    case iconCreateChannel = "Icon_CreateChannel"
+    case iconCreateGroup = "Icon_CreateGroup"
+    case iconDeletedAccount = "Icon_DeletedAccount"
+    case iconDetailedInfo = "Icon_DetailedInfo"
+    case iconDialogMute = "Icon_DialogMute"
+    case iconDialogSendingError = "Icon_DialogSendingError"
+    case iconDropdownArrow = "Icon_DropdownArrow"
+    case iconEditorCrop = "Icon_Editor_Crop"
+    case iconEditorPaint = "Icon_Editor_Paint"
+    case iconEmojiTabCar = "Icon_EmojiTabCar"
+    case iconEmojiTabFlag = "Icon_EmojiTabFlag"
+    case iconEmojiTabFood = "Icon_EmojiTabFood"
+    case iconEmojiTabNature = "Icon_EmojiTabNature"
+    case iconEmojiTabObjects = "Icon_EmojiTabObjects"
+    case iconEmojiTabSmiles = "Icon_EmojiTabSmiles"
+    case iconEmojiTabSports = "Icon_EmojiTabSports"
+    case iconEmojiTabSymbols = "Icon_EmojiTabSymbols"
+    case iconEmptyChat = "Icon_EmptyChat"
+    case iconEmptyChatDark = "Icon_EmptyChat_Dark"
+    case iconEmptyChatLight = "Icon_EmptyChat_Light"
+    case iconEmptyChatStickersAllSets = "Icon_EmptyChat_Stickers_AllSets"
+    case iconEmptyChatStickersMySets = "Icon_EmptyChat_Stickers_MySets"
+    case iconEmptyChatStickersNone = "Icon_EmptyChat_Stickers_None"
+    case iconEmptyChatSystem = "Icon_EmptyChat_System"
+    case iconEmptySharedFiles = "Icon_EmptySharedFiles"
+    case iconEmptySharedLinks = "Icon_EmptySharedLinks"
+    case iconEmptySharedMedia = "Icon_EmptySharedMedia"
+    case iconEmptySharedMusic = "Icon_EmptySharedMusic"
+    case iconFastCopyLink = "Icon_FastCopyLink"
+    case iconFaveStickers = "Icon_FaveStickers"
+    case iconFilterAdd = "Icon_FilterAdd"
+    case iconFilterChannels = "Icon_FilterChannels"
+    case iconFilterCustom = "Icon_FilterCustom"
+    case iconFilterExistingChats = "Icon_Filter_ExistingChats"
+    case iconFilterGroups = "Icon_FilterGroups"
+    case iconFilterLargeGroups = "Icon_FilterLargeGroups"
+    case iconFilterMuted = "Icon_FilterMuted"
+    case iconFilterNewChats = "Icon_Filter_NewChats"
+    case iconFilterNonContacts = "Icon_FilterNonContacts"
+    case iconFilterPrivateChats = "Icon_FilterPrivateChats"
+    case iconFilterRead = "Icon_FilterRead"
+    case iconFilterUnmuted = "Icon_FilterUnmuted"
+    case iconFilterUnread = "Icon_FilterUnread"
+    case iconForumClosedTopic = "Icon_Forum_ClosedTopic"
+    case iconFragmentNoAds = "Icon_Fragment_NoAds"
+    case iconGalleryFastSave = "Icon_Gallery_FastSave"
+    case iconGalleryMore = "Icon_GalleryMore"
+    case iconGalleryNext = "Icon_GalleryNext"
+    case iconGalleryPrev = "Icon_GalleryPrev"
+    case iconGalleryRotate = "Icon_GalleryRotate"
+    case iconGalleryShare = "Icon_GalleryShare"
+    case iconGalleryZoomIn = "Icon_GalleryZoomIn"
+    case iconGalleryZoomOut = "Icon_GalleryZoomOut"
+    case iconGifTrending = "Icon_GifTrending"
+    case iconGigagroupInfo = "Icon_GigagroupInfo"
+    case iconGradientAdd = "Icon_GradientAdd"
+    case iconGradientClose = "Icon_GradientClose"
+    case iconGradientRotate = "Icon_GradientRotate"
+    case iconGroupInfoAddMember = "Icon_GroupInfoAddMember"
+    case iconGroupStickerNotFound = "Icon_GroupStickerNotFound"
+    case iconInlinePlayerNext = "Icon_InlinePlayerNext"
+    case iconInlinePlayerRepeat = "Icon_InlinePlayer_Repeat"
+    case iconInlinePlayerRepeatOne = "Icon_InlinePlayer_RepeatOne"
+    case iconInlinePlayerVolumeOff = "Icon_InlinePlayer_VolumeOff"
+    case iconInlinePlayerVolumeOn = "Icon_InlinePlayer_VolumeOn"
+    case iconInlineResultCancel = "Icon_InlineResultCancel"
+    case iconInputChannelMute = "Icon_InputChannelMute"
+    case iconInputChannelUnmute = "Icon_InputChannelUnmute"
+    case iconInstalledStickersArchive = "Icon_InstalledStickers_Archive"
+    case iconInstalledStickersCustomEmoji = "Icon_InstalledStickers_CustomEmoji"
+    case iconInstalledStickersDynamicOrder = "Icon_InstalledStickers_DynamicOrder"
+    case iconInstalledStickersLoop = "Icon_InstalledStickers_Loop"
+    case iconInstalledStickersReaction = "Icon_InstalledStickers_Reaction"
+    case iconInstalledStickersSuggest = "Icon_InstalledStickers_Suggest"
+    case iconInstalledStickersTrending = "Icon_InstalledStickers_Trending"
+    case iconInstantViewBack = "Icon_InstantViewBack"
+    case iconInstantViewSafari = "Icon_InstantViewSafari"
+    case iconLeftSidebarEditFolders = "Icon_LeftSidebarEditFolders"
+    case iconLoginQRCap = "Icon_loginQRCap"
+    case iconLogoutOptionAddAccount = "Icon_LogoutOption_AddAccount"
+    case iconLogoutOptionChangePhoneNumber = "Icon_LogoutOption_ChangePhoneNumber"
+    case iconLogoutOptionClearCache = "Icon_LogoutOption_ClearCache"
+    case iconLogoutOptionContactSupport = "Icon_LogoutOption_ContactSupport"
+    case iconLogoutOptionSetPasscode = "Icon_LogoutOption_SetPasscode"
+    case iconMapLocate = "Icon_MapLocate"
+    case iconMapPinned = "Icon_MapPinned"
+    case iconMediaDownload = "Icon_MediaDownload"
+    case iconMessageFile = "Icon_MessageFile"
+    case iconMusicPlayerSmallAlbumArtPlaceholder = "Icon_MusicPlayerSmallAlbumArtPlaceholder"
+    case iconMyNotes = "Icon_MyNotes"
+    case iconNewContact = "Icon_NewContact"
+    case iconNewMessage = "Icon_NewMessage"
+    case iconNotificationAdd = "Icon_Notification_Add"
+    case iconPasscodeLogin = "Icon_PasscodeLogin"
+    case iconPassportDriverLicense = "Icon_PassportDriverLicense"
+    case iconPassportIdCard = "Icon_PassportIdCard"
+    case iconPassportIdCardReverse = "Icon_PassportIdCardReverse"
+    case iconPassportPassport = "Icon_PassportPassport"
+    case iconPassportSelfie = "Icon_PassportSelfie"
+    case iconPassportSettings = "Icon_PassportSettings"
+    case iconPeerInfoBalance = "Icon_PeerInfo_Balance"
+    case iconPeerInfoBotUsername = "Icon_PeerInfo_Bot_Username"
+    case iconPeerInfoChannel = "Icon_PeerInfo_ChannelColor"
+    case iconPeerInfoReactions = "Icon_PeerInfo_Reactions"
+    case iconPeerInfoStarsBalance = "Icon_PeerInfo_StarsBalance"
+    case iconPeerInfoTonBalance = "Icon_PeerInfo_TonBalance"
+    case iconPhotoCameraPlus = "Icon_PhotoCameraPlus"
+    case iconPhotoCameraSuggest = "Icon_PhotoCameraSuggest"
+    case iconPipMuted = "Icon_Pip_Muted"
+    case iconPipOut = "Icon_Pip_Out"
+    case iconPipPause = "Icon_Pip_Pause"
+    case iconPipPlay = "Icon_Pip_Play"
+    case iconPipUnmuted = "Icon_Pip_Unmuted"
+    case iconPlayListNext = "Icon_PlayList_Next"
+    case iconPlayListOrder = "Icon_PlayList_Order"
+    case iconPlayListRandom = "Icon_PlayList_Random"
+    case iconPlayListRepeat = "Icon_PlayList_Repeat"
+    case iconPlayListRepeatOne = "Icon_PlayList_RepeatOne"
+    case iconPollAddOption = "Icon_PollAddOption"
+    case iconPollSelectedIncorrect = "Icon_PollSelectedIncorrect"
+    case iconPremiumRequiredForward = "Icon_PremiumRequired_Forward"
+    case iconPremiumSettings = "Icon_Premium_Settings"
+    case iconPreviewSenderDelete = "Icon_PreviewSenderDelete"
+    case iconPrivacySettingsActiveSessions = "Icon_PrivacySettings_ActiveSessions"
+    case iconPrivacySettingsAutoDelete = "Icon_PrivacySettings_AutoDelete"
+    case iconPrivacySettingsBlocked = "Icon_PrivacySettings_Blocked"
+    case iconPrivacySettingsTwoStep = "Icon_PrivacySettings_TwoStep"
+    case iconProfileAddMember = "Icon_Profile_AddMember"
+    case iconProfileArchive = "Icon_Profile_Archive"
+    case iconProfileBlock = "Icon_Profile_Block"
+    case iconProfileBoost = "Icon_Profile_Boost"
+    case iconProfileCallNew = "Icon_Profile_Call_New"
+    case iconProfileChannelStats = "Icon_Profile_Channel_Stats"
+    case iconProfileChannelType = "Icon_Profile_ChannelType"
+    case iconProfileDestruct = "Icon_Profile_Destruct"
+    case iconProfileDiscussion = "Icon_Profile_Discussion"
+    case iconProfileEditPhoto = "Icon_Profile_EditPhoto"
+    case iconProfileGroupType = "Icon_Profile_GroupType"
+    case iconProfileJoinChannel = "Icon_Profile_JoinChannel"
+    case iconProfileLeave = "Icon_Profile_Leave"
+    case iconProfileLinks = "Icon_Profile_Links"
+    case iconProfileMessage = "Icon_Profile_Message"
+    case iconProfileMore = "Icon_Profile_More"
+    case iconProfileMute = "Icon_Profile_Mute"
+    case iconProfileRecentLog = "Icon_Profile_RecentLog"
+    case iconProfileRemoved = "Icon_Profile_Removed"
+    case iconProfileReport = "Icon_Profile_Report"
+    case iconProfileRequests = "Icon_Profile_Requests"
+    case iconProfileSearch = "Icon_Profile_Search"
+    case iconProfileSecretChat = "Icon_Profile_SecretChat"
+    case iconProfileShare = "Icon_Profile_Share"
+    case iconProfileStats = "Icon_Profile_Stats"
+    case iconProfileTopics = "Icon_Profile_Topics"
+    case iconProfileTranslate = "Icon_Profile_Translate"
+    case iconProfileUnblock = "Icon_Profile_Unblock"
+    case iconProfileUnmute = "Icon_Profile_Unmute"
+    case iconProfileVideoCall = "Icon_Profile_VideoCall"
+    case iconProfileVoiceChat = "Icon_Profile_VoiceChat"
+    case iconProgressWindowCheck = "Icon_ProgressWindowCheck"
+    case iconProxyEnable = "Icon_ProxyEnable"
+    case iconProxyEnabled = "Icon_ProxyEnabled"
+    case iconProxyState = "Icon_ProxyState"
+    case iconQuizExplanation = "Icon_QuizExplanation"
+    case iconReactionBadge = "Icon_ReactionBadge"
+    case iconReactionButton = "Icon_ReactionButton"
+    case iconRecordingVoice = "Icon_RecordingVoice"
+    case iconRepliesChat = "Icon_RepliesChat"
+    case iconReplyMarkupButton = "Icon_ReplyMarkupButton"
+    case iconResort = "Icon_Resort"
+    case iconSearchArrow = "Icon_SearchArrow"
+    case iconSearchChatMessages = "Icon_SearchChatMessages"
+    case iconSearchClear = "Icon_SearchClear"
+    case iconSearchField = "Icon_SearchField"
+    case iconSearchRemoveRecent = "Icon_Search_RemoveRecent"
+    case iconSearchSaved = "Icon_SearchSaved"
+    case iconSecretAutoremoveMedia = "Icon_SecretAutoremoveMedia"
+    case iconSecretChatLock = "Icon_SecretChatLock"
+    case iconSecretTimer = "Icon_SecretTimer"
+    case iconSecureIdAuth = "Icon_SecureIdAuth"
+    case iconSettingsAddPassword = "Icon_Settings_AddPassword"
+    case iconSettingsAskQuestion = "Icon_SettingsAskQuestion"
+    case iconSettingsBio = "Icon_SettingsBio"
+    case iconSettingsBusiness = "Icon_SettingsBusiness"
+    case iconSettingsFaq = "Icon_SettingsFaq"
+    case iconSettingsFilters = "Icon_SettingsFilters"
+    case iconSettingsGeneral = "Icon_SettingsGeneral"
+    case iconSettingsGiftPremium = "Icon_Settings_GiftPremium"
+    case iconSettingsLanguage = "Icon_SettingsLanguage"
+    case iconSettingsLogout = "Icon_SettingsLogout"
+    case iconSettingsNotifications = "Icon_SettingsNotifications"
+    case iconSettingsNotifyChannels = "Icon_SettingsNotifyChannels"
+    case iconSettingsNotifyGroupChats = "Icon_SettingsNotifyGroupChats"
+    case iconSettingsNotifyPrivateChats = "Icon_SettingsNotifyPrivateChats"
+    case iconSettingsNotifyReactions = "Icon_SettingsNotifyReactions"
+    case iconSettingsNotifyStories = "Icon_SettingsNotifyStories"
+    case iconSettingsProfile = "Icon_SettingsProfile"
+    case iconSettingsProxy = "Icon_SettingsProxy"
+    case iconSettingsSecurity = "Icon_SettingsSecurity"
+    case iconSettingsStars = "Icon_Settings_Stars"
+    case iconSettingsStickers = "Icon_SettingsStickers"
+    case iconSettingsStorage = "Icon_SettingsStorage"
+    case iconSettingsStories = "Icon_SettingsStories"
+    case iconSettingsUpdate = "Icon_SettingsUpdate"
+    case iconSettingsWallet = "Icon_SettingsWallet"
+    case iconStarCurrencyBigSize = "Icon_Star_Currency_BigSize"
+    case iconStarOutline = "Icon_Star_Outline"
+    case iconStarOutlineBigSize = "Icon_Star_Outline_BigSize"
+    case iconStoryReply = "Icon_StoryReply"
+    case iconStoryViewRead = "Icon_StoryViewRead"
+    case iconStreamingDownload = "Icon_StreamingDownload"
+    case iconTabChatList = "Icon_TabChatList"
+    case iconTabContacts = "Icon_TabContacts"
+    case iconTabRecentCalls = "Icon_TabRecentCalls"
+    case iconTabSettings = "Icon_TabSettings"
+    case iconTonBalanceFilled = "Icon_Ton_Balance_Filled"
+    case iconTouchId = "Icon_TouchId"
+    case iconTwoStepVerificationCreate = "Icon_TwoStepVerification_Create"
+    case iconVerifiedTelegram = "Icon_Verified_Telegram"
+    case iconVerifyDialog = "Icon_VerifyDialog"
+    case iconVideoCompactFetching = "Icon_VideoCompactFetching"
+    case iconVideoPlayerClose = "Icon_VideoPlayer_Close"
+    case iconVideoPlayerEnterFullScreen = "Icon_VideoPlayer_EnterFullScreen"
+    case iconVideoPlayerExitFullScreen = "Icon_VideoPlayer_ExitFullScreen"
+    case iconVideoPlayerPIPIN = "Icon_VideoPlayer_PIPIN"
+    case iconVideoPlayerPIPOUT = "Icon_VideoPlayer_PIPOUT"
+    case iconVideoPlayerRewind15Backward = "Icon_VideoPlayer_Rewind15Backward"
+    case iconVideoPlayerRewind15Forward = "Icon_VideoPlayer_Rewind15Forward"
+    case iconVideoPlayerVolume = "Icon_VideoPlayer_Volume"
+    case iconVideoPlayerVolumeOff = "Icon_VideoPlayer_VolumeOff"
+    case iconVoiceChatTitle = "Icon_VoiceChat_Title"
+    case iconWalletQR = "Icon_WalletQR"
+    case iconWidgetPeersBoth = "Icon_Widget_Peers_Both"
+    case iconWidgetPeersFavorite = "Icon_Widget_Peers_Favorite"
+    case iconWidgetPeersRecent = "Icon_Widget_Peers_Recent"
+    case msgEmojiActivities = "msg_emoji_activities"
+    case msgEmojiAngry = "msg_emoji_angry"
+    case msgEmojiBath = "msg_emoji_bath"
+    case msgEmojiBusy = "msg_emoji_busy"
+    case msgEmojiDislike = "msg_emoji_dislike"
+    case msgEmojiFood = "msg_emoji_food"
+    case msgEmojiHaha = "msg_emoji_haha"
+    case msgEmojiHeart = "msg_emoji_heart"
+    case msgEmojiHi2 = "msg_emoji_hi2"
+    case msgEmojiHome = "msg_emoji_home"
+    case msgEmojiLike = "msg_emoji_like"
+    case msgEmojiNeutral = "msg_emoji_neutral"
+    case msgEmojiOmg = "msg_emoji_omg"
+    case msgEmojiParty = "msg_emoji_party"
+    case msgEmojiPremium = "msg_emoji_premium"
+    case msgEmojiSad = "msg_emoji_sad"
+    case msgEmojiSleep = "msg_emoji_sleep"
+    case msgEmojiTongue = "msg_emoji_tongue"
+    case msgEmojiVacation = "msg_emoji_vacation"
+    case msgEmojiWhat = "msg_emoji_what"
+    case msgEmojiWork = "msg_emoji_work"
+    case premiumBoardingFeatureNext = "Premium_Boarding_Feature_Next"
+    case statusIcon = "StatusIcon"
+    case iconSharedFolder = "Icon_SharedFolder"
+    case tabsselectTopGray = "tabsselect_top_gray"
+    case tabsselectTopSystemcol = "tabsselect_top_systemcol"
+    case tabsselectLeftGray = "tabsselect_left_gray"
+    case tabsselectLeftSystemcol = "tabsselect_left_systemcol"
+    case iconForumTabs = "Icon_Forum_Tabs"
+    case iconForumList = "Icon_Forum_List"
+    case iconFragmentAdsLogo = "Icon_Fragment_AdsLogo"
+    case iconBoosterMultiplier = "Icon_Booster_Multiplier"
+    case iconGiveawayStars = "Icon_Giveaway_Stars"
+    case iconGiveawayRandom = "Icon_Giveaway_Random"
+    case iconBoostGiveaway = "Icon_Boost_Giveaway"
+    case iconGiftBirthday = "Icon_Gift_Birthday"
+    case iconEyeOn = "Icon_Eye_On"
+    case iconEyeOff = "Icon_Eye_Off"
+    case iconBotAffiliate = "Icon_BotAffiliate"
+    case iconPeerInfoVerifyAccounts = "Icon_PeerInfo_VerifyAccounts"
+    case iconPeerInfoBotStatus = "Icon_PeerInfo_BotStatus"
+    case iconPeerInfoBotLocation = "Icon_PeerInfo_BotLocation"
+    case iconPeerInfoBotIntro = "Icon_PeerInfo_BotIntro"
+    case iconPeerInfoBotCommands = "Icon_PeerInfo_BotCommands"
+    case iconPeerInfoBotSettings = "Icon_PeerInfo_BotSettings"
+    case iconPeerInfoPostSuggestion = "Icon_PeerInfo_PostSuggestion"
+    case iconAutoTranslate = "Icon_AutoTranslate"
+    case iconContactPhotoChevron = "Icon_ContactPhoto_Chevron"
+    case iconBirthdaySuggest = "Icon_BirthdaySuggest"
+    case cocoon120 = "cocoon_120"
+    case hand120 = "hand_120"
+    case iconOptionLock = "Icon_Option_Lock"
+    case iconOptionStatistics = "Icon_Option_Statistics"
+    case iconOptionGift = "Icon_Option_Gift"
+    case iconOptionNoScreenshots = "Icon_Option_No_Screenshots"
+    case iconOptionNoForwarding = "Icon_Option_No_Forwarding"
+    case iconOptionNoSaving = "Icon_Option_No_Saving"
+    case iconOptionTelegram = "Icon_Option_Telegram"
+    case iconOptionCash = "Icon_Option_Cash"
+    case iconOptionGram = "Icon_Option_Gram"
+    case iconLivePhotoBadge = "Icon_LivePhotoBadge"
+    case iconGalleryLivePhotoPlay = "Icon_GalleryLivePhotoPlay"
+    case iconGalleryLivePhotoPlaying = "Icon_GalleryLivePhotoPlaying"
 }
 
 public struct TelegramThemeHooks {

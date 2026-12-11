@@ -10,6 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import LocalAnimations
 import ShortPeerRow
+import FeatureNavigation
 import InputDataUI
 
 func searchSponsoredMenu(_ adPeer: AdPeer, context: any AccountContextProtocol, removeAd: @escaping (AdPeer, Bool) -> Void) -> ContextMenu {

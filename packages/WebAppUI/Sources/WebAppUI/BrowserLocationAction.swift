@@ -5,8 +5,9 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 import Postbox
+import FeatureNavigation
 import InputDataUI
-import AlertsUI
+import ModalAlerts
 import Localization
 import TGUIKit
 import TelegramTheme

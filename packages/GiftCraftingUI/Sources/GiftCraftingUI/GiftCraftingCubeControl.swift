@@ -6,7 +6,6 @@ import LoomUI
 import TelegramCore
 import Postbox
 import TelegramContext
-import CubeUI
 
 enum GiftCraftingCubeResult {
     case none

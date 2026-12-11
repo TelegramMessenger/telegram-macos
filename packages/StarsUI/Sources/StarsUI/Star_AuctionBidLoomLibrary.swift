@@ -2,7 +2,6 @@ import Cocoa
 import InlineStickerLayer
 import InputDataUI
 import Localization
-import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -257,8 +256,8 @@ enum StarAuctionBidLoomLibrary {
         let artwork = LoomImagePipeline()
         let account = context.account
         for (name, file, once) in [
-            ("emoji:auctionBidStars", LocalAnimatedSticker.star_currency_new.file, false),
-            ("emoji:auctionBidBalance", LocalAnimatedSticker.star_currency_new.file, true),
+            ("emoji:auctionBidStars", starsBundleStickerFile("star_currency_new"), false),
+            ("emoji:auctionBidBalance", starsBundleStickerFile("star_currency_new"), true),
             ("emoji:auctionBidGift", gift.file, false),
         ] {
             artwork.register(name) { _, size, _, update in

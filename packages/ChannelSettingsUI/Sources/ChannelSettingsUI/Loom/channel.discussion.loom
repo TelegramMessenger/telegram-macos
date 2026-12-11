@@ -26,6 +26,7 @@ state retry = nil
 func canSearch() = isChannel && linked != nil && linked.id == "" && count(available) >= 5
 func searchQuery() = searching ? query : ""
 func candidates() = searchQuery() == "" ? groups : filter(groups, group => discussion.wordPrefix(group.title, searchQuery()))
+func canUnlink() = linked.channel ? linked.linkedCanPin : linked.mainCanPin
 func linkedPeer() = linkedPeers[0].id == linked.id ? linkedPeers[0] : nil
 func status(peer) = peer.username != "" ? "@\(peer.username)" : (peer.group ? l10n("DiscussionController.PrivateGroup") : l10n("DiscussionController.PrivateChannel"))
 func header(peer) = isChannel ? l10n("DiscussionController.Channel.Set.Header1", peer.title) : l10n("DiscussionController.Group.Set.Header", peer.title)
@@ -55,7 +56,7 @@ on key(name) {
     if name == "search" && canSearch() {
         searching = !searching
         query = ""
-    } else if name == "delete" && linked != nil && linked.id != "" && linked.canUnlink {
+    } else if name == "delete" && linked != nil && linked.id != "" && canUnlink() {
         emit("askUnlink")
     } else if name == "return" && isChannel && linked != nil && linked.id == "" && searchQuery() != "" {
         let results = candidates()
@@ -72,7 +73,7 @@ on key(name) {
 on open(id) {
     if id == "create" && isChannel && linked.id == "" && showCreate() {
         discussion.createGroup(l10n("Channel.DiscussionGroup.DefaultTitle", peerTitle))
-    } else if id == "unlink" && linked.id != "" && (!isChannel || linked.canUnlink) {
+    } else if id == "unlink" && linked.id != "" && (!isChannel || canUnlink()) {
         emit("askUnlink")
     } else if linked.id != "" && id == linked.id {
         discussion.openLinkedChat(id)
@@ -89,7 +90,7 @@ on askUnlink() {
 }
 
 on unlinkAccepted() {
-    if !updating && unlinkTarget != "" && unlinkTarget == linked.id && (!isChannel || linked.canUnlink) {
+    if !updating && unlinkTarget != "" && unlinkTarget == linked.id && (!isChannel || canUnlink()) {
         updating = true
         discussion.setLink(linked.channel ? linked.id : peerId, "", false)
     }
@@ -170,7 +171,7 @@ Screen {
                         DiscussionPeer(peer: linkedPeer(), separator: false)
                     }
                     Footer(text: description()).fillWidth()
-                    if !isChannel || linked.canUnlink {
+                    if !isChannel || canUnlink() {
                         SectionGap()
                         Card {
                             ActionRow(title: isChannel ? l10n("DiscussionController.Channel.Set.UnlinkGroup") : l10n("DiscussionController.Group.Set.UnlinkChannel"), id: "unlink", color: "red")
@@ -203,7 +204,7 @@ Screen {
                             topLeading: showCreate() ? 20 : 0, topTrailing: showCreate() ? 20 : 0,
                             bottomLeading: count(rows) != 1 ? 20 : 0, bottomTrailing: count(rows) != 1 ? 20 : 0
                         ).clip().fillWidth()
-                    }.padding(h: 20)
+                    }.padding(h: pageInset)
                 }
                 Footer(text: l10n("DiscussionController.Channel.Empty.Description")).fillWidth()
             }.frame(maxWidth: 640).alignSelf(.center)

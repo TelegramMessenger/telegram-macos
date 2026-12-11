@@ -3,6 +3,7 @@ title "AIRoutine.EditorController.Routine"
 import ui
 import ai
 import format
+import "./ai.error.loom"
 meta priority = "medium"
 
 state routine = ["kind": "schedule", "id": 0, "title": "", "display": ""]
@@ -10,22 +11,76 @@ state name = ""
 state instructions = ""
 state everyMinutes = 0
 state nextRun = 0
-state allChats = true
+state allChats = nil
 state chats = []
 state saving = false
+
+func routineIntervalLabel(minutes) =
+    minutes <= 0 ? l10n("AIRoutine.EditorController.Once") :
+    minutes == 10080 ? l10n("AIRoutine.EditorController.EveryWeek") :
+    minutes % 10080 == 0 ? l10nPlural("AIRoutine.EditorController.EveryWeeks", minutes / 10080) :
+    minutes == 1440 ? l10n("AIRoutine.EditorController.EveryDay") :
+    minutes % 1440 == 0 ? l10nPlural("AIRoutine.EditorController.EveryDays", minutes / 1440) :
+    minutes == 60 ? l10n("AIRoutine.EditorController.EveryHour") :
+    minutes % 60 == 0 ? l10nPlural("AIRoutine.EditorController.EveryHours", minutes / 60) :
+    minutes == 1 ? l10n("AIRoutine.EditorController.EveryMinute") :
+    l10nPlural("AIRoutine.EditorController.EveryMinutes", minutes)
+
+func intervalMenu(kind, current) {
+    let choices = kind == "watch" ? [1, 5, 15, 30, 60, 180, 1440] : [0, 60, 120, 360, 720, 1440, 10080]
+    let intervals = current == nil || any(choices, minutes => minutes == current) ? choices : sortBy(choices + [current], minutes => minutes)
+    return map(intervals, minutes => ["title": routineIntervalLabel(minutes), "id": minutes])
+}
+
+func hookTitle(event, chatCount) {
+    let chat = chatCount == 1 ? l10nPlural("AIRoutine.EditorController.SingleChat", 1) :
+        chatCount > 1 ? l10nPlural("AIRoutine.EditorController.ChatCount", chatCount) : nil
+    let place = chat == nil ? "" : l10n("AIRoutine.EditorController.InChat", chat)
+    let privatePlace = chat == nil ? l10n("AIRoutine.EditorController.InPrivateChat") : place
+    return event == "before_send" ? l10n("AIRoutine.EditorController.BeforeYouSendAMessage") + place :
+        event == "before_edit" ? l10n("AIRoutine.EditorController.BeforeYouEditAMessage") + place :
+        event == "before_caption" ? l10n("AIRoutine.EditorController.BeforeYouSendACaption") + place :
+        event == "before_story_post" ? l10n("AIRoutine.EditorController.BeforeYouPostAStory") :
+        event == "before_poll_send" ? l10n("AIRoutine.EditorController.BeforeYouSendAPoll") + place :
+        event == "message_received" ? l10n("AIRoutine.EditorController.WhenAMessageArrives") + privatePlace :
+        event == "mention_received" ? l10n("AIRoutine.EditorController.WhenSomeoneMentionsYou") + place :
+        event == "message_sent" ? l10n("AIRoutine.EditorController.AfterYouSendAMessage") + place :
+        event == "chat_opened" ? (chat == nil ? l10n("AIRoutine.EditorController.WhenYouOpenAChat") : l10n("AIRoutine.EditorController.WhenYouOpen", chat)) :
+        event == "link_opened" ? l10n("AIRoutine.EditorController.WhenYouOpenALink") + place :
+        event == "call_ended" ? l10n("AIRoutine.EditorController.WhenACallEnds") :
+        event == "voice_received" ? l10n("AIRoutine.EditorController.WhenAVoiceMessageArrives") + privatePlace :
+        event == "gift_received" ? l10n("AIRoutine.EditorController.WhenYouReceiveAGift") :
+        event == "member_joined" ? (chat == nil ? l10n("AIRoutine.EditorController.WhenSomeoneJoinsAGroup") : l10n("AIRoutine.EditorController.WhenSomeoneJoins", chat)) :
+        event == "download_finished" ? l10n("AIRoutine.EditorController.WhenADownloadFinishes") :
+        event == "reaction_received" ? l10n("AIRoutine.EditorController.WhenSomeoneReactsToYourMessage") + place :
+        event == "story_posted" ? l10n("AIRoutine.EditorController.WhenYouPostAStory") : event
+}
+
+func routineTitle(item) = item.display ?? (
+    item.kind == "hook" ? (item.title == "" ? hookTitle(item.event, count(item.chats)) : item.title) :
+    item.title == "" ? l10n("AIRoutine.EditorController.Routine") :
+    item.kind == "watch" ? l10n("AIRoutine.EditorController.Watch", item.title) : item.title
+)
+
+func routineWithDisplay(item) = item.kind == nil || item.display != nil ? item : [...item, "display": routineTitle(item)]
+func includesEveryChat() = allChats ?? (routine.chats == nil)
 
 on submit(id) { emit("save") }
 on save() {
     if trim(name) == "" { ui.shake("title") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
-        if routine.kind == "hook" && !allChats && count(chats) == 0 {
+        if routine.kind == "hook" && !includesEveryChat() && count(chats) == 0 {
             ui.info(l10n("AIRoutine.EditorController.ChooseChats"))
         } else {
             saving = true
-            ai.saveRoutine("saved", routine, trim(name), trim(instructions), everyMinutes, nextRun, allChats ? nil : chats)
+            ai.saveRoutine("saved", routineWithDisplay(routine), trim(name), trim(instructions), everyMinutes, nextRun, includesEveryChat() ? nil : chats)
         }
     }
 }
-on saved(error, result) { saving = false; if error == "" { ui.done(result) } else { ui.info(error) } }
+on saved(error, result) {
+    saving = false
+    let message = assistantErrorText(error)
+    if message == "" { ui.done(routineWithDisplay(result)) } else { ui.info(message) }
+}
 on every(minutes) { everyMinutes = minutes }
 on nextPicked(seconds) { nextRun = seconds }
 on chatPicked(chat) { if count(filterEq(chats, "id", chat.id)) == 0 { chats.append(chat) }; allChats = false }
@@ -33,7 +88,7 @@ on chatMenu(index) { chats.remove(at: index) }
 on deleteConfirmed() { ui.done("delete") }
 
 component PlainFooter(text) {
-    Text(text).font(.caption).color(.listGray).padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+    Text(text).font(.caption).color(.listGray).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
 }
 
 Screen {
@@ -47,7 +102,7 @@ Screen {
     if routine.kind == "hook" {
         Header(text: l10n("AIRoutine.EditorController.Chats"))
         Card {
-            Row(id: "all_chats") { RowTitle(text: l10n("AIRoutine.EditorController.EveryChat")); Spacer(); RowCheck(on: allChats) }
+            Row(id: "all_chats") { RowTitle(text: l10n("AIRoutine.EditorController.EveryChat")); Spacer(); RowCheck(on: includesEveryChat()) }
                 .onTap { allChats = true; chats = [] }
             for chat, i in chats key chat.id {
                 RowSeparator()
@@ -61,9 +116,9 @@ Screen {
     } else {
         Header(text: routine.kind == "watch" ? l10n("AIRoutine.EditorController.Checks") : l10n("AIRoutine.EditorController.Schedule"))
         Card {
-            SelectorRow(title: routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), value: ai.routineEvery(everyMinutes), id: "repeat")
-                .onTap { ui.menu("every", ai.routineIntervals(routine.kind, everyMinutes)) }
-                .onMenu { ui.menu("every", ai.routineIntervals(routine.kind, everyMinutes)) }
+            SelectorRow(title: routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), value: routineIntervalLabel(everyMinutes), id: "repeat")
+                .onTap { ui.menu("every", intervalMenu(routine.kind, everyMinutes)) }
+                .onMenu { ui.menu("every", intervalMenu(routine.kind, everyMinutes)) }
             if routine.kind == "schedule" {
                 RowSeparator()
                 LinkRow(title: everyMinutes > 0 ? l10n("AIRoutine.EditorController.NextRun") : l10n("AIRoutine.EditorController.RunsAt"), id: "next_run", value: nextRun > 0 ? format.dateTime(nextRun) : l10n("AIRoutine.EditorController.NotSet"))
@@ -81,6 +136,6 @@ Screen {
         }.onTap { emit("save") }
         RowSeparator()
         ActionRow(title: routine.kind == "hook" ? l10n("AIRoutine.EditorController.DeleteHook") : l10n("AIRoutine.EditorController.DeleteRoutine"), id: "delete", color: "red")
-            .onTap { ui.confirm("deleteConfirmed", routine.kind == "hook" ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", routine.display), l10n("AIAgent.ProfileController.Delete")) }
+            .onTap { ui.confirm("deleteConfirmed", routine.kind == "hook" ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", routineTitle(routine)), l10n("AIAgent.ProfileController.Delete")) }
     }
 }

@@ -9,12 +9,13 @@ repo = Path(__file__).resolve().parents[2]
 args.scratch.mkdir(parents=True, exist_ok=True)
 model = (repo / "packages/ChatHistoryModel/Sources/ChatHistoryModel/ChatMessageIndexes.swift").read_text()
 model = model[model.index("public struct CodeSyntaxThemeKey"):]
-bridge = (repo / "Telegram-Mac/packages-integration/bridges/CodeSyntaxKeyBridge.swift").read_text()
-syntax = bridge[bridge.index("    static func syntax("):bridge.index("    static func cachedSyntax(")]
-controller = (repo / "packages/ChatUI/Sources/ChatUI/ChatController.swift").read_text()
+bridge = (repo / "packages/InstantPageRendering/Sources/InstantPageRendering/CodeSyntax.swift").read_text()
+syntax = bridge[bridge.index("    public static func syntax("):bridge.index("    public static func cachedSyntax(")].replace("public static func", "static func")
+controller = (repo / "packages/ChatUI/Sources/ChatUI/ChatController+MessageBlocksActions.swift").read_text()
 callback_start = controller.index("signal.startStrict(next: { [weak self] result in", controller.index("chatInteraction.interactionEnqueueCodeSyntax"))
 callback = controller[callback_start + len("signal.startStrict(next: "):controller.index("            })", callback_start) + len("            }")]
-source = r'''
+value_equatable = (repo / "packages/IdentifiedEquatable/Sources/IdentifiedEquatable/ValueEquatable.swift").read_text()
+source = value_equatable + r'''
 import Cocoa
 public struct MessageId: Hashable {
     let value: Int

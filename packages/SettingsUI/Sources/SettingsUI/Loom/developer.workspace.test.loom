@@ -1,0 +1,246 @@
+test "empty workspace shows the original welcome and fetches the missing screen catalog" {
+    set(ws: ["templates": [], "projects": [], "project": [:], "diagnostics": [], "screens": [], "screensAvailable": true, "log": [], "journal": [], "notice": ""])
+    expect(element("welcomeTitle").text == "Loom Developer")
+    expect(element("empty").visible)
+    expect(element("run").disabled && element("stop").disabled)
+    handle("tool", args: ["browseScreens"])
+    expectCall("loomdev.fetchScreens", args: [])
+    expect(!element("screenGroup:Telegram").exists)
+}
+
+test "the ungrouped current screen opens automatically and keeps its action id" {
+    set(navigator: "screens", ws: [
+        "project": ["key": "screen:single", "kind": "screen", "name": "single", "file": "single.loom", "phase": "stopped", "access": "full", "dirty": false, "draft": false, "overridden": false],
+        "screensAvailable": true, "screens": [["id": "single", "key": "screen:single", "group": "", "overridden": false]],
+        "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    expect(element("schemeLevel").text == "Telegram screen")
+    expect(element("statusText").text == "Bundled")
+    expect(element("screenGroup:Telegram").frame.y < element("screen:single").frame.y)
+    tap("screen:single")
+    expectCall("loomdev.openScreen", args: ["single"])
+    handle("tool", args: ["scheme"])
+    expectCall("ui.menu", args: ["scheme", [
+        ["title": "Revert to Last Applied", "id": "revertDraft", "enabled": false],
+        ["title": "Revert to Bundled", "id": "revert", "enabled": false, "destructive": true]
+    ]])
+}
+
+test "screen groups sort by their original name and preserve order inside each group" {
+    set(navigator: "screens", ws: [
+        "project": ["key": "screen:active", "kind": "screen", "name": "active", "file": "active.loom", "phase": "stopped", "access": "full", "dirty": false, "draft": false, "overridden": true, "refusal": "Locked"],
+        "screensAvailable": true, "screens": [
+            ["id": "last", "key": "screen:last", "group": "Zebra", "note": "A long name with Right to Left text العربية", "overridden": true],
+            ["id": "none", "key": "screen:none", "group": "", "overridden": false],
+            ["id": "active", "key": "screen:active", "group": "Alpha", "overridden": true, "refusal": "Locked"],
+            ["id": "عربي", "key": "screen:عربي", "group": "Zebra", "overridden": false]
+        ],
+        "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    expect(element("screenGroup:Telegram").frame.y < element("screenGroup:Alpha").frame.y)
+    expect(element("screenGroup:Alpha").frame.y < element("screenGroup:Zebra").frame.y)
+    expect(element("screen:active").visible && !element("screen:عربي").exists)
+    tap("screenGroup:Zebra")
+    expect(element("screen:last").frame.y < element("screen:عربي").frame.y)
+    tap("screen:عربي")
+    expectCall("loomdev.openScreen", args: ["عربي"])
+    tap("screenGroup:Zebra")
+    expect(!element("screen:عربي").exists)
+    set(navFilter: "zebra")
+    expect(!element("screenGroup:Zebra").exists)
+    expect(element("screen:last").frame.y < element("screen:عربي").frame.y)
+    handle("tool", args: ["scheme"])
+    expectCall("ui.menu", args: ["scheme", [
+        ["title": "Revert to Last Applied", "id": "revertDraft", "enabled": false],
+        ["title": "Revert to Bundled", "id": "revert", "enabled": false, "destructive": true]
+    ]])
+}
+
+test "diagnostics keep their original indexes in sorted issue groups" {
+    set(navigator: "issues", ws: [
+        "project": ["key": "screen:active", "kind": "screen", "name": "active", "file": "active.loom", "phase": "failed", "access": "full"],
+        "diagnostics": [
+            ["index": 0, "file": "documents/long اسم ملف بالعربية.test.loom", "line": 4, "column": 7, "message": "First"],
+            ["index": 1, "file": "plugin.json", "line": 0, "column": 0, "message": "Unknown location"],
+            ["index": 2, "file": "documents/long اسم ملف بالعربية.test.loom", "line": 2, "column": 1, "message": "Second"],
+            ["index": 3, "file": "", "line": -1, "column": 3, "message": "Unknown file"]
+        ],
+        "runnerPhase": "failed",
+        "log": [
+            ["time": "12:00:00", "text": "Earlier failure", "error": true],
+            ["time": "12:00:01", "text": "documents/long اسم ملف بالعربية.test.loom:4:7: First", "error": true],
+            ["time": "12:00:02", "text": "Later information", "error": false]
+        ],
+        "journal": [], "notice": ""
+    ])
+    expect(element("statusText").text == "Failed — 4 errors")
+    expect(element("runError").text == "documents/long اسم ملف بالعربية.test.loom:4:7: First")
+    expect(element("issue:3").frame.y < element("issue:0").frame.y)
+    expect(element("issue:0").frame.y < element("issue:2").frame.y)
+    expect(element("issue:2").frame.y < element("issue:1").frame.y)
+    tap("issue:2")
+    expectCall("loomdev.revealDiagnostic", args: [2])
+    set(logFilter: "plugin.json")
+    expect(element("diagnostic:1").visible && !element("diagnostic:0").exists)
+    tap("diagnostic:1")
+    expectCall("loomdev.revealDiagnostic", args: [1])
+    set(logFilter: "Unknown file")
+    expect(element("diagnostic:3").visible && !element("diagnostic:1").exists)
+}
+
+test "file rows retain path order, shared directories, the dirty marker and original tap paths" {
+    set(ws: [
+        "project": ["key": "/tmp/addon", "kind": "addon", "name": "Long name with العربية", "file": "documents/عربي.test.loom", "tree": [
+            ["depth": 1, "id": "file:plugin.json", "kind": "file", "name": "plugin.json", "path": "plugin.json"],
+            ["depth": 1, "id": "group:documents", "kind": "group", "name": "documents", "path": "documents"],
+            ["depth": 2, "id": "group:documents/z", "kind": "group", "name": "z", "path": "documents/z"],
+            ["depth": 3, "id": "file:documents/z/main.loom", "kind": "file", "name": "main.loom", "path": "documents/z/main.loom"],
+            ["depth": 2, "id": "file:documents/عربي.test.loom", "kind": "file", "name": "عربي.test.loom", "path": "documents/عربي.test.loom"],
+            ["depth": 3, "id": "file:documents/z/data.mock.json", "kind": "file", "name": "data.mock.json", "path": "documents/z/data.mock.json"],
+            ["depth": 1, "id": "group:assets", "kind": "group", "name": "assets", "path": "assets"],
+            ["depth": 2, "id": "group:assets/deep", "kind": "group", "name": "deep", "path": "assets/deep"],
+            ["depth": 3, "id": "file:assets/deep/icon.png", "kind": "file", "name": "icon.png", "path": "assets/deep/icon.png"],
+            ["depth": 2, "id": "file:assets/data.json", "kind": "file", "name": "data.json", "path": "assets/data.json"],
+            ["depth": 1, "id": "group:l10n", "kind": "group", "name": "l10n", "path": "l10n"],
+            ["depth": 2, "id": "file:l10n/English.json", "kind": "file", "name": "English.json", "path": "l10n/English.json"],
+            ["depth": 1, "id": "file:a.unknown", "kind": "file", "name": "a.unknown", "path": "a.unknown"],
+            ["depth": 0, "id": "file:", "kind": "file", "name": "", "path": ""],
+            ["depth": 0, "id": "file:/", "kind": "file", "name": "/", "path": "/"],
+            ["depth": 1, "id": "group:nested", "kind": "group", "name": "nested", "path": "nested"],
+            ["depth": 2, "id": "group:nested/deep", "kind": "group", "name": "deep", "path": "nested/deep"],
+            ["depth": 3, "id": "file:nested//deep///file.loom", "kind": "file", "name": "file.loom", "path": "nested//deep///file.loom"]
+        ], "dirty": true, "access": "full"],
+        "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    expect(element("file:plugin.json").frame.y < element("group:documents").frame.y)
+    expect(element("group:documents").frame.y < element("group:documents/z").frame.y)
+    expect(element("file:documents/z/main.loom").frame.y < element("file:documents/عربي.test.loom").frame.y)
+    expect(element("file:documents/عربي.test.loom").frame.y < element("file:documents/z/data.mock.json").frame.y)
+    expect(element("dirty:documents/عربي.test.loom").visible)
+    expect(element("group:nested/deep").exists && element("file:nested//deep///file.loom").exists)
+    tap("group:documents")
+    expectCall("loomdev.openFile", count: 0)
+    tap("file:documents/عربي.test.loom")
+    expectCall("loomdev.openFile", args: ["documents/عربي.test.loom"])
+    set(navFilter: "عربي")
+    expect(element("group:documents/z").exists && !element("file:documents/z/main.loom").exists)
+}
+
+test "demo sections follow first appearance and an unknown demo uses its id as its name" {
+    set(navigator: "demos", ws: [
+        "project": ["key": "demo:unknown", "kind": "demo", "id": "unknown", "file": "unknown.loom", "phase": "stopped", "access": "full"],
+        "demos": ["download": "idle", "repository": "TelegramMessenger/Loom-demo", "stale": false, "pages": [
+            ["id": "z1", "key": "demo:z1", "section": "Zebra", "title": "First", "summary": "z1 summary"],
+            ["id": "ar", "key": "demo:ar", "section": "", "title": "العربية", "summary": "ar summary"],
+            ["id": "z2", "key": "demo:z2", "section": "Zebra", "title": "Second", "summary": "z2 summary"],
+            ["id": "last", "key": "demo:last", "section": "Alpha", "title": "Last", "summary": "last summary"]
+        ]], "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    expect(element("schemeName").text == "unknown")
+    expect(element("schemeLevel").text == "Demo · read-only")
+    expect(element("demo:z1").frame.y < element("demo:z2").frame.y)
+    expect(element("demo:z2").frame.y < element("demo:ar").frame.y)
+    expect(element("demo:ar").frame.y < element("demo:last").frame.y)
+    expect(!element("downloadDemos").exists && !element("updateDemos").exists)
+    tap("demo:ar")
+    expectCall("loomdev.openDemo", args: ["ar"])
+    handle("tool", args: ["scheme"])
+    expectCall("ui.menu", args: ["scheme", [["title": "Duplicate as Project", "id": "duplicateDemo"]]])
+}
+
+test "demo downloads retain their empty, loading, failed and stale states" {
+    set(browsing: true, navigator: "demos", ws: [
+        "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": "",
+        "demos": ["download": "idle", "repository": "TelegramMessenger/Loom-demo", "pages": []]
+    ])
+    expect(element("downloadDemos").visible)
+    tap("downloadDemos")
+    expectCall("loomdev.downloadDemos", args: [])
+    set(ws: [
+        "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": "",
+        "demos": ["download": "loading", "repository": "TelegramMessenger/Loom-demo", "pages": [], "done": 2, "total": 7]
+    ])
+    expect(element("demosLoading").text == "Downloading 2 of 7 files…")
+    expect(!element("downloadDemos").exists)
+    set(ws: [
+        "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": "",
+        "demos": ["download": "failed", "repository": "TelegramMessenger/Loom-demo", "pages": []]
+    ])
+    expect(element("demosFailed").text == "The demos didn't download. Check the connection and try again.")
+    expect(element("downloadDemos").visible)
+    set(ws: [
+        "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": "",
+        "demos": ["download": "idle", "repository": "TelegramMessenger/Loom-demo", "stale": true, "pages": [["id": "ar", "key": "demo:ar", "section": "", "title": "العربية", "summary": "ar summary"]]]
+    ])
+    expect(element("updateDemos").visible && !element("downloadDemos").exists)
+    tap("updateDemos")
+    expectCall("loomdev.downloadDemos", args: [], count: 2)
+}
+
+test "library selection shows the original detail and submits the qualified id" {
+    set(browsing: true, navigator: "library", ws: [
+        "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": "",
+        "library": ["revision": 1, "items": [
+            ["id": "test.عربي", "name": "long اسم", "category": "examples", "kind": "source", "summary": "Description", "signature": "test.عربي(value)", "example": "Example"],
+            ["id": "case", "name": "case", "category": "types", "kind": "enumCase", "summary": "No example", "signature": "case(value)"]
+        ]]
+    ])
+    handle("change", args: ["ws"])
+    expect(element("librarySignature").text == "test.عربي(value)")
+    expect(element("libraryExample").text == "Example")
+    expect(element("library:test.عربي").frame.y < element("library:case").frame.y)
+    tap("libraryInsert")
+    expectCall("loomdev.insertLibrary", args: ["test.عربي"])
+    tap("library:case")
+    expect(element("librarySignature").text == "case(value)")
+    tap("libraryInsert")
+    expectCall("loomdev.insertLibrary", args: ["case"])
+}
+
+test "unknown library selection and a sole entry without an example keep their visibility" {
+    set(browsing: true, navigator: "library", ws: [
+        "project": [:], "diagnostics": [], "log": [], "journal": [], "notice": "",
+        "library": ["revision": 1, "items": [
+            ["id": "test.عربي", "name": "long اسم", "category": "examples", "kind": "source", "summary": "Description", "signature": "test.عربي(value)", "example": "Example"],
+            ["id": "case", "name": "case", "category": "types", "kind": "enumCase", "summary": "No example", "signature": "case(value)"]
+        ]]
+    ])
+    handle("change", args: ["ws"])
+    handle("selectLibrary", args: ["missing"])
+    expect(!element("libraryDetail").exists && element("library:case").visible)
+    set(ws: [
+        "project": ["key": "screen:active", "kind": "screen", "name": "active", "phase": "stopped", "refusal": "Locked"],
+        "diagnostics": [], "log": [], "journal": [], "notice": "",
+        "library": ["revision": 2, "items": [
+            ["id": "case", "name": "case", "category": "types", "kind": "enumCase", "summary": "No example", "signature": "case(value)"]
+        ]]
+    ])
+    handle("change", args: ["ws"])
+    expect(element("librarySignature").text == "case(value)")
+    expect(!element("libraryExample").exists && element("libraryInsert").disabled)
+}
+
+test "manifest permission menus omit declared values and preserve grant arguments" {
+    set(ws: [
+        "project": ["key": "/tmp/addon", "kind": "addon", "name": "Fixture", "access": "full", "pluginID": "dev.fixture", "file": "plugin.json",
+            "grants": [["id": "contacts.read", "required": true, "reason": ""], ["id": "chats.read", "required": false, "reason": ""]],
+            "denied": ["chats.read"],
+            "catalog": [["id": "chats.read"], ["id": "calls.read"], ["id": "contacts.read"], ["id": "profile.read"]]
+        ], "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    expect(element("field:id").text == "dev.fixture")
+    handle("tool", args: ["addPermission"])
+    expectCall("ui.menu", args: ["addPermission", [["title": "calls.read", "id": "calls.read"], ["title": "profile.read", "id": "profile.read"]]])
+    handle("tool", args: ["scheme"])
+    expectCall("ui.menu", args: ["scheme", [
+        ["title": "Full", "id": "access:full", "checked": true],
+        ["title": "User", "id": "access:user", "checked": false],
+        ["separator": true],
+        ["title": "contacts.read", "id": "grant:contacts.read", "checked": true],
+        ["title": "chats.read", "id": "grant:chats.read", "checked": false]
+    ]])
+    handle("scheme", args: ["grant:chats.read"])
+    expectCall("loomdev.setGrant", args: ["chats.read", true])
+    handle("scheme", args: ["grant:contacts.read"])
+    expectCall("loomdev.setGrant", args: ["contacts.read", false])
+}

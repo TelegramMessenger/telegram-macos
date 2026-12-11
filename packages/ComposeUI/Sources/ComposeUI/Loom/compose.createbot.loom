@@ -127,7 +127,7 @@ Screen {
             Text(l10n("CreateBot.Title")).font(size: 15, weight: "medium").color(.text).textAlign(.center)
             Text(l10n("CreateBot.Description", managerUsername)).font(.body).color(.text).textAlign(.center)
                 .markdown(["weight": "bold", "color": "accent"])
-        }.pixelCenter("round").padding(h: 20, top: 15, bottom: 5).fillWidth()
+        }.pixelCenter("round").padding(h: pageInset, top: 15, bottom: 5).fillWidth()
         ModalChromeButton(image: "icon.glassClose").id("dismiss").onTap { emit("cancel") }
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").padding(leading: 10, top: 10)
     }.fillWidth()
@@ -143,7 +143,7 @@ Screen {
     }
     if username.error {
         Text(footerText(username.issue)).font(.caption).color(.red).markdown(premiumLink(username.issue)).onLink { emit("link", url) }
-            .padding(leading: 34, top: 9, bottom: 2, trailing: 20)
+            .padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
     } else {
         Footer(text: footerText(username.issue))
     }

@@ -52,6 +52,12 @@ SERVICE_ROUTES = {
     ]
 }
 
+MOVED_SERVICE_ROUTES = {
+    'packages/InstantPageUI/Package.swift': 'packages/InstantPageRendering/Package.swift',
+    'packages/InstantPageUI/Sources/InstantPageUI/MarkdownInstantPage.swift':
+        'packages/InstantPageRendering/Sources/InstantPageRendering/MarkdownInstantPage.swift',
+}
+
 
 def require_service_route(source, relative, required, forbidden):
     for call in required:
@@ -107,9 +113,9 @@ LOOM_DEFERRED_REPLACEMENTS = {
         'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
     ],
     'packages/PhoneInputUI/Sources/PhoneInputUI/Auth_PhoneInput.swift': [
-        'packages/PhoneInputUI/Sources/PhoneInputUI/AuthPhoneInputModel.swift',
-        'packages/PhoneInputUI/Sources/PhoneInputUI/AuthPhoneFieldLoomControl.swift',
-        'packages/PhoneInputUI/Sources/PhoneInputUI/PhoneNumberFormatting.swift',
+        'packages/PhoneInputComponents/Sources/PhoneInputComponents/AuthPhoneInputModel.swift',
+        'packages/PhoneInputComponents/Sources/PhoneInputComponents/AuthPhoneFieldLoomControl.swift',
+        'packages/PhoneInputComponents/Sources/PhoneInputComponents/PhoneNumberFormatting.swift',
     ],
     'packages/PassportUI/Sources/PassportUI/PassportSettingsHeaderItem.swift': [
         'packages/PassportUI/Sources/PassportUI/PassportLoomLibrary.swift',
@@ -139,7 +145,8 @@ LOOM_DEFERRED_REPLACEMENTS = {
         'packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoProfileHeader.swift',
     ],
     'packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageModalController.swift': [
-        'packages/AvatarEditorUI/Sources/AvatarEditorUI/EditImageLoomLibrary.swift',
+        'packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageModalController.swift',
+        'packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageLoomLibrary.swift',
     ],
 }
 LOOM_DEFERRED_REPLACEMENT_PATHS = frozenset(
@@ -149,6 +156,8 @@ LOOM_DEFERRED_REPLACEMENT_PATHS = frozenset(
 
 def verify_beta_route(root, relative, actual):
     root = str(Path(str(root)).resolve())
+    if relative in MOVED_SERVICE_ROUTES:
+        actual = (Path(root) / MOVED_SERVICE_ROUTES[relative]).read_bytes()
     if relative in LOOM_DEFERRED_REPLACEMENTS and actual is None:
         for replacement in LOOM_DEFERRED_REPLACEMENTS[relative]:
             replacement_path = Path(root) / replacement

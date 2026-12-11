@@ -28,6 +28,18 @@ enum AIFloatingClickPolicy {
 
     static let slack: CGFloat = 2
 
+    static func screenPoint(quartz: CGPoint, primaryHeight: CGFloat) -> NSPoint {
+        return NSPoint(x: quartz.x, y: primaryHeight - quartz.y)
+    }
+
+    static func movedLocation(stored: NSPoint, screen: NSPoint, frame: NSRect) -> NSPoint? {
+        let current = NSPoint(x: screen.x - frame.minX, y: screen.y - frame.minY)
+        guard abs(current.x - stored.x) > 1 || abs(current.y - stored.y) > 1 else {
+            return nil
+        }
+        return current
+    }
+
     static func isShielded(_ point: NSPoint, panel: NSRect?, shields: [NSRect]) -> Bool {
         guard let panel else {
             return false

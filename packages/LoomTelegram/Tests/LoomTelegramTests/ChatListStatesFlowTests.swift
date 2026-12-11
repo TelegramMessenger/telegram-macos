@@ -18,7 +18,8 @@ final class ChatListStatesFlowTests: XCTestCase {
     private func makeRuntime(_ calls: Calls, rows: [Value]) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom")
+        let source = try String(contentsOf: url, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatList.rows") { _, _, update in
             update(.record(["head": .list(rows), "pinned": .list([]), "rest": .list([])]))
@@ -27,8 +28,9 @@ final class ChatListStatesFlowTests: XCTestCase {
         libraries.implementAction("chatListChrome.emptyLink") { args, _ in calls.links.append(args.map(\.text)) }
         libraries.implementAction("chatListChrome.createTopic") { args, _ in calls.topics.append(args[0].text) }
         libraries.implementAction("chatListChrome.disableForum") { args, _ in calls.forumsOff.append(args[0].text) }
-        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
-        let runtime = LoomRuntime(document: try Document(data: document.encoded()), libraries: libraries, trust: .app)
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                     modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent()))
+        let runtime = LoomRuntime(document: try Document(data: document.encoded()), environment: try EnglishFlowEnvironment(), libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
     }
@@ -47,27 +49,27 @@ final class ChatListStatesFlowTests: XCTestCase {
         return result
     }
 
-    private func empty(sticker: String = "chiken_born", hidden: Bool = false, forum: Bool = false, disableForum: Bool = false) -> Value {
+    private func empty(isFolder: Bool = false, hideContent: Bool = false, isForum: Bool = false, isCreator: Bool = false) -> Value {
         .record([
-            "id": .string("empty"), "kind": .string("empty"), "height": .double(500),
-            "hidden": .bool(hidden), "sticker": .string(sticker), "text": .string("Your chats will be here. [Edit folder](filter)"),
-            "forum": .bool(forum), "disableForum": .bool(disableForum), "label": .string("Your chats will be here."),
+            "id": "empty", "kind": "empty", "height": 500,
+            "isFolder": .bool(isFolder), "hideContent": .bool(hideContent), "compactLayout": false,
+            "isForum": .bool(isForum), "isCreator": .bool(isCreator),
+            "spokenText": isFolder ? "**No chats currently match this folder.**\n\nEdit Folder" : "No Topics here yet",
         ])
     }
 
     private func loading(folder: Bool, compact: Bool = false) -> Value {
         .record([
-            "id": .string("loading"), "kind": .string("loading"), "height": .double(500), "folder": .bool(folder), "compact": .bool(compact),
-            "text": .string("Loading..."), "label": .string("Loading"),
+            "id": .string("loading"), "kind": .string("loading"), "height": .double(500), "isFolder": .bool(folder), "compact": .bool(compact),
         ])
     }
 
     func testEmptyShowsStickerAndTextAndTheFilterLinkOpensSettings() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls, rows: [empty(sticker: "folder_empty")])
+        let runtime = try makeRuntime(calls, rows: [empty(isFolder: true)])
         let all = elements(runtime)
         XCTAssertTrue(all.contains { $0.kind == .media && $0.style.image == "lottie:folder_empty" })
-        let text = try XCTUnwrap(all.first { $0.kind == .text && $0.style.text.hasPrefix("Your chats") })
+        let text = try XCTUnwrap(all.first { $0.kind == .text && $0.style.text.hasPrefix("**No chats currently match this folder.") })
         var node: Element? = text
         while let current = node, current.style.onLink == nil { node = current.parent }
         let link = try XCTUnwrap(node?.style.onLink)
@@ -78,10 +80,10 @@ final class ChatListStatesFlowTests: XCTestCase {
 
     func testHostedFolderCaptionKeepsTheEditFolderAction() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls, rows: [empty(sticker: "folder_empty")])
+        let runtime = try makeRuntime(calls, rows: [empty(isFolder: true)])
         runtime.set("emptyCaption", .record([
-            "source": "Your chats will be here. [Edit folder](filter)", "width": 124, "height": 34, "hasLinks": true,
-            "spans": .list([.record(["text": "Your chats will be here. Edit folder", "host": "chatListEmpty", "gen": 1])])
+            "source": "**No chats currently match this folder.**\n\n[Edit Folder](filter)", "width": 124, "height": 34, "hasLinks": true,
+            "spans": .list([.record(["text": "**No chats currently match this folder.**\n\nEdit Folder", "host": "chatListEmpty", "gen": 1])])
         ]))
         let text = try XCTUnwrap(elements(runtime).first { $0.style.id == "empty-text" })
         XCTAssertEqual(text.style.width, 124)
@@ -93,7 +95,7 @@ final class ChatListStatesFlowTests: XCTestCase {
 
     func testForumButtonsRunTheirActions() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls, rows: [empty(forum: true, disableForum: true)])
+        let runtime = try makeRuntime(calls, rows: [empty(isForum: true, isCreator: true)])
         let buttons = elements(runtime).filter { $0.style.onTap != nil }
         XCTAssertEqual(buttons.count, 2)
         for button in buttons { runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button) }
@@ -103,11 +105,11 @@ final class ChatListStatesFlowTests: XCTestCase {
 
     func testHostedForumActionsPreserveIntrinsicGeometryAndHideOnlyAccessibility() throws {
         let calls = Calls()
-        let runtime = try makeRuntime(calls, rows: [empty(hidden: true, forum: true, disableForum: true)])
+        let runtime = try makeRuntime(calls, rows: [empty(hideContent: true, isForum: true, isCreator: true)])
         runtime.set("emptyForumActions", .record([
             "available": .int(220),
-            "create": .record(["title": .string("ChatList.Empty.CreateTopic"), "width": .int(258), "height": .int(19)]),
-            "disable": .record(["title": .string("ChatList.Empty.DisableForum"), "width": .int(111), "height": .int(19)]),
+            "create": .record(["title": .string("Create New Topic"), "width": .int(258), "height": .int(19)]),
+            "disable": .record(["title": .string("Show as Messages"), "width": .int(111), "height": .int(19)]),
         ]))
         runtime.set("smoothText", .bool(true))
         let hidden = elements(runtime)
@@ -130,7 +132,7 @@ final class ChatListStatesFlowTests: XCTestCase {
     }
 
     func testHiddenContentShowsNothing() throws {
-        let runtime = try makeRuntime(Calls(), rows: [empty(hidden: true)])
+        let runtime = try makeRuntime(Calls(), rows: [empty(hideContent: true)])
         let all = elements(runtime)
         XCTAssertFalse(all.contains { $0.kind == .media })
         XCTAssertFalse(all.contains { $0.kind == .text })
@@ -143,7 +145,7 @@ final class ChatListStatesFlowTests: XCTestCase {
         XCTAssertFalse(allChats.contains { $0.kind == .text })
         let folder = elements(try makeRuntime(Calls(), rows: [loading(folder: true)]))
         XCTAssertTrue(folder.contains { $0.kind == .media && $0.style.image == "lottie:new_folder" })
-        XCTAssertTrue(folder.contains { $0.kind == .text && $0.style.text == "Loading..." })
+        XCTAssertTrue(folder.contains { $0.kind == .text && $0.style.text == "**Adding Chats**\nPlease wait a few moments while\nwe fill this folder for you..." })
         let compact = elements(try makeRuntime(Calls(), rows: [loading(folder: true, compact: true)]))
         XCTAssertFalse(compact.contains { $0.kind == .media })
     }
@@ -151,8 +153,8 @@ final class ChatListStatesFlowTests: XCTestCase {
     func testHostedFolderLoadingCaptionTracksFractionalViewportWidth() throws {
         let runtime = try makeRuntime(Calls(), rows: [loading(folder: true, compact: true)])
         runtime.set("loadingCaption", .record([
-            "source": "Loading...", "width": 30, "height": 32, "hasLinks": false,
-            "spans": .list([.record(["text": "Loading...", "host": "chatListLoading", "gen": 1])])
+            "source": "**Adding Chats**\nPlease wait a few moments while\nwe fill this folder for you...", "width": 30, "height": 32, "hasLinks": false,
+            "spans": .list([.record(["text": "**Adding Chats**\nPlease wait a few moments while\nwe fill this folder for you...", "host": "chatListLoading", "gen": 1])])
         ]))
         runtime.set("smoothText", .bool(true))
         runtime.set("viewportWidth", .double(70.5))
@@ -167,7 +169,7 @@ final class ChatListStatesFlowTests: XCTestCase {
         XCTAssertEqual(border.style.offsetX, -0.5)
         let row = try XCTUnwrap(visible.first { $0.style.id == "loading" })
         XCTAssertEqual(row.style.accessibilityRole, "group")
-        XCTAssertEqual(row.style.accessibilityLabel, "Loading")
+        XCTAssertEqual(row.style.accessibilityLabel, "**Adding Chats**\nPlease wait a few moments while\nwe fill this folder for you...")
 
         runtime.set("viewportWidth", .double(70))
         XCTAssertFalse(elements(runtime).contains { $0.style.id == "loading-sticker" || $0.style.id == "loading-text" })

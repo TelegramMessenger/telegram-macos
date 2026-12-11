@@ -173,7 +173,7 @@ struct PeerInfoCardAppearance: Equatable {
     static func applyCardLayout(to item: HostedRowItem) {
         guard let item = item as? PeerInfoRowItem, case .modern = item.viewType,
               item.viewType != .separator, item.cardLayout == nil,
-              !(item is BotProfileWidgetRowItem) else {
+              !(item is PeerInfoBotProfileWidgetRow) else {
             return
         }
         item.setCardLayout(cardLayout)

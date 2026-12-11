@@ -1,4 +1,5 @@
 import Cocoa
+import ChatPermissions
 import TelegramUtils
 import InputView
 import TGUIKit

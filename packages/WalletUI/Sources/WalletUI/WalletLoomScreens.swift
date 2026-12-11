@@ -1,6 +1,7 @@
 import Cocoa
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -58,4 +59,19 @@ public enum WalletLoomScreens {
             register()
         }
     }
+}
+
+@available(macOS 10.15, *)
+func makeWalletStakingSheet(context: any AccountContextProtocol, staking: WalletStakingSession, mode: String, amount: Value, closesAt: Value, onResult: ((String) -> Void)?) -> ModalViewController? {
+    guard let base = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+    let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+    let hero = WalletAmountHeroLoom()
+    staking.implement(libraries)
+    WalletDetailsLoomLibrary.implementPure(libraries)
+    hero.implement(libraries)
+    return LoomScreens.make(.bundled(id: "wallet.staking", bundle: .module), environment: walletInfoLoomEnvironment(base), account: context,
+                            state: ["mode": .string(mode), "amount": amount, "closesAt": closesAt], libraries: libraries,
+                            media: { [hero] element, changed in hero.media(element, changed) ?? walletInfoMedia(element, changed) },
+                            images: hero.images, hostTextRegistry: hero.hostTextRegistry, buttonTheme: { walletModalTheme },
+                            onResult: { onResult?($0.text) }) as? ModalViewController
 }

@@ -1,9 +1,11 @@
 import Cocoa
+import IdentifiedEquatable
 import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
 import InAppSettings
+import HiddenChatHooks
 import InputDataUI
 import Localization
 import TelegramContext
@@ -11,8 +13,6 @@ import TelegramTheme
 import TelegramUtils
 import TelegramIconsTheme
 import TelegramMediaUtils
-import HiddenChats
-
 private let privateChatsIcon = generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifyPrivateChats).precomposed(flipVertical: true))
 private let groupChatsIcon = generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifyGroupChats).precomposed(flipVertical: true))
 private let channelsIcon = generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsNotifyChannels).precomposed(flipVertical: true))
@@ -111,11 +111,12 @@ func removeNotificationExceptions(context: any AccountContextProtocol, category:
     }
 }
 
-public struct NotificationException: Equatable {
+public struct NotificationException: ValueEquatable {
     public let peer: EnginePeer
     public let settings: TelegramPeerNotificationSettings
 
-    public static func ==(lhs: NotificationException, rhs: NotificationException) -> Bool {
+    public func isValueEqual(to rhs: NotificationException) -> Bool {
+        let lhs = self
         return lhs.peer == rhs.peer && lhs.settings.isEqual(to: rhs.settings)
     }
 
@@ -220,7 +221,7 @@ public final class NotificationExceptionsContext {
         let postbox = self.context.account.postbox
         let accountPeerId = self.context.account.peerId
         let serverList = self.serverList.get()
-        let visibility = HiddenChatsContext.context(for: self.context.account).visibility
+        let visibility = FeatureHiddenChatsHooks.context(for: self.context.account).visibility
         return self.peerIds.get() |> mapToSignal { peerIds -> Signal<[NotificationException], NoError> in
             if peerIds.isEmpty {
                 return .single([])

@@ -5,9 +5,10 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import TelegramTheme
+import SceneEffectHooks
+import FeatureNavigation
 import InputDataUI
 import ShortPeerRow
-import SceneEffects
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -85,7 +86,7 @@ public enum BoostLoomLibrary {
             copyToClipboard(link)
         }
         libraries.implementAction("boost.celebrate") { _, call in
-            PlayConfetti(for: window(context, call))
+            FeatureSceneEffectsHooks.playConfetti(for: window(context, call))
         }
 
         return (

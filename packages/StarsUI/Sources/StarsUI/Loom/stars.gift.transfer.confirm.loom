@@ -72,7 +72,7 @@ FillScreen(bottom: 20) {
                         AttributeRow(row: row, left: transferAttributeTitle(row.id), leftWidth: gift.leftWidth, last: i == count(gift.rows) - 1)
                     }
                 }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().fillWidth()
-            }.padding(h: 20).fillWidth().id("attributes")
+            }.padding(h: pageInset).fillWidth().id("attributes")
         }
         Spacer().frame(height: 20)
         VStack(spacing: 0, alignment: .center) {

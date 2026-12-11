@@ -63,6 +63,15 @@ private func isContactsOnly(_ privacy: AccountPrivacySettings) -> Bool {
     return !isEveryone(privacy.voiceCalls) && !isEveryone(privacy.groupInvitations) && privacy.globalSettings.nonContactChatsPrivacy != .everybody
 }
 
+private func lockdownPrivacyValue(_ privacy: AccountPrivacySettings?) -> Value {
+    guard let privacy else { return .null }
+    return .record([
+        "voiceCallsEveryone": .bool(isEveryone(privacy.voiceCalls)),
+        "groupInvitationsEveryone": .bool(isEveryone(privacy.groupInvitations)),
+        "nonContactChatsEverybody": .bool(privacy.globalSettings.nonContactChatsPrivacy == .everybody),
+    ])
+}
+
 private func contactsOnly(_ settings: SelectivePrivacySettings) -> SelectivePrivacySettings {
     if case let .enableEveryone(disableFor) = settings {
         return .enableContacts(enableFor: [:], disableFor: disableFor, enableForPremium: false, enableForBots: false)
@@ -121,10 +130,12 @@ private final class LockdownLoomStore {
 
 private func lockdownStateValue() -> Value {
     let rules: [Value] = LockdownMode.Category.allCases.map { category in
-        let supported = category.supportedRules
-        let rule = LockdownMode.rule(for: category)
-        let selected = supported.firstIndex(of: rule) ?? supported.firstIndex(of: category.defaultRule) ?? 0
-        return .record(["id": .string(category.rawValue), "supported": .list(supported.map { .string($0.rawValue) }), "selected": .int(selected)])
+        return .record([
+            "id": .string(category.rawValue),
+            "supported": .list(category.supportedRules.map { .string($0.rawValue) }),
+            "rule": .string(LockdownMode.rule(for: category).rawValue),
+            "defaultRule": .string(category.defaultRule.rawValue),
+        ])
     }
     return .record(["enabled": .bool(LockdownMode.isEnabled), "rules": .list(rules)])
 }
@@ -160,7 +171,7 @@ enum LockdownLoomLibrary {
                 wasEnabled = enabled
             }
             let disposable = store.changes.get().start(next: { _ in
-                update(.record(["loaded": .bool(store.privacy != nil), "contactsOnly": .bool(store.privacy.map(isContactsOnly) ?? false)]))
+                update(lockdownPrivacyValue(store.privacy))
             })
             return {
                 NotificationCenter.default.removeObserver(observer)

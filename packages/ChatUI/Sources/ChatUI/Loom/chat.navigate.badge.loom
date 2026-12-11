@@ -1,0 +1,3 @@
+func navigationBadgeHeight(badge) = badge.textH + 7
+
+func navigationBadgeX(badge, height, scale) = floor((64 - max(height, badge.textW + 8)) / 2 * scale) / scale

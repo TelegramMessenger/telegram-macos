@@ -1,5 +1,4 @@
 import Cocoa
-import NeuralActivityUI
 
 private final class AIDuckBubbleLayerHost: NSView {
     init(hosting hosted: CALayer) {
@@ -22,7 +21,7 @@ final class AIDuckChatBubbleView: NSView {
     let renderer = AIDuckChatBubbleRenderer()
     private let backHost: AIDuckBubbleLayerHost
     private let frontHost: AIDuckBubbleLayerHost
-    private var neural: ChatNeuralActivityView?
+    private var neural: (any AIAssistantActivityView)?
     var onPress: ((NSEvent) -> Void)?
     var onDrag: ((NSEvent) -> Void)?
     var onRelease: ((NSEvent) -> Void)?
@@ -114,11 +113,12 @@ final class AIDuckChatBubbleView: NSView {
             }
             return
         }
-        let view: ChatNeuralActivityView
+        let view: any AIAssistantActivityView
         if let neural {
             view = neural
         } else {
-            view = ChatNeuralActivityView(frame: NSRect(x: 0, y: 0, width: 30, height: 30))
+            guard let activity = AIAssistantActivityHooks.makeView(NSRect(x: 0, y: 0, width: 30, height: 30)) else { return }
+            view = activity
             view.color = neuralColor
             addSubview(view, positioned: .above, relativeTo: backHost)
             neural = view

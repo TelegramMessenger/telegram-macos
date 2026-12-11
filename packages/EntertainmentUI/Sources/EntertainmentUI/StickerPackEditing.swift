@@ -9,8 +9,8 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import TelegramMediaUtils
+import FeatureNavigation
 import InputDataUI
-import LocalAnimations
 import ChatModeTypes
 
 let stickerPackMaxStickers = 120
@@ -195,12 +195,12 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
                 defer { withExtendedLifetime(presentation) {} }
                 close()
                 EntertainmentUIHooks.shared.sendCreatedStickerObserved(chatInteraction, file: stickerFile(LocalFileReferenceMediaResource(localFilePath: image.url.path, randomId: Int64.random(in: Int64.min ... Int64.max), isUniquelyReferencedTemporaryFile: true), image: image), analyticsContext: analyticsContext, request: request)
-            }, itemImage: MenuAnimation.menu_send_now.value))
+            }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_send_now")))
         }
         items.append(ContextMenuItem(L.chat.contextAddFavoriteSticker, handler: {
             journey.chooseDestination(.favorites)
             addStickerToFavorites(context: context, image: image, analyticsContext: analyticsContext, journey: journey, done: close)
-        }, itemImage: MenuAnimation.menu_add_to_favorites.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_add_to_favorites")))
 
         let packs = ContextMenu()
         packs.addItem(ContextMenuItem(L.stickerPack.editingNewSet, handler: {
@@ -208,7 +208,7 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
             showNewStickerPackTitle(context: context, analyticsContext: analyticsContext, journey: journey, apply: { title in
                 createStickerPack(context: context, title: title, image: image, analyticsContext: analyticsContext, journey: journey, done: close)
             })
-        }, itemImage: MenuAnimation.menu_plus.value))
+        }, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_plus")))
         let available = myPacks.with { $0 }
         if !available.isEmpty {
             packs.addItem(ContextSeparatorItem())
@@ -224,7 +224,7 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
                 }
             }))
         }
-        let addToPack = ContextMenuItem(L.stickerPack.editingAddToSet, itemImage: MenuAnimation.menu_add.value)
+        let addToPack = ContextMenuItem(L.stickerPack.editingAddToSet, itemImage: LoomAppMenuHooks.menuAnimationIcon("menu_add"))
         addToPack.submenu = packs
         items.append(addToPack)
 

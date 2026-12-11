@@ -1,5 +1,5 @@
 import Cocoa
-import AlertsUI
+import ModalAlerts
 import TGUIKit
 import TelegramCore
 import Postbox

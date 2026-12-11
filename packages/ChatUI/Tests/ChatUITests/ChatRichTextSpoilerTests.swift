@@ -1,10 +1,20 @@
 import XCTest
 import TelegramCore
 import RichTextEditorCore
-import RichTextEditorUI
+import RichTextEditorViews
 @testable import ChatUI
 
 final class ChatRichTextSpoilerTests: XCTestCase {
+    func testHistoryFactoryCreatesIndependentSpoilerEffects() throws {
+        guard #available(macOS 12, *) else { return }
+        let hooks = try XCTUnwrap(ChatHistoryUIHooks.makeRichTextHooks() as? ChatHistoryRichTextHooks)
+        let first = hooks.makeSpoilerEffect()
+        let second = hooks.makeSpoilerEffect()
+        XCTAssertFalse(first.isRevealed)
+        XCTAssertFalse(second.isRevealed)
+        XCTAssertFalse(first.nsView === second.nsView)
+    }
+
     func testRichSpoilerWrapsStylesAndLinks() throws {
         for link in [nil, "https://telegram.org"] as [String?] {
             var attributes = CharacterAttributes.plain

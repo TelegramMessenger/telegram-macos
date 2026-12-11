@@ -3,6 +3,7 @@ import AppKit
 import ImageIO
 import ImageDecodeServer
 import ImageDecodeXPC
+import WallpaperMedia
 import TelegramMediaUtils
 
 final class WallpaperEightBitTests: XCTestCase {

@@ -29,6 +29,7 @@ enum L {
     }
 
     enum login {
+        static var anonymousNumbers: String { Localization.translate(key: "Login.AnonymousNumbers", hash: 0x1403585bb3917872) }
         static var codePlaceholder: String { Localization.translate(key: "Login.codePlaceholder", hash: 0x310df07b943585c8) }
         static var connectionErrorHeader: String { Localization.translate(key: "Login.ConnectionError.Header", hash: 0xadcc0053d85c44c7) }
         static var connectionErrorInfo: String { Localization.translate(key: "Login.ConnectionError.Info", hash: 0xe8015e51db16b9d1) }

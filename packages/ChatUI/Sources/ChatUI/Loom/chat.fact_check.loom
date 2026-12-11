@@ -13,12 +13,15 @@ state originalText = ""
 state originalEntities = []
 state text = ""
 state entities = []
-state linkHosts = []
-state limit = 1024
+state configuration = nil
 state submitted = false
 state button = ["title": "Modal.Done", "enabled": false, "destructive": false]
 
 func unchanged() = text == originalText && entities == originalEntities
+
+func lengthLimit() = configuration?.lengthLimit ?? 1024
+
+func linkHosts() = configuration == nil ? [] : [configuration.linkHost ?? ""]
 
 func buttonFor() = text == "" && originalText != ""
     ? ["title": "Modal.Remove", "enabled": true, "destructive": true]
@@ -33,7 +36,7 @@ on input(id, raw, list) {
 
 on primary() {
     if !submitted {
-        if unchanged() || utf16(text) > limit {
+        if unchanged() || utf16(text) > lengthLimit() {
             ui.shake("factCheck")
         } else {
             submitted = true
@@ -52,6 +55,7 @@ on primary() {
 Screen {
     SectionGap().frame(height: 10)
     Card(trailing: 0) {
-        RichInputRow(text: $text, id: "factCheck", entities: entities, placeholder: l10n("FactCheck.Placeholder"), limit: limit, counter: limit > 5, linkHosts: linkHosts)
+        let limit = lengthLimit()
+        RichInputRow(text: $text, id: "factCheck", entities: entities, placeholder: l10n("FactCheck.Placeholder"), limit: limit, counter: limit > 5, linkHosts: linkHosts())
     }
 }

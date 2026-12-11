@@ -2,7 +2,6 @@ import Cocoa
 import TGUIKit
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import InAppSettings
 import TelegramTheme
 import TelegramContext
@@ -13,17 +12,6 @@ import LoomUI
 import LoomTelegram
 
 enum WidgetStickersLoomLibrary {
-    static let packCount = 3
-    static let width: CGFloat = 290
-
-    static func mode(_ mode: EmojiStickerSuggestionMode) -> String {
-        switch mode {
-        case .none: return "none"
-        case .installed: return "installed"
-        case .all: return "all"
-        }
-    }
-
     static func mode(_ text: String) -> EmojiStickerSuggestionMode? {
         switch text {
         case "none": return EmojiStickerSuggestionMode.none
@@ -33,87 +21,78 @@ enum WidgetStickersLoomLibrary {
         }
     }
 
-    static func id(_ item: FeaturedStickerPackItem) -> String {
-        "\(item.info.id.id)"
-    }
-
     static func file(_ item: FeaturedStickerPackItem) -> TelegramMediaFile? {
         if let thumbnail = item.info._parse().thumbnail {
-            return TelegramMediaFile(fileId: MediaId(namespace: 0, id: item.info.id.id), partialReference: nil, resource: thumbnail.resource, previewRepresentations: [thumbnail], videoThumbnails: [], immediateThumbnailData: nil, mimeType: thumbnail.typeHint == .video ? "video/webm" : "application/x-tgsticker", size: nil, attributes: [.FileName(fileName: "sticker.tgs"), .Sticker(displayText: "", packReference: .id(id: item.info.id.id, accessHash: item.info.accessHash), maskData: nil)], alternativeRepresentations: [])
+            return TelegramMediaFile(fileId: .init(namespace: 0, id: item.info.id.id), partialReference: nil, resource: thumbnail.resource, previewRepresentations: [thumbnail], videoThumbnails: [], immediateThumbnailData: nil, mimeType: thumbnail.typeHint == .video ? "video/webm" : "application/x-tgsticker", size: nil, attributes: [.FileName(fileName: "sticker.tgs"), .Sticker(displayText: "", packReference: .id(id: item.info.id.id, accessHash: item.info.accessHash), maskData: nil)], alternativeRepresentations: [])
         }
         return item.topItems.first?.file._parse()
     }
 
-    static func record(mode: EmojiStickerSuggestionMode, packs: [FeaturedStickerPackItem]) -> Value {
-        .record([
-            "mode": .string(self.mode(mode)),
-            "packs": .list(packs.map { .record(["id": .string(id($0)), "title": .string($0.info.title), "media": .string("widgetStickers:" + id($0))]) }),
-            "cellWidth": .double(packs.isEmpty ? Double(width) : Double(width / CGFloat(packs.count))),
-        ])
-    }
+    private final class PackCatalog {
+        weak var view: LoomView?
+        private var nativePacks: [Int: FeaturedStickerPackItem] = [:]
+        private var nextKey = 0
+        private(set) var featured: [Value] = []
 
-    static func replace(_ shown: [FeaturedStickerPackItem], at index: Int, from all: [FeaturedStickerPackItem]) -> [FeaturedStickerPackItem] {
-        guard shown.indices.contains(index), let random = all.randomElement() else { return shown }
-        var shown = shown
-        shown[index] = random
-        return shown
-    }
+        private var shown: [LoomRecord] {
+            (view?.runtime.value(of: "shownPacks")?.asList ?? []).compactMap {
+                guard case let .record(record) = $0 else { return nil }
+                return record
+            }
+        }
 
-    private final class Holder {
-        var featured: [FeaturedStickerPackItem] = []
-        var shown: [FeaturedStickerPackItem] = []
-        var mode: EmojiStickerSuggestionMode = StickerSettings.defaultSettings.emojiStickerSuggestionMode
-        var update: ((Value) -> Void)?
-        let state = MetaDisposable()
+        func update(_ items: [FeaturedStickerPackItem]) {
+            let retained = Set(shown.compactMap { $0["nativeKey"]?.asInt })
+            nativePacks = nativePacks.filter { retained.contains($0.key) }
+            featured = items.map { item in
+                let key = nextKey
+                nextKey += 1
+                nativePacks[key] = item
+                return .record(["id": .int(Int(item.info.id.id)), "title": .string(item.info.title), "nativeKey": .int(key)])
+            }
+        }
 
-        deinit {
-            state.dispose()
+        func shownPack(_ id: String) -> FeaturedStickerPackItem? {
+            guard let key = shown.first(where: { $0["id"]?.text == id })?["nativeKey"]?.asInt else { return nil }
+            return nativePacks[key]
         }
     }
 
     static func make(context: any AccountContextProtocol) -> (LoomLibraries, LoomHostedLayerFactory) {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
-        let holder = Holder()
-        let postbox = context.account.postbox
+        let catalog = PackCatalog()
+        let engine = context.engine
+        let key = ApplicationSpecificPreferencesKeys.stickerSettings
 
-        func send() {
-            holder.update?(record(mode: holder.mode, packs: holder.shown))
-        }
-
-        libraries.implementSource("widgetStickers.state") { _, _, update in
-            holder.update = update
-            let key = ApplicationSpecificPreferencesKeys.stickerSettings
-            let preferencesKey: PostboxViewKey = .preferences(keys: Set([key]))
-            let settings: Signal<StickerSettings, NoError> = postbox.combinedView(keys: [preferencesKey]) |> map { view in
-                (view.views[preferencesKey] as? PreferencesView)?.values[key]?.get(StickerSettings.self) ?? StickerSettings.defaultSettings
+        libraries.implementSource("widgetStickers.state") { _, call, update in
+            catalog.view = call.origin as? LoomView
+            let settings = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key)) |> map {
+                $0?.get(StickerSettings.self) ?? StickerSettings.defaultSettings
             }
-            holder.state.set(combineLatest(queue: .mainQueue(), settings, context.account.viewTracker.featuredStickerPacks()).start(next: { settings, featured in
-                holder.mode = settings.emojiStickerSuggestionMode
-                holder.featured = featured
-                if holder.shown.isEmpty {
-                    holder.shown = featured.randomElements(packCount)
-                }
-                send()
-            }))
-            return {
-                holder.update = nil
-                holder.state.set(nil)
-            }
+            let disposable = combineLatest(queue: .mainQueue(), settings, engine.widgetFeaturedStickerPacks()).start(next: { settings, featured in
+                catalog.update(featured)
+                update(.record([
+                    "mode": .int(Int(settings.emojiStickerSuggestionMode.rawValue)),
+                    "packs": .list(catalog.featured),
+                    "randomOrder": .list(catalog.featured.indices.shuffled().map(Value.int)),
+                ]))
+            })
+            return { disposable.dispose() }
         }
 
         libraries.implementAction("widgetStickers.setMode") { args, _ in
             guard let mode = self.mode(args.first?.text ?? "") else { return }
-            _ = updateStickerSettingsInteractively(postbox: postbox, {
-                $0.withUpdatedEmojiStickerSuggestionMode(mode)
-            }).start()
+            _ = engine.preferences.update(id: key) { entry in
+                let settings = entry?.get(StickerSettings.self) ?? StickerSettings.defaultSettings
+                return EnginePreferencesEntry(settings.withUpdatedEmojiStickerSuggestionMode(mode))
+            }.start()
         }
 
         libraries.implementAction("widgetStickers.preview") { args, _ in
-            guard let id = args.first?.text, let item = holder.shown.first(where: { self.id($0) == id }) else { return }
+            guard let id = args.first?.text, let item = catalog.shownPack(id) else { return }
             AppActions.perform(.widgetShowStickerPackPreview, context, (item.info.shortName, {
-                guard let index = holder.shown.firstIndex(where: { self.id($0) == id }) else { return }
-                holder.shown = replace(holder.shown, at: index, from: holder.featured)
-                send()
+                guard let replacement = catalog.featured.randomElement() else { return }
+                _ = catalog.view?.runtime.handle("packAdded", [.string(id), replacement])
             }))
         }
 
@@ -123,7 +102,8 @@ enum WidgetStickersLoomLibrary {
 
         let layers: LoomHostedLayerFactory = { element in
             let name = element.style.image
-            guard name.hasPrefix("widgetStickers:"), let item = holder.shown.first(where: { "widgetStickers:" + self.id($0) == name }), let file = self.file(item) else { return nil }
+            let prefix = "widgetStickers:"
+            guard name.hasPrefix(prefix), let item = catalog.shownPack(String(name.dropFirst(prefix.count))), let file = self.file(item) else { return nil }
             return Sticker(account: context.account, file: file)
         }
 
@@ -163,6 +143,12 @@ enum WidgetStickersLoomLibrary {
             self.sticker = sticker
             self.size = size
         }
+    }
+}
+
+private extension TelegramEngine {
+    func widgetFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> {
+        account.viewTracker.featuredStickerPacks()
     }
 }
 

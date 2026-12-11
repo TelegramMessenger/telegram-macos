@@ -32,14 +32,6 @@ public func caseNormalizedURL(_ input: String) -> String {
     return hasScheme ? normalized : String(normalized.dropFirst("https://".count))
 }
 
-func inputDataExternalURL(_ string: String) -> String? {
-    if let url = InputDataUIHooks.shared.detectExternalURL(string) {
-        return url
-    }
-    let normalized = caseNormalizedURL(string)
-    return normalized == string ? nil : InputDataUIHooks.shared.detectExternalURL(normalized)
-}
-
 public enum InputURLFormatterLoomLibrary {
     public static func install(_ libraries: LoomLibraries) {
         libraries.implement("inputURL.decode") { args in
@@ -48,14 +40,21 @@ public enum InputURLFormatterLoomLibrary {
         libraries.implementAction("inputURL.readClipboard") { args, call in
             call.send(args[0].text, [urlFromPasteboard().map(Value.string) ?? .null])
         }
-        libraries.implement("inputURL.inspect") { args in
-            let raw = args[0].text
-            let url = inputDataExternalURL(raw)
-            let target = url ?? raw
+        libraries.implement("inputURL.detect") { args in
+            InputDataUIHooks.shared.detectExternalURL(args[0].text).map(Value.string) ?? .null
+        }
+        libraries.implement("inputURL.normalize") { args in
+            .string(caseNormalizedURL(args[0].text))
+        }
+        libraries.implement("inputURL.authority") { args in
+            let target = args[0].text
             let hasScheme = hasURLScheme(target)
             let components = URLComponents(string: hasScheme ? target : "https://" + target)
-            let host = (hasScheme || components?.user == nil) ? components?.host?.lowercased() : nil
-            return .record(["url": url.map(Value.string) ?? .null, "host": host.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null])
+            return .record([
+                "hasScheme": .bool(hasScheme),
+                "host": components?.host.map(Value.string) ?? .null,
+                "user": components?.user.map(Value.string) ?? .null,
+            ])
         }
     }
 }

@@ -18,9 +18,13 @@ enum InputPaidStarsScene: LabScene {
 
     static let split: (decls: String, body: String) = {
         let source = (try? String(contentsOf: docFile, encoding: .utf8)) ?? ""
-        guard let range = source.range(of: "\nZStack(") else { return ("", "") }
-        let decls = source[..<range.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix("meta ") || $0.hasPrefix("meta background") }.joined(separator: "\n")
-        return (decls, String(source[source.index(after: range.lowerBound)...]))
+        let partURL = docFile.deletingLastPathComponent().appendingPathComponent("chat.input.paidstars.view.loom")
+        guard let range = source.range(of: "\nChatInputPaidStarsPart("),
+              let part = try? String(contentsOf: partURL, encoding: .utf8) else { return ("", "") }
+        let decls = source[..<range.lowerBound].split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("import ") && (!$0.hasPrefix("meta ") || $0.hasPrefix("meta background")) }
+            .joined(separator: "\n")
+        return (part + "\n" + decls, String(source[source.index(after: range.lowerBound)...]))
     }()
 
     static let star: CGImage? = {
@@ -99,30 +103,22 @@ enum InputPaidStarsScene: LabScene {
         }
     }
 
-    static func hex(_ color: NSColor) -> String {
-        guard let rgb = color.usingColorSpace(.deviceRGB) else { return "text" }
-        func byte(_ value: CGFloat) -> Int { Int((max(0, min(1, value)) * 255).rounded()) }
-        return String(format: "#%02x%02x%02x%02x", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent), byte(rgb.alphaComponent))
-    }
-
-    static func record(_ price: Int64, _ palette: ColorPalette) -> Value {
-        let layout = TextViewLayout(.initialize(string: price.prettyNumber, color: palette.underSelectedColor, font: .medium(.text)))
+    static func record(_ price: Int64) -> Value {
+        let layout = TextViewLayout(.initialize(string: price.prettyNumber, color: .white, font: .medium(.text)))
         layout.measure(width: .greatestFiniteMagnitude)
         let icon = star?.systemSize ?? .zero
         let content = icon.width + 4 + layout.layoutSize.width
         let size = NSMakeSize(max(40, content + 16), 32)
-        let iconX = floorToScreenPixels(2, (size.width - content) / 2)
         return .record(LoomRecord([
             "price": .string(price.prettyNumber), "icon": .string("chatPaidStars:star"),
             "iconW": .double(Double(icon.width)), "iconH": .double(Double(icon.height)),
-            "iconX": .double(Double(iconX)), "iconY": .double(Double(floorToScreenPixels(2, (size.height - icon.height) / 2))),
-            "textX": .double(Double(iconX + icon.width + 4)), "textY": .double(Double(floorToScreenPixels(2, (size.height - layout.layoutSize.height) / 2))),
-            "w": .double(Double(size.width)), "bg": .string(hex(palette.accent)), "fg": .string(hex(palette.underSelectedColor)),
+            "textW": .double(Double(layout.layoutSize.width)), "textH": .double(Double(layout.layoutSize.height)),
+            "w": .double(Double(size.width)), "h": .double(Double(size.height)), "scale": .double(2),
+            "bg": .string("accent"), "fg": .string("accentText"), "label": .string(""),
         ]))
     }
 
     static func variant(_ name: String, _ price: Int64, update: Int64) -> LabVariant {
-        let palette = whitePalette
         let body = "ZStack(alignment: .topLeading) {\n" + split.body.trimmingCharacters(in: .whitespacesAndNewlines) + "\n    .margin(leading: 10, top: 10)\n}.frame(width: \(Int(width)), height: \(Int(height)))"
         var v = LabVariant(name: name, size: NSSize(width: width, height: height), legacy: { env in
             let view = Row(frame: NSRect(x: 0, y: 0, width: width, height: height))
@@ -130,10 +126,10 @@ enum InputPaidStarsScene: LabScene {
             view.palette = env.palette
             view.apply([price])
             return view
-        }, loom: body, decls: split.decls, state: ["p": record(price, palette)])
+        }, loom: body, decls: split.decls, state: ["p": record(price)])
         v.perfLegacyUpdate = { ($0 as? Row)?.apply([update]) }
         v.perfLegacyRevert = { ($0 as? Row)?.apply([price]) }
-        v.perfLoomUpdate = ["p": record(update, palette)]
+        v.perfLoomUpdate = ["p": record(update)]
         v.loomImages = Images()
         return v
     }

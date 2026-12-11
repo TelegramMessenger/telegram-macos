@@ -9,7 +9,7 @@ meta header = false
 import viewOnce
 import ui
 
-state voice = true
+state audioVoiceFlags = [true]
 state incoming = false
 state exists = true from viewOnce.exists()
 state closing = false
@@ -43,6 +43,7 @@ on finish() {
 }
 
 ZStack {
+    let voice = contains(audioVoiceFlags, true)
     Media(voice ? "viewOnce:voice" : "viewOnce:video")
         .frame(width: voice ? 220 : 250, height: voice ? 60 : 250).id("media").onChange { emit("media", newValue) }
     VStack(spacing: 0) {

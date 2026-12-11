@@ -22,25 +22,24 @@ final class DeleteGroupMessagesFlowTests: XCTestCase {
         var updateCommunity: ((Value) -> Void)?
     }
 
-    private func screen(_ calls: Calls, authors: [String] = ["alice"], reaction: Bool = false, canBan: Bool = true, canDeleteReactions: Bool = true) throws -> LoomRuntime {
+    private func screen(_ calls: Calls, authors: [String] = ["alice"], reaction: Bool = false, canBan: Bool = true, canDeleteReactions: Bool = true, messageCount: Int? = nil, defaultBanMask: Value = 16) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.delete_group_messages.loom"), encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("groupMessageModeration.options") { _, _, update in
             update(.record([
-                "ready": .bool(true), "reactionAuthor": reaction ? .string("alice") : .null, "messageCount": .int(authors.count),
+                "ready": .bool(true), "reactionAuthor": reaction ? .string("alice") : .null, "messageCount": .int(messageCount ?? authors.count),
                 "groupTitle": .string("Lab Group"),
                 "peerIds": .list(authors.map(Value.string)),
-                "firstPeerCompactTitle": authors.first.map { .string($0.capitalized) } ?? .null,
-                "peers": .list(authors.map { .record(["id": .string($0), "title": .string($0)]) }),
-                "canBan": .bool(canBan), "canDeleteReactions": .bool(canDeleteReactions), "defaultBans": [16], "textRight": 1, "mediaRight": 2,
+                "peers": .list(authors.map { .record(["id": .string($0), "title": .string($0), "compactTitle": .string($0.capitalized)]) }),
+                "canBan": .bool(canBan), "canDeleteReactions": .bool(canDeleteReactions), "defaultBanMask": defaultBanMask, "textRight": 1, "mediaRight": 2,
                 "rights": .list([
                     self.right(1, "Send text"),
-                    self.right(2, "Send media", dependencies: [4, 8]),
+                    self.right(2, "Send media", dependencyMask: 12),
                     self.right(16, "Change info"),
                 ]),
-                "mediaRights": .list([self.right(4, "Photos"), self.right(8, "Links", dependencies: [1])]),
+                "mediaRights": .list([self.right(4, "Photos"), self.right(8, "Links", dependencyMask: 1)]),
             ]))
             return {}
         }
@@ -62,8 +61,8 @@ final class DeleteGroupMessagesFlowTests: XCTestCase {
         return runtime
     }
 
-    private func right(_ id: Int, _ title: String, dependencies: [Int] = []) -> Value {
-        .record(["id": .int(id), "titleKey": .string(title), "dependencies": .list(dependencies.map(Value.int))])
+    private func right(_ id: Int, _ title: String, dependencyMask: Int = 0) -> Value {
+        .record(["id": .int(id), "titleKey": .string(title), "dependencyMask": .int(dependencyMask)])
     }
 
     private func row(_ runtime: LoomRuntime, _ id: String) -> Element? {
@@ -115,6 +114,24 @@ final class DeleteGroupMessagesFlowTests: XCTestCase {
         runtime.handle("primary")
         XCTAssertEqual(calls.apply.count, 1)
         XCTAssertEqual(runtime.value(of: "pending"), .null)
+    }
+
+    func testDeleteOnlyAdminCanConfirmOneOrMoreMessagesWithoutDefaultBans() throws {
+        for count in [1, 2] {
+            let calls = Calls()
+            let runtime = try screen(calls, authors: ["812"], canBan: false, messageCount: count, defaultBanMask: .null)
+            XCTAssertNil(row(runtime, "ban"))
+            XCTAssertEqual(button(runtime)["title"], .string("Supergroup.DeleteRestriction.Delete"))
+            XCTAssertEqual(button(runtime)["enabled"], .bool(true))
+            runtime.handle("primary")
+            XCTAssertEqual(calls.authorize.count, 1)
+            runtime.handle("authorized", [.string("allowed")])
+            XCTAssertEqual(calls.apply.count, 1)
+            let result = try selection(calls)
+            XCTAssertEqual(result["delete"], .bool(true))
+            XCTAssertEqual(result["history"], .list([]))
+            XCTAssertEqual(result["ban"], .list([]))
+        }
     }
 
     func testMultipleAuthorsCanBePickedIndependentlyAndSpamHasItsOwnButton() throws {

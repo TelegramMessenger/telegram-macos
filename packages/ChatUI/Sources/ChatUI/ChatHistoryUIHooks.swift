@@ -14,7 +14,7 @@ import PhoneNumberUtils
 import LocalAnimations
 import ChatHistoryModel
 import RichTextEditorCore
-import RichTextEditorUI
+import RichTextEditorViews
 import ChatModeTypes
 import SceneEffects
 
@@ -475,6 +475,20 @@ public struct ChatHistoryUIHooks {
     @available(macOS 10.15, *)
     public var walletHooks: ChatHistoryWalletHooks {
         return wallet as! ChatHistoryWalletHooks
+    }
+
+    public static func makeRichTextHooks() -> Any? {
+        guard #available(macOS 12, *) else { return nil }
+        return ChatHistoryRichTextHooks(
+            blocksFromInAppPasteboard: richTextBlocksFromInAppPasteboard,
+            installSyntaxHighlighter: RichTextEditorCoordinator.installSyntaxHighlighter,
+            makeMediaContentView: RichTextEditorCoordinator.makeMediaContentView,
+            makeCollageTileView: RichTextEditorCoordinator.makeCollageTileView,
+            makeSliderView: { mediaIDs, width, media, context in
+                RichTextEditorCoordinator.makeSliderView(mediaIDs: mediaIDs, width: width, media: media, context: context)
+            },
+            makeSpoilerEffect: RichEditorSpoilerEffect.init
+        )
     }
 
     @available(macOS 12, *)

@@ -1,7 +1,6 @@
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
-import ChatUI
 import Cocoa
 import InputDataUI
 import LoomCore
@@ -50,8 +49,25 @@ public enum PeerMediaSavedMessagesLoomLibrary {
         return (merged, history.rows.media, history.rows.measure, history.rows.hostTextRegistry)
     }
 
-    static func record(loading: Bool, wallpaper: Bool, rows: [Value]) -> Value {
-        PeerMediaHistorySupport.record(loading: loading, wallpaper: wallpaper, rows: rows)
+    static func record(query: String, hasHistory: Bool, hasSearchResult: Bool, isEmbeddedInProfile: Bool, bubbled: Bool, rows: [Value]) -> Value {
+        .record([
+            "ready": .bool(true),
+            "query": .string(query),
+            "hasHistory": .bool(hasHistory),
+            "hasSearchResult": .bool(hasSearchResult),
+            "isEmbeddedInProfile": .bool(isEmbeddedInProfile),
+            "bubbled": .bool(bubbled),
+            "rows": .list(rows),
+        ])
+    }
+
+    static func voteRestriction(poll: TelegramMediaPoll, chatPeer: Peer?) -> Value {
+        let locale = appAppearance.locale
+        return .record([
+            "countries": .list(poll.countries.map { .string(locale.localizedString(forRegionCode: $0) ?? $0) }),
+            "restrictToSubscribers": .bool(poll.restrictToSubscribers),
+            "channelName": .string(chatPeer?.displayTitle ?? ""),
+        ])
     }
 }
 
@@ -65,7 +81,7 @@ private final class SavedMessagesHistory {
 
     private enum VoteResult {
         case applied(TelegramMediaPoll?)
-        case failed(String?)
+        case failed(Value?)
     }
 
     private let context: any AccountContextProtocol
@@ -87,9 +103,6 @@ private final class SavedMessagesHistory {
     private var paging: PeerMediaHistoryDirection?
     private var restoringScroll = false
     private var lastScrollY: CGFloat = 0
-    private var selectText: ChatSelectText?
-    private var reactionEffects: EmojiScreenEffect?
-    private var reactionScroll: AnyObject?
     private var query = ""
     private var searchResult: SearchMessagesResultState?
     private var searchedPolls: [MessageId: TelegramMediaPoll] = [:]
@@ -98,7 +111,7 @@ private final class SavedMessagesHistory {
     private var revealed: Set<MessageId> = []
     private var entries: [(id: Int, entry: ChatHistoryEntry)] = []
     private var update: ((Value) -> Void)?
-    let rows: LoomChatRows
+    let rows: any PeerMediaChatRowsHost
 
     init<Context: AccountContextProtocol>(
         context: Context,
@@ -117,17 +130,14 @@ private final class SavedMessagesHistory {
         let chatLocation = ChatLocation.makeSaved(context.peerId, peerId: peerId)
         self.chatLocation = chatLocation
         let mode: ChatMode = .thread(mode: .saved(origin: .init(peerId: peerId, namespace: 0, id: 0)))
-        let interaction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode, isPeerSavedMessages: true)
-        interaction.inheritedAnalyticsContext = origin
-        rows = LoomChatRows(interaction: interaction, drawn: true)
+        self.rows = PeerMediaUIHooks.shared.makeChatRowsHost(context, chatLocation, mode, true, true, origin)
         location.set(.single(currentLocation))
-        PeerMediaHistorySupport.installNavigation(on: interaction, context: context, origin: origin)
     }
 
     deinit {
         searchRequest.dispose()
         for request in pollRequests.values { request.dispose() }
-        rows.interaction.clean()
+        rows.clean()
     }
 
     func subscribe(_ call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -147,42 +157,30 @@ private final class SavedMessagesHistory {
             }
         }
 
-        let interaction = rows.interaction
         let window = (view?.window as? Window) ?? context.window
-        let selectText = ChatSelectText(source: rows)
-        selectText.initializeHandlers(for: window, chatInteraction: interaction)
-        self.selectText = selectText
-        let effects = EmojiScreenEffect(context: context, takeTableItem: { [weak self] id in
-            guard let self, let row = self.row(containing: id), let entry = self.entry(in: row) else { return nil }
-            return self.rows.rowView(entry)?.item
-        })
-        reactionEffects = effects
-        reactionScroll = rows.selectionAddScrollListener { [weak effects] in
-            effects?.scrollUpdater.handler(ScrollPosition())
-        }
-        interaction.runReactionEffect = { [weak effects, weak window] value, messageId, isLarge in
-            guard let window, let contentView = window.contentView else { return }
-            effects?.addReactionAnimation(value, index: nil, messageId: messageId, animationSize: NSMakeSize(80, 80), isLarge: isLarge, viewFrame: window.bounds, for: contentView)
-        }
-        interaction.vote = { [weak self] id, options, submit in
-            guard let row = self?.row(containing: id) else { return }
-            call.send("savedVote", [.int(row), .list(options.map { .string($0.base64EncodedString()) }), .bool(submit)])
-        }
-        interaction.closePoll = { [weak self] id in
-            guard let row = self?.row(containing: id) else { return }
-            call.send("savedClosePoll", [.int(row)])
-        }
-        interaction.revealMedia = { [weak self] message in
-            guard let row = self?.row(containing: message.id) else { return }
-            call.send("savedRevealMedia", [.int(row), .string(Self.messageKey(message.id))])
-        }
+        rows.attach(
+            window: window,
+            vote: { [weak self] id, options, submit in
+                guard let row = self?.row(containing: id) else { return }
+                call.send("savedVote", [.int(row), .list(options.map { .string($0.base64EncodedString()) }), .bool(submit)])
+            },
+            closePoll: { [weak self] id in
+                guard let row = self?.row(containing: id) else { return }
+                call.send("savedClosePoll", [.int(row)])
+            },
+            revealMedia: { [weak self] message in
+                guard let row = self?.row(containing: message.id) else { return }
+                call.send("savedRevealMedia", [.int(row), .string(Self.messageKey(message.id))])
+            },
+            takeReactionEntry: { [weak self] id in
+                guard let self, let row = self.row(containing: id) else { return nil }
+                return self.entry(in: row)
+            }
+        )
 
         let disposables = DisposableSet()
         disposables.add(context.engine.stickers.refreshSavedMessageTags(subPeerId: peerId).startStrict())
-        let wallpaper = getCachedDataView(peerId: peerId, postbox: context.account.postbox) |> map { data -> TelegramWallpaper? in
-            if let channel = data as? CachedChannelData { return channel.wallpaper }
-            return (data as? CachedUserData)?.wallpaper
-        } |> distinctUntilChanged
+        let wallpaper = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Wallpaper(id: peerId)) |> distinctUntilChanged
         let presentation = combineLatest(appearanceSignal, wallpaper, accountChatThemes(for: context), profileTheme) |> deliverOnMainQueue
         disposables.add(presentation.start(next: { [weak self] appearance, wallpaper, chatThemes, profile in
             guard let self else { return }
@@ -193,8 +191,8 @@ private final class SavedMessagesHistory {
             self.updateWallpaper()
             self.publish()
         }))
-        disposables.add((getPeerView(peerId: peerId, postbox: context.account.postbox) |> deliverOnMainQueue).startStrict(next: { [weak interaction] peer in
-            interaction?.update { $0.updatedMainPeer(peer) }
+        disposables.add((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStrict(next: { [weak self] peer in
+            self?.rows.updateMainPeer(peer?._asPeer())
         }))
         let history = location.get() |> mapToSignal { [context, chatLocation, locationContext] location in
             chatHistoryViewForLocation(location, context: context, chatLocation: chatLocation, fixedCombinedReadStates: { nil }, tag: nil, additionalData: [], chatLocationContextHolder: locationContext)
@@ -213,14 +211,8 @@ private final class SavedMessagesHistory {
         publish()
         return { [weak self, weak screen, weak window] in
             disposables.dispose()
-            if let window { self?.selectText?.removeHandlers(for: window) }
-            self?.selectText = nil
-            if let token = self?.reactionScroll { self?.rows.selectionRemoveScrollListener(token) }
-            self?.reactionScroll = nil
-            self?.reactionEffects = nil
-            self?.rows.interaction.runReactionEffect = { _, _, _ in }
+            self?.rows.detach(window: window)
             self?.update = nil
-            self?.rows.view = nil
             screen?.onScroll = nil
         }
     }
@@ -290,20 +282,20 @@ private final class SavedMessagesHistory {
     private func publish() {
         guard let update else { return }
         let presentation = appearance.presentation
+        let query = self.query
+        let page = self.page
+        let searchResult = self.searchResult
         let messages: [MessageHistoryEntry]
         let search: SearchMessagesResultState?
-        let loading: Bool
         if query.isEmpty {
             messages = page?.history.entries ?? []
             search = nil
-            loading = page == nil
         } else {
             messages = searchResult?.messages.map { message in
                 let updated = searchedPolls[message.id].map { message.withUpdatedMedia([$0]) } ?? message
                 return MessageHistoryEntry(message: updated, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
             } ?? []
             search = searchResult
-            loading = searchResult == nil
         }
 
         let chatEntries: [ChatHistoryEntry] = messageEntries(
@@ -321,8 +313,8 @@ private final class SavedMessagesHistory {
         rows.referencePresentation = presentation
         let ids = rows.update(chatEntries)
         entries = zip(ids, chatEntries).compactMap { id, entry in id.asInt.map { ($0, entry) } }
-        update(PeerMediaSavedMessagesLoomLibrary.record(loading: loading, wallpaper: !isEmbeddedInProfile && presentation.bubbled, rows: ids))
-        PeerMediaHistorySupport.deliverPendingVoteFeedback(entries: chatEntries, pending: &voteFeedback, interaction: rows.interaction)
+        update(PeerMediaSavedMessagesLoomLibrary.record(query: query, hasHistory: page != nil, hasSearchResult: searchResult != nil, isEmbeddedInProfile: isEmbeddedInProfile, bubbled: presentation.bubbled, rows: ids))
+        PeerMediaHistorySupport.deliverPendingVoteFeedback(entries: chatEntries, pending: &voteFeedback, rows: rows)
     }
 
     private func visibleAnchor(_ direction: PeerMediaHistoryDirection) -> PeerMediaScrollAnchor? {
@@ -390,7 +382,7 @@ private final class SavedMessagesHistory {
         pollRequests[id] = pending
         let request = context.engine.messages.requestMessageSelectPollOption(messageId: id, opaqueIdentifiers: options) |> deliverOnMainQueue
         let signal = options.isEmpty ? showModalProgress(signal: request, for: context.window) : request
-        let postbox = context.account.postbox
+        let engine = context.engine
         let result = signal
             |> map { VoteResult.applied($0) }
             |> `catch` { error -> Signal<VoteResult, NoError> in
@@ -398,11 +390,9 @@ private final class SavedMessagesHistory {
                 case .generic:
                     return .single(.failed(nil))
                 case .restrictedToSubscribers:
-                    return postbox.transaction { transaction -> String? in
-                        guard let message = transaction.getMessage(id), let poll = message.anyMedia as? TelegramMediaPoll else { return nil }
-                        return pollVoteRestrictionText(poll: poll, chatPeer: message.peers[id.peerId])
-                    } |> mapToSignal { text in
-                        return .single(.failed(text))
+                    return engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { message in
+                        guard let message = message?._asMessage(), let poll = message.anyMedia as? TelegramMediaPoll else { return .failed(nil) }
+                        return .failed(PeerMediaSavedMessagesLoomLibrary.voteRestriction(poll: poll, chatPeer: message.peers[id.peerId]))
                     }
                 }
             }
@@ -416,8 +406,8 @@ private final class SavedMessagesHistory {
                     self.searchedPolls[id] = poll
                 }
                 self.voteFeedback[id] = PeerMediaHistorySupport.selectedPollOptions(in: poll)
-            case let .failed(text):
-                call.send("savedVoteFailed", [text.map(Value.string) ?? .null])
+            case let .failed(restriction):
+                call.send("savedVoteFailed", [restriction ?? .null])
             }
         }, completed: { [weak self] in
             self?.finishVote(id)

@@ -20,7 +20,7 @@ Screen {
         SectionGap()
     }
     if !info.loaded {
-        Text(l10n("CommunityAdmins.Loading")).font(.caption).color(.listGray).padding(leading: 34, top: 16, bottom: 14, trailing: 34)
+        Text(l10n("CommunityAdmins.Loading")).font(.caption).color(.listGray).padding(leading: headerInset, top: 16, bottom: 14, trailing: 34)
     } else {
         if count(admins) > 0 {
             Header(text: l10n("CommunityAdmins.Header"))

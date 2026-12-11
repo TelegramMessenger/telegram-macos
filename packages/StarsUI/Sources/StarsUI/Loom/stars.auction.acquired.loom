@@ -75,7 +75,7 @@ component AcquiredTable(item, leftWidth) {
                 Spacer()
             }.pixelCenter("round").padding(h: 10).fillWidth()
         }
-    }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().margin(h: 20).id("table." + item.id)
+    }.background(.card).cornerRadius(20, curve: "continuous").border(.separator, 1).clip().margin(h: pageInset).id("table." + item.id)
 }
 
 Screen {

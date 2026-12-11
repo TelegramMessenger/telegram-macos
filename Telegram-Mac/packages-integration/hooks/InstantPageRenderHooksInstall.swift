@@ -1,7 +1,7 @@
 import Cocoa
 import SwiftMath
-import InstantPageUI
-import RichTextEditorUI
+import InstantPageRendering
+import RichTextEditorViews
 
 func installInstantPageRenderHooks() {
     RichTextFormulaRenderer.render = { latex, fontSize, textColor in

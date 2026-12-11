@@ -37,6 +37,17 @@ public final class LoomEmbeddedScreen {
     #endif
     static let live = NSHashTable<LoomEmbeddedScreen>.weakObjects()
 
+    public static var visible: [LoomEmbeddedScreen] {
+        live.allObjects.filter { $0.view.window?.isVisible == true && !$0.view.isHiddenOrHasHiddenAncestor }
+    }
+
+    public var isOverridden: Bool {
+        if case .override = origin {
+            return true
+        }
+        return false
+    }
+
     public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, frame: NSRect, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, automaticallyUpdatesAppearance: Bool = true, prefetchImages: Bool = true, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil) {
         self.init(source, environment: environment, account: account, frame: frame, state: state, libraries: libraries, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, initialAppearance: appAppearance, appearance: automaticallyUpdatesAppearance ? appearanceSignal : .complete(), prefetchImages: prefetchImages, rendersInitially: rendersInitially, hostTextRegistry: hostTextRegistry)
     }
@@ -54,6 +65,9 @@ public final class LoomEmbeddedScreen {
             (document, origin) = resolver.resolve(id: id, bundled: bundled)
             if case let .rejectedOverride(url, reason) = origin {
                 NSLog("Loom screen %@ ignores %@: %@", id, url.path, reason)
+            }
+            if case let .userPreludeFallback(url, reason) = origin {
+                NSLog("Loom screen %@ shows its served document without %@: %@", id, url.path, reason)
             }
         } else {
             (document, origin) = (bundled, .bundled)
@@ -118,6 +132,7 @@ public final class LoomEmbeddedScreen {
         #if DEBUG
         checkoutSubscription = source.observeCheckout { [weak self] in
             guard let self, let id = source.id, let bundled = try? source.bundledDocument() else { return }
+            if resolver.userPrelude?.isActive == true { resolver.userPrelude?.refresh(ids: [id]) }
             let (document, origin) = bundled.meta["sensitive"]?.isTruthy == true ? (bundled, .bundled) : resolver.resolve(id: id, bundled: bundled)
             self.applyOverride(document, origin: origin, id: id)
         }
@@ -145,8 +160,8 @@ public final class LoomEmbeddedScreen {
 
     private static func trust(for origin: LoomScreenOrigin, id: String?, resolver: LoomScreenResolver) -> LoomTrust {
         switch origin {
-        case .override: return resolver.documentTrust
-        case .bundled, .rejectedOverride: return id == nil ? .user : .app
+        case .override, .userPrelude: return resolver.documentTrust
+        case .bundled, .rejectedOverride, .userPreludeFallback: return id == nil ? .user : .app
         }
     }
 
@@ -166,7 +181,7 @@ public final class LoomEmbeddedScreen {
     private static func viewContext(_ base: LoomUIContext, libraries: LoomLibraries?, origin: LoomScreenOrigin, resolver: LoomScreenResolver) -> LoomUIContext {
         var context = base
         if let libraries { context.libraries = base.libraries.merged(with: libraries) }
-        if case .override = origin, resolver.refusesSensitive { context.libraries = context.libraries.refusingSensitive() }
+        if origin.isUserChange, resolver.refusesSensitive { context.libraries = context.libraries.refusingSensitive() }
         return context
     }
 

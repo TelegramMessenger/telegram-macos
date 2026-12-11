@@ -62,15 +62,10 @@ enum StarGiftNftValueLoomLibrary {
             update(record(gift: gift, uniqueGift: uniqueGift, valueInfo: valueInfo))
             return {}
         }
-        libraries.implement("starGiftNftValue.labelWidth") { args in
-            let widths = (args.first?.asList ?? []).map { label in
-                let attributed = NSAttributedString.initialize(string: label.text, font: .normal(.text))
-                return TextSystem.shapeAttributedText(attributed, maxWidth: .greatestFiniteMagnitude, alignment: .leading)?.size.width ?? 0
-            }
-            return .double(Double(widths.max() ?? 0))
-        }
-        libraries.implement("starGiftNftValue.listingSpans") { args in
-            listingSpans(text: args[0].text, url: args[1].text, sticker: args[2].text)
+        libraries.implement("starGiftNftValue.measureLabel") { args in
+            let attributed = NSAttributedString.initialize(string: args.first?.text ?? "", font: .normal(.text))
+            let width = TextSystem.shapeAttributedText(attributed, maxWidth: .greatestFiniteMagnitude, alignment: .leading)?.size.width ?? 0
+            return .double(Double(width))
         }
         libraries.implementAction("starGiftNftValue.openMarketplace") { _, call in
             let window = (call.origin as? NSView)?.window as? Window ?? context.window
@@ -113,22 +108,11 @@ enum StarGiftNftValueLoomLibrary {
             "averagePrice": valueInfo.averagePrice.map(amount) ?? .null,
             "floorPrice": valueInfo.floorPrice.map(amount) ?? .null,
             "listedCount": valueInfo.listedCount.map { .int(Int($0)) } ?? .null,
-            "fragmentListedCount": StarsHooks.shared.restrictGiftResaleToStars ? .null : valueInfo.fragmentListedCount.map { .int(Int($0)) } ?? .null,
-            "fragmentListedUrl": StarsHooks.shared.restrictGiftResaleToStars ? .null : valueInfo.fragmentListedUrl.map(Value.string) ?? .null,
+            "restrictGiftResaleToStars": .bool(StarsHooks.shared.restrictGiftResaleToStars),
+            "fragmentListedCount": valueInfo.fragmentListedCount.map { .int(Int($0)) } ?? .null,
+            "fragmentListedUrl": valueInfo.fragmentListedUrl.map(Value.string) ?? .null,
             "baseSticker": .string(LoomStickerFiles.name(gift.file)),
             "modelSticker": uniqueGift.file.map { .string(LoomStickerFiles.name($0)) } ?? .null,
-        ])
-    }
-
-    private static func listingSpans(text: String, url: String, sticker: String) -> Value {
-        func linked(_ text: String) -> Value {
-            .record(["text": .string(text), "link": .string(url), "color": .string("accent")])
-        }
-        guard let placeholder = text.range(of: clown) else { return .list([linked(text)]) }
-        return .list([
-            linked(String(text[..<placeholder.lowerBound])),
-            .record(["text": .string(clown), "emoji": .string(sticker), "link": .string(url), "size": .int(13)]),
-            linked(String(text[placeholder.upperBound...])),
         ])
     }
 

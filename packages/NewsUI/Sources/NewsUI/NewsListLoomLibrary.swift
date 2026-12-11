@@ -7,16 +7,27 @@ import TGUIKit
 enum NewsListLoomLibrary {
     final class Page {
         enum Refresh {
+            static let activationDistance: CGFloat = 13.5
+
             case idle
-            case pull(NewsRefreshPresentation)
+            case pull(gap: CGFloat)
             case loading(at: CFTimeInterval)
             case finishing(at: CFTimeInterval)
+
+            var phase: String {
+                switch self {
+                case .idle: return "idle"
+                case .pull: return "pull"
+                case .loading: return "loading"
+                case .finishing: return "finishing"
+                }
+            }
         }
 
         private struct Jump {
             var active: Bool
-            var animated: Bool
-            let distance: Double
+            let height: CGFloat
+            let cut: CGFloat
             let skeleton: Value
         }
 
@@ -37,12 +48,11 @@ enum NewsListLoomLibrary {
         private let chrome = ValuePromise<Value>(.null, ignoreRepeated: true)
         private let edge = ValuePromise<Value>(.null, ignoreRepeated: true)
         private let refresh = ValuePromise<Value>(.null, ignoreRepeated: true)
-        private var pillTitle: String?
-        private var shownPillTitle: String?
-        private var pillVisible = false
+        private var pillUnreadAbove: Int?
+        private var shownPillUnreadAbove: Int?
         private var refreshState: Refresh = .idle
-        private var edgeVisibility: CGFloat = 0
-        private var edgeAnimated = false
+        private var edgeDistance: CGFloat = 0
+        private var farFromTop = false
         private var jump: Jump?
         private var fades: [Fade] = []
         private var fadeCount = 0
@@ -72,7 +82,7 @@ enum NewsListLoomLibrary {
             self.feed = NewsFeedList(scope: tab, scrollId: "feed\(tab)", surface: surface)
             publishPill(animated: false)
             publishChrome()
-            publishEdge()
+            publishEdge(previous: 0, canAnimate: false)
             publishRefresh()
             feed.insetsChanged = { [weak self] in
                 self?.publishChrome()
@@ -120,8 +130,12 @@ enum NewsListLoomLibrary {
             }
         }
 
-        func updatePill(title: String?, animated: Bool) {
-            pillTitle = title
+        var unreadAbove: Int? {
+            pillUnreadAbove
+        }
+
+        func updatePill(unreadAbove: Int?, animated: Bool) {
+            pillUnreadAbove = unreadAbove
             publishPill(animated: animated)
         }
 
@@ -167,17 +181,15 @@ enum NewsListLoomLibrary {
         func slideForJump(cut: CGFloat, completion: @escaping () -> Void) {
             endJumpSlide()
             let height = feed.frame.height
-            let distance = max(0, height - cut)
-            guard distance > 0, feed.view != nil else {
+            guard height > cut, feed.view != nil else {
                 completion()
                 return
             }
             let skeleton = NewsShimmerMetrics().skeleton(width: feed.frame.width, height: max(0, height - topInset))
-            jump = Jump(active: false, animated: false, distance: Double(distance), skeleton: skeleton)
+            jump = Jump(active: false, height: height, cut: cut, skeleton: skeleton)
             publishChrome()
             feed.view?.updateNow()
             jump?.active = true
-            jump?.animated = true
             publishChrome()
             jumpDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(Page.jumpDuration, queue: .mainQueue())).startStrict(next: { _ in
                 completion()
@@ -206,7 +218,7 @@ enum NewsListLoomLibrary {
                 guard let self else {
                     return
                 }
-                self.fadeTimers.removeValue(forKey: id)
+                self.fadeTimers.removeValue(forKey: id)?.dispose()
                 self.fades.removeAll { $0.id == id }
                 self.publishChrome()
             })
@@ -214,14 +226,18 @@ enum NewsListLoomLibrary {
 
         private func updateEdgeVisibility(immediately: Bool = false) {
             let scrolled = feed.documentOffset.y + topInset
-            let visibility = min(1, max(0, scrolled / Page.edgeExtension))
-            guard immediately || visibility != edgeVisibility else {
+            let far = scrolled > max(1, feed.frame.height) * 3
+            if far != farFromTop {
+                farFromTop = far
+                publishPill(animated: !immediately && feed.view?.window != nil)
+            }
+            let distance = min(Page.edgeExtension, max(0, scrolled))
+            let previous = edgeDistance
+            guard immediately || distance != previous else {
                 return
             }
-            let hasWindow = feed.view?.window != nil
-            edgeAnimated = !immediately && hasWindow && abs(visibility - edgeVisibility) > 0.5
-            edgeVisibility = visibility
-            publishEdge()
+            edgeDistance = distance
+            publishEdge(previous: previous, canAnimate: !immediately && feed.view?.window != nil)
         }
 
         func subscribePill(_ update: @escaping (Value) -> Void) -> () -> Void {
@@ -251,49 +267,41 @@ enum NewsListLoomLibrary {
             return true
         }
 
-        private func pillRecord(title: String?, refreshing: Bool, animated: Bool) -> Value {
+        private func pillRecord(unreadAbove: Int?, phase: String, animated: Bool) -> Value {
             return .record([
-                "title": title.map(Value.string) ?? .null,
-                "label": .string(title.map { TGUIKitAccessibility.trimmingTrailingChevron($0) } ?? ""),
-                "refreshing": .bool(refreshing),
+                "unreadAbove": unreadAbove.map(Value.int) ?? .null,
+                "far": .bool(farFromTop),
+                "phase": .string(phase),
                 "animated": .bool(animated),
             ])
         }
 
         private func publishPill(animated: Bool) {
-            let covered = isRefreshOverlayVisible
-            let visible = pillTitle != nil && !covered
-            if let pillTitle, visible {
-                shownPillTitle = pillTitle
-            }
-            if pillVisible, !visible, !animated {
-                pill.set(pillRecord(title: shownPillTitle, refreshing: false, animated: false))
+            let shown = isRefreshOverlayVisible ? nil : pillUnreadAbove
+            if let previous = shownPillUnreadAbove, shown == nil, !animated {
+                pill.set(pillRecord(unreadAbove: previous, phase: "idle", animated: false))
                 feed.view?.updateNow()
             }
-            pillVisible = visible
-            pill.set(pillRecord(title: pillTitle, refreshing: covered, animated: animated))
+            shownPillUnreadAbove = shown
+            pill.set(pillRecord(unreadAbove: pillUnreadAbove, phase: refreshState.phase, animated: animated))
         }
 
         private var refreshValue: Value {
             switch refreshState {
             case .idle:
-                return refreshRecord(phase: "idle", progress: 0, ring: 0, scale: 1, opacity: 1, at: 0)
-            case let .pull(presentation):
-                return refreshRecord(phase: "pull", progress: presentation.progress, ring: presentation.ringOpacity, scale: presentation.scale, opacity: presentation.opacity, at: 0)
-            case let .loading(at):
-                return refreshRecord(phase: "loading", progress: 1, ring: 1, scale: 1, opacity: 1, at: at)
-            case let .finishing(at):
-                return refreshRecord(phase: "finishing", progress: 1, ring: 0, scale: 1, opacity: 1, at: at)
+                return refreshRecord()
+            case let .pull(gap):
+                return refreshRecord(gap: gap)
+            case let .loading(at), let .finishing(at):
+                return refreshRecord(at: at)
             }
         }
 
-        private func refreshRecord(phase: String, progress: CGFloat, ring: CGFloat, scale: CGFloat, opacity: CGFloat, at: CFTimeInterval) -> Value {
+        private func refreshRecord(gap: CGFloat = 0, at: CFTimeInterval = 0) -> Value {
             return .record([
-                "phase": .string(phase),
-                "progress": .double(Double(progress)),
-                "ring": .double(Double(ring)),
-                "scale": .double(Double(scale)),
-                "opacity": .double(Double(opacity)),
+                "phase": .string(refreshState.phase),
+                "gap": .double(Double(gap)),
+                "threshold": .double(Double(Refresh.activationDistance)),
                 "at": .double(at),
                 "bob": .bool(bobbing),
                 "wobble": .bool(wobbling),
@@ -302,15 +310,14 @@ enum NewsListLoomLibrary {
 
         private var jumpValue: Value {
             guard let jump else {
-                return .record(["active": .bool(false), "animated": .bool(false), "distance": .double(0), "skeleton": .null])
+                return .null
             }
-            return .record(["active": .bool(jump.active), "animated": .bool(jump.animated), "distance": .double(jump.distance), "skeleton": jump.skeleton])
+            return .record(["active": .bool(jump.active), "height": .double(Double(jump.height)), "cut": .double(Double(jump.cut)), "skeleton": jump.skeleton])
         }
 
         private func publishChrome() {
-            let offset = feed.documentOffset.y
             let fadeValues: [Value] = fades.map { fade in
-                .record(["id": .int(fade.id), "y": .double(fade.documentY - Double(offset)), "at": .double(fade.at), "skeleton": fade.skeleton])
+                .record(["id": .int(fade.id), "documentY": .double(fade.documentY), "at": .double(fade.at), "skeleton": fade.skeleton])
             }
             chrome.set(.record([
                 "top": .double(Double(topInset)),
@@ -318,16 +325,26 @@ enum NewsListLoomLibrary {
                 "blur": .bool(System.blurEnabled),
                 "jump": jumpValue,
                 "fades": .list(fadeValues),
+                "offset": .double(fades.isEmpty ? 0 : Double(feed.documentOffset.y)),
             ]))
         }
 
-        private func publishEdge() {
-            NewsFeedTrace.log("edge \(edgeVisibility) animated \(edgeAnimated) offset \(feed.documentOffset.y) top \(topInset)")
-            edge.set(.record(["visible": .double(Double(edgeVisibility)), "animated": .bool(edgeAnimated)]))
+        private func publishEdge(previous: CGFloat, canAnimate: Bool) {
+            NewsFeedTrace.log("edge distance \(edgeDistance) previous \(previous) canAnimate \(canAnimate) offset \(feed.documentOffset.y) top \(topInset)")
+            edge.set(.record([
+                "distance": .double(Double(edgeDistance)),
+                "previous": .double(Double(canAnimate ? previous : edgeDistance)),
+                "extent": .double(Double(Page.edgeExtension)),
+                "canAnimate": .bool(canAnimate),
+            ]))
         }
 
         private func publishRefresh() {
             refresh.set(refreshValue)
         }
+    }
+
+    static func pillAccessibilityLabel(_ title: String) -> Value {
+        .string(TGUIKitAccessibility.trimmingTrailingChevron(title))
     }
 }

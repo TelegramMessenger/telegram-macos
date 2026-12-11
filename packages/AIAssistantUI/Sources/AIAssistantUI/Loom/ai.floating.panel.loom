@@ -1,6 +1,7 @@
 meta background = "clear"
 meta analytics = "ai.floating_panel"
 meta acceptsFocus = false
+meta chrome = true
 
 ZStack(alignment: .center) {
     Rect().fillWidth().fillHeight().cornerRadius(22)

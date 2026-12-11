@@ -16,7 +16,7 @@ public final class UniqueGiftGlyph {
     }
 
     public convenience init?(image: CGImage) {
-        guard let template = UniqueGiftBackgroundRenderer.makeGlyphTemplate(from: image), let mask = UniqueGiftBackgroundRenderer.makeGlyphMask(from: template) else {
+        guard let mask = UniqueGiftBackgroundRenderer.makeGlyphMask(from: image, useAlpha: true) else {
             return nil
         }
         self.init(mask: mask)
@@ -88,12 +88,24 @@ public enum UniqueGiftBackgroundRenderer {
     }
 
     public static func makeGlyphMask(from template: CGImage) -> CGImage? {
-        let width = template.width
-        let height = template.height
+        return makeGlyphMask(from: template, useAlpha: false)
+    }
+
+    fileprivate static func makeGlyphMask(from image: CGImage, useAlpha: Bool) -> CGImage? {
+        let width = image.width
+        let height = image.height
         guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
             return nil
         }
-        context.draw(template, in: CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height)))
+        let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height))
+        if useAlpha {
+            context.setFillColor(gray: 1.0, alpha: 1.0)
+            if !image.isMask {
+                context.fill(rect)
+                context.setBlendMode(.destinationIn)
+            }
+        }
+        context.draw(image, in: rect)
         return context.makeImage()
     }
 

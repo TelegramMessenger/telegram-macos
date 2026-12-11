@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 root=Path(__file__).resolve().parents[3]
 parser=argparse.ArgumentParser();parser.add_argument('--baseline',action='store_true');args=parser.parse_args()
-source=(root/'packages/MediaRecorderUI/Sources/MediaRecorderUI/RecordingVideoExport.swift').read_text().replace('private ','')
+source=(root/'packages/MediaRecorder/Sources/MediaRecorder/RecordingVideoExport.swift').read_text().replace('private ','')
 controlled_source=source
 if args.baseline:
  previous=Path('/tmp/VideoRecorderPipeline-before-recording-export.swift').read_text()
@@ -21,14 +21,14 @@ final class RecordingVideoExportResult {
 final class RecordingVideoExportOperation {static let queue=Queue(name:"baseline-export-tests")}
 func temporaryMediaPath(_ name:String,_ ext:String)->String{NSTemporaryDirectory()+UUID().uuidString+"."+ext}
 """
-helper=(root/'packages/MediaRecorderUI/Sources/MediaRecorderUI/RecordingVideoComposition.swift').read_text()
+helper=(root/'packages/MediaRecorder/Sources/MediaRecorder/RecordingVideoComposition.swift').read_text()
 def block(source,marker):
  a=source.index(marker);b=source.index('{',a)+1;depth=1
  while depth:
   depth+=(source[b]=='{')-(source[b]=='}');b+=1
  return source[a:b].replace('private ','').replace('public ','')
-core=(root/'packages/MediaRecorderUI/Sources/MediaRecorderUI/ChatRecordingState.swift').read_text()
-pipeline=(root/'packages/MediaRecorderUI/Sources/MediaRecorderUI/VideoRecorderPipeline.swift').read_text()
+core=(root/'packages/MediaRecorder/Sources/MediaRecorder/ChatRecordingState.swift').read_text()
+pipeline=(root/'packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift').read_text()
 with tempfile.TemporaryDirectory(prefix='recording-export-') as directory:
  directory=Path(directory)
  (directory/'Package.swift').write_text('''// swift-tools-version:5.9

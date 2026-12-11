@@ -15,7 +15,6 @@ import LoomTelegram
 // - the two feeds are the pages of a Pager (For You, Added) whose top corners are rounded and which fades out while the search panel is shown
 // - while the search panel is shown the tabs fade out (0.2 s when animated) and fade back in when it closes
 // - scrolling over the header scrolls the active feed (or the search results)
-// - pinching over the feeds (below the 136 pt header, above the bottom inset) scales the active page between 0.96 and 1.04 and steps the display mode once per 0.8 ratio step (NewsPinchState); the pinch works over the search results too
 
 final class NewsHomeFlowTests: XCTestCase {
     func testHeaderMatchesTheLegacyGeometry() throws {
@@ -54,14 +53,14 @@ final class NewsHomeFlowTests: XCTestCase {
         XCTAssertTrue(more.style.tapOnPress)
         XCTAssertEqual(more.children.first?.style.image, "icon.chatActionsText")
         try flow.tap("more")
-        XCTAssertEqual(flow.menu.map { $0.title }, ["News.Controller.ReloadFeed", "News.Controller.MarkAllRead", "", "News.Controller.Compact", "News.Controller.Expanded"])
-        XCTAssertEqual(flow.menu.map { $0.icon }, ["menu_reload", "menu_read", nil, nil, nil])
-        XCTAssertEqual(flow.menu.map { $0.image }, ["", "", "", "icon.newsMenuCompact", "icon.newsMenuExpanded"])
-        XCTAssertEqual(flow.menu.map { $0.separator }, [false, false, true, false, false])
-        XCTAssertEqual(flow.menu.map { $0.checked }, [false, false, false, true, false])
+        XCTAssertEqual(flow.menu.map { $0.title }, ["News.Controller.ReloadFeed", "News.Controller.MarkAllRead", "News.Settings.Title", "", "News.Controller.Compact", "News.Controller.Expanded"])
+        XCTAssertEqual(flow.menu.map { $0.icon }, ["menu_reload", "menu_read", "menu_gear", nil, nil, nil])
+        XCTAssertEqual(flow.menu.map { $0.image }, ["", "", "", "", "icon.newsMenuCompact", "icon.newsMenuExpanded"])
+        XCTAssertEqual(flow.menu.map { $0.separator }, [false, false, false, true, false, false])
+        XCTAssertEqual(flow.menu.map { $0.checked }, [false, false, false, false, true, false])
         flow.update(mode: 1)
         try flow.tap("more")
-        XCTAssertEqual(flow.menu.map { $0.checked }, [false, false, false, false, true])
+        XCTAssertEqual(flow.menu.map { $0.checked }, [false, false, false, false, false, true])
     }
 
     func testMenuPicksRunTheLegacyActions() throws {
@@ -71,6 +70,17 @@ final class NewsHomeFlowTests: XCTestCase {
             flow.pick(pick)
         }
         XCTAssertEqual(flow.calls, ["reloadFeed", "markAllRead", "setMode 0", "setMode 1"])
+    }
+
+    func testTheReaderKeepsTheSidebarCompact() throws {
+        let flow = try Flow()
+        flow.update(mode: 0, hasReader: true)
+        flow.update(width: 380, height: 600)
+        try flow.tap("more")
+        XCTAssertEqual(flow.menu.map { $0.title }, ["News.Controller.ReloadFeed", "News.Controller.MarkAllRead", "News.Settings.Title"])
+        flow.handle("magnify", [.double(0.5), .bool(false), .double(300), .bool(false)])
+        XCTAssertTrue(flow.calls.isEmpty)
+        XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
     }
 
     func testPickingAnotherTabSelectsItAndTheCurrentTabScrollsToTop() throws {
@@ -125,22 +135,43 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.update(width: 520, height: 600)
         flow.handle("insets", [.double(48)])
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(flow.calls, ["pinchBegin", "pinchStep 0.75"])
-        XCTAssertEqual(try flow.element("news_pinch0").style.scale, 0.75)
+        XCTAssertEqual(flow.calls, ["setMode 0"])
+        XCTAssertEqual(try flow.element("news_pinch0").style.scale, scale(at: 0.75), accuracy: 0.000001)
         XCTAssertEqual(try flow.element("news_pinch1").style.scale, 1)
-        XCTAssertEqual(try flow.element("news_chrome_pinch0").style.scale, 0.75)
+        XCTAssertEqual(try flow.element("news_chrome_pinch0").style.scale, scale(at: 0.75), accuracy: 0.000001)
         XCTAssertEqual(try flow.element("news_chrome_pinch1").style.scale, 1)
         XCTAssertEqual(try flow.element("news_pinch0").style.animation, 0)
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(Array(flow.calls.suffix(1)), ["pinchStep 0.5"])
-        XCTAssertEqual(try flow.element("news_pinch0").style.scale, 0.5)
+        XCTAssertEqual(flow.calls, ["setMode 0"])
+        XCTAssertEqual(try flow.element("news_pinch0").style.scale, scale(at: 0.5), accuracy: 0.000001)
         flow.handle("magnify", [.double(0), .bool(true), .double(300), .bool(false)])
-        XCTAssertEqual(Array(flow.calls.suffix(1)), ["pinchStep 0.5"])
+        XCTAssertEqual(flow.calls, ["setMode 0"])
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
         XCTAssertEqual(try flow.element("news_pinch0").style.animation, 0.18)
         XCTAssertEqual(try flow.element("news_chrome_pinch0").style.animation, 0.18)
         flow.handle("magnify", [.double(0.5), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(flow.calls.filter { $0 == "pinchBegin" }.count, 2)
+        XCTAssertEqual(flow.calls, ["setMode 0", "setMode 1"])
+    }
+
+    private func scale(at ratio: Double) -> CGFloat {
+        CGFloat(1 + 0.04 * tanh(log(ratio) / -log(0.8)))
+    }
+
+    func testPinchRearmsNearNeutralAndWhenItsDirectionReverses() throws {
+        let flow = try Flow()
+        flow.update(width: 520, height: 600)
+        for delta in [-0.25, -0.125, 0.25, 0.1, -0.25, 0.625] {
+            flow.handle("magnify", [.double(delta), false, 300, false])
+        }
+        XCTAssertEqual(flow.calls, ["setMode 0", "setMode 0", "setMode 1"])
+    }
+
+    func testReducedMotionKeepsTheScaleWithoutSuppressingModeChanges() throws {
+        let flow = try Flow(reduceMotion: true)
+        flow.update(width: 520, height: 600)
+        flow.handle("magnify", [.double(-0.25), false, 300, false])
+        XCTAssertEqual(flow.calls, ["setMode 0"])
+        XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
     }
 
     func testTheRootGestureActionRunsThePinchHandlerWithThePointerInTheDocument() throws {
@@ -152,7 +183,7 @@ final class NewsHomeFlowTests: XCTestCase {
         let action = try XCTUnwrap(root.style.onMagnify)
         flow.runtime.perform(action: action, on: root, arguments: [.double(-0.25), .bool(false), .double(10), .double(300), .bool(false)])
         _ = flow.runtime.flush()
-        XCTAssertEqual(flow.calls, ["pinchBegin", "pinchStep 0.75"])
+        XCTAssertEqual(flow.calls, ["setMode 0"])
         flow.runtime.perform(action: action, on: root, arguments: [.double(0), .bool(true), .double(10), .double(300), .bool(false)])
         _ = flow.runtime.flush()
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
@@ -163,12 +194,12 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.update(width: 520, height: 600)
         flow.handle("pick", [.int(1)])
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(try flow.element("news_pinch1").style.scale, 0.75)
+        XCTAssertEqual(try flow.element("news_pinch1").style.scale, scale(at: 0.75), accuracy: 0.000001)
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
         flow.handle("pick", [.int(0)])
-        let steps = flow.calls.filter { $0.hasPrefix("pinchStep") }.count
+        let calls = flow.calls
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(flow.calls.filter { $0.hasPrefix("pinchStep") }.count, steps)
+        XCTAssertEqual(flow.calls, calls)
         XCTAssertEqual(try flow.element("news_pinch1").style.scale, 1)
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
     }
@@ -181,7 +212,7 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
         flow.handle("magnify", [.double(0), .bool(true), .double(300), .bool(false)])
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(570), .bool(false)])
-        XCTAssertEqual(flow.calls.filter { $0.hasPrefix("pinch") }, [])
+        XCTAssertEqual(flow.calls, [])
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
     }
 
@@ -191,7 +222,7 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.searching(true, animated: false)
         flow.handle("searchPanel", [.bool(true), .bool(false)])
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(Array(flow.calls.suffix(1)), ["pinchStep 0.75"])
+        XCTAssertEqual(flow.calls, ["setMode 0"])
     }
 
     func testCancelledPinchRestoresTheScaleWithoutAStep() throws {
@@ -199,7 +230,7 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.update(width: 520, height: 600)
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
         flow.handle("magnify", [.double(-0.25), .bool(true), .double(300), .bool(true)])
-        XCTAssertEqual(flow.calls.filter { $0.hasPrefix("pinchStep") }, ["pinchStep 0.75"])
+        XCTAssertEqual(flow.calls, ["setMode 0"])
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
     }
 
@@ -210,8 +241,8 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.handle("pinchCancel")
         flow.handle("pinchReset")
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(flow.calls.filter { $0 == "pinchBegin" }.count, 2)
-        XCTAssertEqual(try flow.element("news_pinch0").style.scale, 0.75)
+        XCTAssertEqual(flow.calls, ["setMode 0", "setMode 0"])
+        XCTAssertEqual(try flow.element("news_pinch0").style.scale, scale(at: 0.75), accuracy: 0.000001)
     }
 
     func testPinchScalesTheSearchPanelWhileItIsShown() throws {
@@ -220,10 +251,10 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.searching(true, animated: false)
         flow.handle("searchPanel", [.bool(true), .bool(false)])
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(try flow.element("news_search_pinch").style.scale, 0.75)
+        XCTAssertEqual(try flow.element("news_search_pinch").style.scale, scale(at: 0.75), accuracy: 0.000001)
         flow.handle("magnify", [.double(0), .bool(true), .double(300), .bool(false)])
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(100), .bool(false)])
-        XCTAssertEqual(try flow.element("news_search_pinch").style.scale, 0.75)
+        XCTAssertEqual(try flow.element("news_search_pinch").style.scale, scale(at: 0.75), accuracy: 0.000001)
         flow.handle("magnify", [.double(0), .bool(true), .double(300), .bool(false)])
         XCTAssertEqual(try flow.element("news_search_pinch").style.scale, 1)
     }
@@ -235,7 +266,7 @@ final class NewsHomeFlowTests: XCTestCase {
         flow.handle("pinchCancel")
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
         flow.handle("magnify", [.double(-0.25), .bool(false), .double(300), .bool(false)])
-        XCTAssertEqual(flow.calls.filter { $0.hasPrefix("pinchStep") }, ["pinchStep 0.75"])
+        XCTAssertEqual(flow.calls, ["setMode 0"])
         XCTAssertEqual(try flow.element("news_pinch0").style.scale, 1)
     }
 
@@ -365,7 +396,7 @@ final class NewsHomeFlowTests: XCTestCase {
         var unfocused: Int { stub.unfocused }
         var menu: [LoomMenuItem] { stub.menu }
 
-        init(onCancel: @escaping () -> Void = {}) throws {
+        init(reduceMotion: Bool = false, onCancel: @escaping () -> Void = {}) throws {
             let stub = Stub()
             self.stub = stub
             let libraries = LoomTelegramLibraries.registry()
@@ -382,9 +413,7 @@ final class NewsHomeFlowTests: XCTestCase {
             libraries.implementAction("newsHome.search") { args, _ in stub.calls.append("search \(args[0].text)") }
             libraries.implementAction("newsHome.searchState") { args, _ in stub.calls.append("searchState \(args[0].isTruthy) \(args[1].isTruthy)") }
             libraries.implementAction("newsHome.searchResponder") { args, _ in stub.calls.append("searchResponder \(args[0].isTruthy)") }
-            libraries.implementAction("newsHome.pinchBegin") { _, _ in stub.calls.append("pinchBegin") }
-            libraries.implementAction("newsHome.pinchStep") { args, _ in stub.calls.append("pinchStep \(args[0].asDouble ?? -1)") }
-            libraries.implement("newsHome.pinchScale") { args in .double(args[0].asDouble ?? 1) }
+            libraries.implement("newsHome.pinchMath") { NewsHomeDocument.pinchMath($0, reduceMotion: reduceMotion) }
             libraries.implementAction("ui.focus") { args, _ in stub.focused.append(args[0].text) }
             libraries.implementAction("ui.unfocus") { _, _ in stub.unfocused += 1 }
             libraries.implementAction("ui.menu") { args, call in
@@ -394,12 +423,12 @@ final class NewsHomeFlowTests: XCTestCase {
             runtime = try NewsHomeDocument.runtime(libraries: libraries)
         }
 
-        static func state(mode: Int) -> Value {
-            .record(["mode": .int(mode)])
+        static func state(mode: Int, hasReader: Bool = false) -> Value {
+            .record(["mode": .int(mode), "hasReader": .bool(hasReader)])
         }
 
-        func update(mode: Int) {
-            stub.update?(Self.state(mode: mode))
+        func update(mode: Int, hasReader: Bool = false) {
+            stub.update?(Self.state(mode: mode, hasReader: hasReader))
             _ = runtime.flush()
         }
 

@@ -3,7 +3,8 @@ import AVFoundation
 import MediaPlayer
 import Postbox
 import SwiftSignalKit
-@testable import TelegramMedia
+import MediaPlayerCore
+import ChunkMediaPlayer
 import TelegramMediaPlayer
 import XCTest
 @testable import AudioPlayerCore

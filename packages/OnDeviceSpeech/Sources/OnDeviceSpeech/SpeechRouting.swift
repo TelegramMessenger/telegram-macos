@@ -1,4 +1,5 @@
 import Foundation
+import IdentifiedEquatable
 
 public struct SpeechLanguageVerdict: Sendable {
     public let probabilities: [String: Float]
@@ -50,13 +51,14 @@ public struct SpeechLanguageVerdict: Sendable {
     }
 }
 
-public struct SpeechRoute: Equatable, Sendable {
+public struct SpeechRoute: ValueEquatable, Sendable {
     internal let key: String
     internal let candidates: [String]
     public let languages: [String]
     public var modelKey: String { key }
 
-    public static func == (lhs: SpeechRoute, rhs: SpeechRoute) -> Bool {
+    public func isValueEqual(to rhs: SpeechRoute) -> Bool {
+        let lhs = self
         return lhs.key == rhs.key && lhs.languages == rhs.languages
     }
 }

@@ -6,24 +6,16 @@
       "value": {
         "ready": true,
         "mode": "create",
-        "title": "",
+        "title": null,
         "titleEntities": [],
-        "tasks": [
-          {
-            "id": "task.1",
-            "text": "",
-            "entities": [],
-            "enabled": true,
-            "taskId": null
-          }
-        ],
+        "tasks": [],
         "titleLimit": 32,
         "taskTextLimit": 64,
         "taskLimit": 30,
-        "othersCanComplete": true,
-        "othersCanAdd": true,
+        "othersCanComplete": null,
+        "othersCanAdd": null,
         "premium": true,
-        "focus": null
+        "focusedTaskId": null
       }
     }
   },
@@ -57,18 +49,9 @@
             "titleEntities": [],
             "tasks": [
               {
-                "id": "task.1",
                 "text": "Old task",
                 "entities": [],
-                "enabled": false,
                 "taskId": 1
-              },
-              {
-                "id": "task.2",
-                "text": "",
-                "entities": [],
-                "enabled": true,
-                "taskId": null
               }
             ],
             "titleLimit": 32,
@@ -77,7 +60,7 @@
             "othersCanComplete": true,
             "othersCanAdd": true,
             "premium": true,
-            "focus": null
+            "focusedTaskId": null
           }
         }
       }

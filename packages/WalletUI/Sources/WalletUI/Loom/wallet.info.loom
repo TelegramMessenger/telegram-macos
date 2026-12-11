@@ -9,10 +9,11 @@ meta returnKey = "primary"
 
 import ui
 import wallet
+import "./wallet.info.paragraph.loom"
 
 state mode = "wallet"
 state terms = ""
-state facts = ["rate": "", "freeTransfers": 0] from wallet.infoFacts()
+state facts = ["unitsPerGram": nil, "formattedAmount": "", "currencySymbol": "", "freeTransfers": 0] from wallet.infoFacts()
 
 on appear() {
     if mode == "wallet" { terms = l10n("Wallet.Controller.TermsAgreement", "https://telegram.org/tos") }
@@ -20,31 +21,10 @@ on appear() {
 on footerLink(url) { wallet.openUrl(url) }
 on primary() { ui.done(true) }
 
-func hashAt(t) = findIndex(range(count(t)), i => substring(t, i, i + 1) == "#")
-
-component Paragraph(icon, title, text, inline) {
-    HStack(spacing: 14, alignment: .top) {
-        HStack(spacing: 0) { Spacer(); Image(icon); Spacer() }.frame(width: 30)
-        VStack(spacing: 0, alignment: .leading) {
-            Text(title).font(size: 15, weight: "medium").color(.text).lineLimit(1)
-            if inline == "" {
-                Text(text).font(size: 13).color(.secondary).padding(top: 3)
-            } else {
-                let at = hashAt(text)
-                Text {
-                    Span(substring(text, 0, at))
-                    Span("#").image(inline)
-                    Span(substring(text, at + 1))
-                }.font(size: 13).color(.secondary).padding(top: 3)
-            }
-        }.frame(width: 244)
-    }.padding(leading: 36, top: 10, bottom: 10, trailing: 36).fillWidth()
-}
-
 ScrollView { VStack(spacing: 0, alignment: .leading) {
     let firstGrams = mode == "firstGrams"
     let gram = mode == "gram"
-    let rate = facts.rate
+    let rate = facts.unitsPerGram > 0 ? facts.currencySymbol + facts.formattedAmount : ""
     let headTitle = firstGrams ? l10n("Wallet.InfoController.FirstGrams") : gram ? l10n("Wallet.InfoController.Gram") : l10n("Wallet.InfoController.HowItWorks")
     let info = firstGrams ? (rate != "" ? l10n("Wallet.InfoController.FirstGramsRateInfo", rate) : l10n("Wallet.InfoController.FirstGramsInfo")) : gram ? (rate != "" ? l10n("Wallet.InfoController.GramRateInfo", rate) : l10n("Wallet.InfoController.GramInfo")) : l10n("Wallet.InfoController.HowItWorksInfo")
     let logo = firstGrams || gram ? 120 : 100

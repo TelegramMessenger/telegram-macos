@@ -5,8 +5,8 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import ShortPeerRow
-import HiddenChats
-
+import HiddenChatHooks
+import InputDataUI
 public struct StorageCacheException : Equatable {
     public let value: Int32
     public let peer: PeerEquatable
@@ -108,7 +108,7 @@ public struct StorageUsageUIState : Equatable {
     
     var ignorePeerIds:Set<PeerId> = Set()
     var ignoreMsgIds:Set<EngineMessage.Id> = Set()
-    var visibility: HiddenChatsVisibility = .unfiltered
+    var visibility: FeatureHiddenChatsVisibility = .unfiltered
 
     var collection: StorageUsageCollection = .peers
     

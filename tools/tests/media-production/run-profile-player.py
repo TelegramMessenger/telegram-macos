@@ -25,11 +25,11 @@ let package = Package(name: "ProfilePlayer", platforms: [.macOS(.v12)], dependen
 ''')
     for path in [args.player_source, *(media / name for name in ['IsolatedMediaFrameSource.swift', 'IsolatedMediaFrameBuffer.swift', 'LocalMediaFrameSource.swift'])]:
         source = path.read_text()
-        for module in ['Postbox', 'TelegramCore', 'TelegramMediaResources', 'TelegramMediaPlayer', 'MediaDecodeXPC', 'ObjcUtils', 'AudioFeatureExtraction']:
+        for module in ['Postbox', 'TelegramCore', 'TelegramMediaResources', 'TelegramMediaPlayer', 'MediaDecodeXPC', 'ObjcUtils', 'AudioFeatureExtraction', 'LottiePlayer']:
             source = source.replace(f'import {module}\n', '')
         (sources / path.name).write_text(source)
-    source = (media / 'IsolatedMediaInput.swift').read_text()
-    start = source.index('final class IsolatedMediaResourceInput:')
+    source = (root / 'packages/LottiePlayer/Sources/LottiePlayer/IsolatedMediaInput.swift').read_text()
+    start = source.index('public final class IsolatedMediaResourceInput:')
     end = source.index('public func openIsolatedMedia', start)
     (sources / 'ResourceInput.swift').write_text('import Foundation\nimport SwiftSignalKit\n' + source[start:end])
     pin = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD:submodules/telegram-ios'], text=True).strip()

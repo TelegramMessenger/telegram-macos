@@ -6,8 +6,7 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
-import TelegramMediaUtils
-import AlertsUI
+import BasicAlerts
 import Localization
 import InputDataUI
 import LoomCore
@@ -58,11 +57,11 @@ enum TermsLoomLibrary {
             if !bot.isEmpty {
                 _ = (context.engine.peers.resolvePeerByName(name: bot, referrer: nil) |> deliverOnMainQueue).start(next: { result in
                     guard case let .result(peer) = result, let peer else { return }
-                    confirmLockdownChatNavigation(context: context, peerId: peer.id) {
+                    AppActions.perform(.authConfirmLockdownChatNavigation, context, (peer.id, {
                         if let controller = AppActions.perform(.authMakeChatController, context, .peer(peer.id)) {
                             context.bindings.rootNavigation().push(controller)
                         }
-                    }
+                    }))
                 })
             }
         }

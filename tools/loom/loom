@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-package="$root/packages/LoomTelegram"
-build="$package/.build/devtools"
+package="$root/packages/LoomTelegramCLI"
+build="$root/packages/LoomTelegram/.build/devtools"
 if [ "$#" -eq 0 ]; then set -- help; fi
 export LOOM_DEVELOPER_CLI=1
 if [ -n "${LOOM_BIN:-}" ]; then exec "$LOOM_BIN" "$@"; fi

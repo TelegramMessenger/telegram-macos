@@ -1,31 +1,66 @@
+import BasicAlerts
 import CoreGraphics
+import Foundation
 import InputDataUI
 import LoomCore
+import ModalAlerts
 import TelegramTheme
 import TGUIKit
 
 public enum AlertsLoomScreens {
+    public static var loomBundle: Bundle { .module }
+    public static var confirmLockdownActionHandler: ((Window, String, String, String, Bool, @escaping (Bool) -> Void) -> Void)? {
+        get { LockdownConfirmationEntry.handler }
+        set { LockdownConfirmationEntry.handler = newValue }
+    }
+
     public static func register() {
-        LoomScreenRegistry.registerScreen("alerts.lockdown_confirm", bundle: .module) { _, arguments in
-            let screen: LockdownConfirmationLoomLibrary.Screen
-            if let existing = arguments.native("screen", as: LockdownConfirmationLoomLibrary.Screen.self) {
-                screen = existing
-            } else {
-                let title = arguments.native("title", as: String.self) ?? arguments.state["title"]?.asString ?? ""
-                let information = arguments.native("information", as: String.self) ?? arguments.state["information"]?.asString ?? ""
-                let action = arguments.native("action", as: String.self) ?? ""
-                let completion = arguments.native("completion", as: ((Bool) -> Void).self) ?? { _ in }
-                screen = LockdownConfirmationLoomLibrary.make(title: title, information: information, action: action, completion: completion)
+        ModalAlertPresenter.install(ModalAlertPresenter(
+            loomBundle: .module,
+            makeController: { data, completion, cancel, onDeinit, presentation, layout, takeNewData in
+                makeModalAlertController(
+                    data: data,
+                    completion: completion,
+                    cancel: cancel,
+                    onDeinit: onDeinit,
+                    presentation: presentation,
+                    layout: layout,
+                    takeNewData: takeNewData
+                )
             }
-            return LoomScreenConfiguration(
-                state: screen.state,
-                libraries: screen.libraries,
-                media: screen.media,
-                modal: screen.modal,
-                onResult: screen.onResult,
-                onClose: screen.onClose
-            )
-        }
+        ))
+        BasicAlertsPresenter.install(BasicAlertsPresenter(
+            showAlert: { window, header, info, ok, disclaimer, completion, onDeinit, presentation, attributedInfo in
+                presentBasicAlert(
+                    for: window,
+                    header: header,
+                    info: info,
+                    ok: ok,
+                    disclaimer: disclaimer,
+                    completion: completion,
+                    onDeinit: onDeinit,
+                    presentation: presentation,
+                    attributedInfo: attributedInfo
+                )
+            },
+            showVerifyAlert: { window, header, information, ok, cancel, option, optionIsSelected, isDestructive, successHandler, cancelHandler, presentation, onDeinit, attributedInfo in
+                presentBasicVerifyAlert(
+                    for: window,
+                    header: header,
+                    information: information,
+                    ok: ok,
+                    cancel: cancel,
+                    option: option,
+                    optionIsSelected: optionIsSelected,
+                    isDestructive: isDestructive,
+                    successHandler: successHandler,
+                    cancelHandler: cancelHandler,
+                    presentation: presentation,
+                    onDeinit: onDeinit,
+                    attributedInfo: attributedInfo
+                )
+            }
+        ))
         LoomScreenRegistry.registerScreen("alerts.progress_modal", bundle: .module) { _, arguments in
             guard let session = arguments.native("session", as: ProgressModalLoomLibrary.Session.self) else {
                 return nil
@@ -76,7 +111,6 @@ public enum AlertsLoomScreens {
 
     static func ensureRegistered() {
         if LoomScreenRegistry.entry("alerts.modal") == nil
-            || LoomScreenRegistry.entry("alerts.lockdown_confirm") == nil
             || LoomScreenRegistry.entry("alerts.progress_modal") == nil {
             register()
         }

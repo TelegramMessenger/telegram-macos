@@ -1,3 +1,5 @@
+import WallpaperMedia
+import TelegramMediaImages
 import ImageDecodeXPC
 import Cocoa
 import TelegramCore
@@ -5,8 +7,8 @@ import ApiCredentials
 import Postbox
 import SwiftSignalKit
 import TGUIKit
-import TelegramMedia
-import TelegramMediaPlayer
+import LottiePlayer
+import MediaBoxAsset
 
 import AppKit
 import FoundationUtils

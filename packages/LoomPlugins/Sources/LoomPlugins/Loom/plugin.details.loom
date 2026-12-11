@@ -4,21 +4,19 @@ meta analytics = "settings.plugins.details"
 
 state plugins = []
 state journal = []
+state journalLimit = 10
 state selected = null
-state error = ""
 state busy = false
 state available = true
 state requiresNewerOS = false
 state showHeading = false
+state autoUpdates = true
+state updatable = false
 
-Screen {
-    if error != "" {
-        SectionGap()
-        Card(trailing: 0) {
-            Text(error).font(.body).color(.red).padding(h: 14, v: 12).fillWidth()
-        }
-    }
+SettingsScreen {
     if selected != null {
-        PluginDetails(plugin: selected, journal: journal, uninstall: true)
+        PluginDetails(plugin: selected, journal: journal, uninstall: true, limit: journalLimit) {
+            slot journalMore { ActionRow(title: l10n("Plugins.JournalShowMore"), id: "journalMore").onTap { journalLimit = journalLimit + 30 } }
+        }
     }
 }

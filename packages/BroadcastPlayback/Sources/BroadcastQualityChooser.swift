@@ -1,7 +1,7 @@
 // Ported from hls.js v1.7.3 (src/controller/abr-controller.ts, src/utils/ewma-bandwidth-estimator.ts), Copyright (c) Dailymotion and hls.js contributors, Apache License 2.0.
 
 import Foundation
-import HLSPlayback
+import AdaptiveStreaming
 
 public struct BroadcastChannelLevelInput: Equatable {
     public var floor: BroadcastQuality
@@ -27,14 +27,14 @@ public enum BroadcastQualityChooser {
         if channels.isEmpty {
             return []
         }
-        let floors = channels.map { min($0.floor, $0.ceiling) }
+        let floors = channels.map { BroadcastQuality.lower($0.floor, $0.ceiling) }
         // Step 1: a choice that never rebuffers (only with something buffered); step 2: up to one segment of rebuffering.
         let starvations: [Double] = bufferStarvationDelay > 0.0 ? [0.0, 1.0] : [1.0]
         for maxStarvation in starvations {
             var levels = channels.map(\.ceiling)
             while true {
                 // hls.js judges the first choice against the top level.
-                let isUpSwitch = zip(levels, channels).contains(where: { level, channel in level > (channel.lastChosen ?? .full) })
+                let isUpSwitch = zip(levels, channels).contains(where: { level, channel in level.isHigher(than: channel.lastChosen ?? .full) })
                 let bandwidth = (isUpSwitch ? HLSAbr.bandwidthUpFactor : HLSAbr.bandwidthFactor) * estimate
                 var bits = fixedBitsPerSecond
                 for (level, channel) in zip(levels, channels) {
@@ -45,14 +45,14 @@ public enum BroadcastQualityChooser {
                 if bandwidth >= bits && fetchAllows {
                     return levels
                 }
-                guard let index = levels.indices.first(where: { levels[$0] > floors[$0] }), let lower = BroadcastQuality(rawValue: levels[index].rawValue - 1) else {
+                guard let index = levels.indices.first(where: { levels[$0].isHigher(than: floors[$0]) }), let lower = BroadcastQuality(rawValue: levels[index].rawValue - 1) else {
                     break
                 }
                 levels[index] = lower
             }
         }
         // Step 3: nothing fits; the floors if they are cheaper than the current choice.
-        let current = zip(channels, floors).map { channel, floor in min(max(channel.lastChosen ?? channel.ceiling, floor), channel.ceiling) }
+        let current = zip(channels, floors).map { channel, floor in BroadcastQuality.lower(BroadcastQuality.higher(channel.lastChosen ?? channel.ceiling, floor), channel.ceiling) }
         let floorBits = zip(floors, channels).reduce(0.0, { $0 + $1.1.bitsPerSecond[$1.0.rawValue] })
         let currentBits = zip(current, channels).reduce(0.0, { $0 + $1.1.bitsPerSecond[$1.0.rawValue] })
         return floorBits < currentBits ? floors : current

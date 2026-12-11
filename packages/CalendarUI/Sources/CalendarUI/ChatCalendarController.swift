@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import Postbox
 import TelegramContext
-import TelegramMediaUtils
+import TelegramMediaImages
 import TelegramTheme
 
 final class ChatCalendarMedia {

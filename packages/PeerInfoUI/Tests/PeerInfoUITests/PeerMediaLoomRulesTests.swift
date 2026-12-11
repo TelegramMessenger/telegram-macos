@@ -350,23 +350,13 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         XCTAssertNil(peerMediaMainTab(index: 9, tabs: tabs, isOwnPeer: true, canEditGroupInfo: false))
     }
 
-    func testInitialTabWithinThreeSeconds() {
+    func testPendingInitialTabWaitsForLoadingThenResolvesOrExpires() {
         let pending = PeerMediaPendingTab(mode: .file, until: 10)
-        let unset = peerMediaInitialTab(nil, now: 0, loaded: true, modes: [.file])
-        XCTAssertNil(unset.initial)
-        XCTAssertNil(unset.pending)
-        let waiting = peerMediaInitialTab(pending, now: 1, loaded: false, modes: [])
-        XCTAssertEqual(waiting.initial, .file)
-        XCTAssertEqual(waiting.pending, pending)
-        let missing = peerMediaInitialTab(pending, now: 2, loaded: true, modes: [.photoOrVideo])
-        XCTAssertNil(missing.initial)
-        XCTAssertEqual(missing.pending, pending)
-        let found = peerMediaInitialTab(pending, now: 3, loaded: true, modes: [.photoOrVideo, .file])
-        XCTAssertEqual(found.initial, .file)
-        XCTAssertNil(found.pending)
-        let late = peerMediaInitialTab(pending, now: 11, loaded: true, modes: [.photoOrVideo, .file])
-        XCTAssertNil(late.initial)
-        XCTAssertNil(late.pending)
+        XCTAssertNil(peerMediaPendingInitialTab(nil, now: 0, loaded: true, modes: [.file]))
+        XCTAssertEqual(peerMediaPendingInitialTab(pending, now: 11, loaded: false, modes: []), pending)
+        XCTAssertEqual(peerMediaPendingInitialTab(pending, now: 2, loaded: true, modes: [.photoOrVideo]), pending)
+        XCTAssertNil(peerMediaPendingInitialTab(pending, now: 3, loaded: true, modes: [.photoOrVideo, .file]))
+        XCTAssertNil(peerMediaPendingInitialTab(pending, now: 11, loaded: true, modes: [.photoOrVideo]))
     }
 
     func testCounterSubtitle() {

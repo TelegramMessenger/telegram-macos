@@ -31,6 +31,7 @@ public final class LoomUIEnvironment {
         if let overrides {
             let watcher = LoomOverrideWatcher.shared(overrides)
             resolver.cache = watcher.cache
+            resolver.userPrelude = watcher.userPrelude
             let warm = resolver
             watcher.start { warm.warm(id: $0) }
         }
@@ -136,7 +137,7 @@ public enum LoomScreenSource {
         return cache
     }()
 
-    private static func estimatedDecodedCost(encodedBytes: Int) -> Int { encodedBytes * 16 }
+    private static func estimatedDecodedCost(encodedBytes: Int) -> Int { encodedBytes * 8 }
 
     private static func cacheBundled(_ entry: DecodedDocument, forKey key: NSString, encodedBytes: Int) {
         let cost = estimatedDecodedCost(encodedBytes: encodedBytes)
@@ -167,12 +168,103 @@ public enum LoomScreenSource {
 
     static func forgetDecodedScreens() {
         decoded.removeAllObjects()
-        #if !DEBUG
+        #if DEBUG
+        baselines.removeAllObjects()
+        preparedCheckoutsLock.lock()
+        preparedCheckouts.removeAll()
+        preparedCheckoutsLock.unlock()
+        #else
         preparationLock.lock()
         preparation = nil
         preparationLock.unlock()
         #endif
     }
+
+    #if DEBUG
+    private final class BundledBaseline {
+        let data: Data
+        let document: Document
+
+        init(data: Data, document: Document) {
+            self.data = data
+            self.document = document
+        }
+    }
+
+    private static let baselines: NSCache<NSString, BundledBaseline> = {
+        let cache = NSCache<NSString, BundledBaseline>()
+        cache.countLimit = 24
+        cache.totalCostLimit = 8 << 20
+        return cache
+    }()
+
+    private final class CheckoutDocument {
+        let revision: UInt64?
+        let document: Document
+        let encodedBytes: Int
+
+        init(revision: UInt64?, document: Document, encodedBytes: Int) {
+            self.revision = revision
+            self.document = document
+            self.encodedBytes = encodedBytes
+        }
+    }
+
+    private static let checkoutDecoding = DispatchQueue(label: "loom.screen.checkout-decode", qos: .userInitiated)
+    private static let preparedCheckoutsLock = NSLock()
+    private static var preparedCheckouts: [NSString: CheckoutDocument] = [:]
+
+    private static func bundledBaseline(_ data: Data, id: String, bundle: Bundle, key: NSString) throws -> Document {
+        if let hit = baselines.object(forKey: key), hit.data == data { return hit.document }
+        let document = try decodeBundled(data, id: id, bundle: bundle)
+        let cost = estimatedDecodedCost(encodedBytes: data.count)
+        if cost <= baselines.totalCostLimit {
+            baselines.setObject(BundledBaseline(data: data, document: document), forKey: key, cost: cost)
+        }
+        return document
+    }
+
+    private static func takePreparedCheckout(_ key: NSString, revision: UInt64?) -> CheckoutDocument? {
+        preparedCheckoutsLock.lock()
+        defer { preparedCheckoutsLock.unlock() }
+        guard let prepared = preparedCheckouts[key], prepared.revision == revision else { return nil }
+        preparedCheckouts[key] = nil
+        return prepared
+    }
+
+    private static func hasPreparedCheckout(_ key: NSString, revision: UInt64?) -> Bool {
+        preparedCheckoutsLock.lock()
+        defer { preparedCheckoutsLock.unlock() }
+        return preparedCheckouts[key]?.revision == revision
+    }
+
+    private static func checkoutDocument(_ data: Data, snapshot: LoomLiveRevisions.Snapshot?, id: String, bundle: Bundle, key: NSString) throws -> CheckoutDocument {
+        if let prepared = takePreparedCheckout(key, revision: snapshot?.revision) { return prepared }
+        let bundled = try bundledBaseline(data, id: id, bundle: bundle, key: key)
+        if let candidate = snapshot?.document,
+           LoomScreenResolver.contractViolation(candidate, against: bundled) == nil,
+           bundled.meta["sensitive"]?.isTruthy != true || candidate.meta["sensitive"]?.isTruthy == true {
+            return CheckoutDocument(revision: snapshot?.revision, document: candidate, encodedBytes: snapshot?.encodedByteCount ?? data.count)
+        }
+        return CheckoutDocument(revision: snapshot?.revision, document: bundled, encodedBytes: data.count)
+    }
+
+    private var checkoutNeedsDecoding: Bool {
+        guard case let .bundled(id, bundle) = self else { return false }
+        return liveSnapshot(id: id, bundle: bundle)?.encodedByteCount != nil
+    }
+
+    private func prepareCheckout() {
+        guard case let .bundled(id, bundle) = self, let snapshot = liveSnapshot(id: id, bundle: bundle) else { return }
+        let key = "\(bundle.bundlePath)/\(id)" as NSString
+        if LoomScreenSource.decoded.object(forKey: key)?.revision == snapshot.revision || Self.hasPreparedCheckout(key, revision: snapshot.revision) { return }
+        guard let data = Self.bundledBinary(id: id, bundle: bundle),
+              let prepared = try? Self.checkoutDocument(data, snapshot: snapshot, id: id, bundle: bundle, key: key) else { return }
+        Self.preparedCheckoutsLock.lock()
+        Self.preparedCheckouts[key] = prepared
+        Self.preparedCheckoutsLock.unlock()
+    }
+    #endif
 
     #if !DEBUG
     private final class BundledPreparation {
@@ -200,20 +292,70 @@ public enum LoomScreenSource {
     }
     #endif
 
+    public var isDocumentPrepared: Bool {
+        guard case let .bundled(id, bundle) = self else { return true }
+        let key = "\(bundle.bundlePath)/\(id)" as NSString
+        #if DEBUG
+        let revision = liveSnapshot(id: id, bundle: bundle)?.revision
+        if let hit = LoomScreenSource.decoded.object(forKey: key), hit.revision == revision { return true }
+        return Self.hasPreparedCheckout(key, revision: revision)
+        #else
+        if LoomScreenSource.decoded.object(forKey: key) != nil { return true }
+        Self.preparationLock.lock()
+        defer { Self.preparationLock.unlock() }
+        guard let pending = Self.preparation, pending.id == id, pending.bundle == bundle else { return false }
+        return pending.prefix != nil
+        #endif
+    }
+
+    public func prepareDocumentOffMain(_ done: (() -> Void)? = nil) {
+        #if DEBUG
+        guard case let .bundled(id, bundle) = self else {
+            done.map { DispatchQueue.main.async(execute: $0) }
+            return
+        }
+        let source = self
+        Self.checkoutDecoding.async {
+            let key = "\(bundle.bundlePath)/\(id)" as NSString
+            let snapshot = source.liveSnapshot(id: id, bundle: bundle)
+            if LoomScreenSource.decoded.object(forKey: key)?.revision != snapshot?.revision, !Self.hasPreparedCheckout(key, revision: snapshot?.revision),
+               let data = Self.bundledBinary(id: id, bundle: bundle),
+               let prepared = try? Self.checkoutDocument(data, snapshot: snapshot, id: id, bundle: bundle, key: key) {
+                Self.preparedCheckoutsLock.lock()
+                Self.preparedCheckouts[key] = prepared
+                Self.preparedCheckoutsLock.unlock()
+            }
+            done.map { DispatchQueue.main.async(execute: $0) }
+        }
+        #else
+        prepareBundledOffMain(ignoring: nil) {
+            done.map { DispatchQueue.main.async(execute: $0) }
+        }
+        #endif
+    }
+
     public func prewarmBundledDocument(ignoring ignoredID: String? = nil) {
         #if !DEBUG
-        guard case let .bundled(id, bundle) = self else { return }
+        prepareBundledOffMain(ignoring: ignoredID) {}
+        #endif
+    }
+
+    #if !DEBUG
+    private static let bundledPreparing = DispatchQueue(label: "loom.screen.bundled-prepare", qos: .userInitiated)
+
+    private func prepareBundledOffMain(ignoring ignoredID: String?, finished: @escaping () -> Void) {
+        guard case let .bundled(id, bundle) = self else { return finished() }
         let key = "\(bundle.bundlePath)/\(id)" as NSString
-        guard Self.decoded.object(forKey: key) == nil else { return }
+        guard Self.decoded.object(forKey: key) == nil else { return finished() }
         let pending = BundledPreparation(bundle: bundle, id: id, ignoredID: ignoredID)
         Self.preparationLock.lock()
         guard Self.preparation == nil else {
             Self.preparationLock.unlock()
-            return
+            return finished()
         }
         Self.preparation = pending
         Self.preparationLock.unlock()
-        RunLoop.main.perform(inModes: [.default]) { [weak pending] in
+        Self.bundledPreparing.async { [weak pending] in
             autoreleasepool {
                 guard let pending else { return }
                 let prefix = Self.bundledBinary(id: pending.id, bundle: pending.bundle)
@@ -228,9 +370,10 @@ public enum LoomScreenSource {
                 }
                 Self.preparationLock.unlock()
             }
+            finished()
         }
-        #endif
     }
+    #endif
 
     public func cancelBundledDocumentPrewarm(ignoring ignoredID: String) {
         #if !DEBUG
@@ -261,22 +404,12 @@ public enum LoomScreenSource {
             }
             #endif
             if let data = Self.bundledBinary(id: id, bundle: bundle) {
-                let bundled = try Self.decodeBundled(data, id: id, bundle: bundle)
                 #if DEBUG
-                let document: Document
-                let encodedBytes: Int
-                if let candidate = snapshot?.document,
-                   LoomScreenResolver.contractViolation(candidate, against: bundled) == nil,
-                   bundled.meta["sensitive"]?.isTruthy != true || candidate.meta["sensitive"]?.isTruthy == true {
-                    document = candidate
-                    encodedBytes = snapshot?.encodedByteCount ?? data.count
-                } else {
-                    document = bundled
-                    encodedBytes = data.count
-                }
-                Self.cacheBundled(DecodedDocument(document, revision: snapshot?.revision), forKey: key, encodedBytes: encodedBytes)
-                return document
+                let checkout = try Self.checkoutDocument(data, snapshot: snapshot, id: id, bundle: bundle, key: key)
+                Self.cacheBundled(DecodedDocument(checkout.document, revision: snapshot?.revision), forKey: key, encodedBytes: checkout.encodedBytes)
+                return checkout.document
                 #else
+                let bundled = try Self.decodeBundled(data, id: id, bundle: bundle)
                 Self.cacheBundled(DecodedDocument(bundled), forKey: key, encodedBytes: data.count)
                 return bundled
                 #endif
@@ -306,7 +439,14 @@ public enum LoomScreenSource {
 
     func observeCheckout(_ onChange: @escaping () -> Void) -> LoomLiveRevisions.Subscription? {
         guard case let .bundled(id, _) = self else { return nil }
-        return Self.liveDocuments?.revisions.subscribe(id: id, onChange)
+        let source = self
+        return Self.liveDocuments?.revisions.subscribe(id: id) {
+            guard source.checkoutNeedsDecoding else { return onChange() }
+            Self.checkoutDecoding.async {
+                source.prepareCheckout()
+                DispatchQueue.main.async(execute: onChange)
+            }
+        }
     }
 
     public func developmentDocument() throws -> Document {
@@ -471,8 +611,8 @@ open class LoomScreenController: ViewController {
 
     public var trust: LoomTrust {
         switch origin {
-        case .override: return environment.resolver.documentTrust
-        case .bundled, .rejectedOverride: return source.id == nil ? .user : .app
+        case .override, .userPrelude: return environment.resolver.documentTrust
+        case .bundled, .rejectedOverride, .userPreludeFallback: return source.id == nil ? .user : .app
         }
     }
 
@@ -574,10 +714,15 @@ open class LoomScreenController: ViewController {
     }
 
     open override func backKeyAction() -> KeyHandlerResult {
-        if meta["backKeyPassThrough"]?.isTruthy == true {
+        if meta["backKeyPassThrough"]?.isTruthy == true || LoomScreenController.editsText(in: window) {
             return .invokeNext
         }
         return super.backKeyAction()
+    }
+
+    static func editsText(in window: NSWindow?) -> Bool {
+        guard let editor = window?.firstResponder as? NSTextView else { return false }
+        return editor.isEditable
     }
 
     open override func escapeKeyAction() -> KeyHandlerResult {
@@ -597,7 +742,13 @@ open class LoomScreenController: ViewController {
 
     open override var supportSwipes: Bool {
         let blocksSwipeBack = handlesBack && !committedSwipeBackBypassesBackHandler
-        return blocksSwipeBack || mouseInsideNoSwipe || loomView?.pagerBlocksSwipeBack == true ? false : sectionsAllowSwipeBack && super.supportSwipes
+        return blocksSwipeBack || mouseInsideNoSwipe || mouseOverHorizontalStrip || loomView?.pagerBlocksSwipeBack == true ? false : sectionsAllowSwipeBack && super.supportSwipes
+    }
+
+    private var mouseOverHorizontalStrip: Bool {
+        guard meta["stripsBlockSwipe"]?.isTruthy == true, let view = loomView, let window = view.window else { return false }
+        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        return view.deepestElement(at: point) { $0.kind == .hscroll && !$0.style.pager && $0.contentSize.width > $0.frame.width + 1 } != nil
     }
 
     private var mouseInsideNoSwipe: Bool {
@@ -619,20 +770,41 @@ open class LoomScreenController: ViewController {
         live.allObjects.first { $0.isLoaded() && $0.view === view }
     }
 
+    #if DEBUG
+    public static var initTrace: ((String, String, CFTimeInterval) -> Void)?
+    #endif
+
     public init(_ source: LoomScreenSource, environment: LoomUIEnvironment, titleKey: String = "", state: [String: Value] = [:], hostTextRegistry: LoomHostText? = nil) throws {
         self.source = source
+        #if DEBUG
+        var traceMark = CACurrentMediaTime()
+        let traceStep: (String) -> Void = { step in
+            guard let trace = LoomScreenController.initTrace else { return }
+            let now = CACurrentMediaTime()
+            trace(source.id ?? "-", step, now - traceMark)
+            traceMark = now
+        }
+        #else
+        let traceStep: (String) -> Void = { _ in }
+        #endif
         var watched: (id: String, bundled: Document)?
         if let id = source.id {
             let bundled = try source.bundledDocument()
+            traceStep("decode")
             if bundled.meta["sensitive"]?.isTruthy == true {
                 self.document = bundled
             } else {
                 watched = (id, bundled)
-                if environment.resolver.directory != nil, let text = source.bundledSource { environment.resolver.exportDefault(id: id, source: text) }
+                if environment.resolver.directory != nil {
+                    LoomScreenController.exportDefaultOffMain(id: id, source: source, resolver: environment.resolver)
+                }
+                traceStep("export")
                 let (doc, origin) = environment.resolver.resolve(id: id, bundled: bundled)
+                traceStep("resolve")
                 self.document = doc
                 self.origin = origin
                 if case let .rejectedOverride(url, why) = origin { NSLog("Loom screen %@ ignores %@: %@", id, url.path, why) }
+                if case let .userPreludeFallback(url, why) = origin { NSLog("Loom screen %@ shows its served document without %@: %@", id, url.path, why) }
             }
         } else {
             self.document = try source.document()
@@ -643,13 +815,42 @@ open class LoomScreenController: ViewController {
         self.pending = state
         self.doneTitleKey = document.meta["done"]?.asString
         if let prefetch = environment.context.theme.prefetchImages {
-            prefetch(LoomScreenController.imageNames(origin == .bundled ? source.id : nil, document))
+            LoomScreenController.prefetchImageNames(origin == .bundled ? source.id : nil, document, prefetch: prefetch)
         }
+        traceStep("images")
         super.init()
+        traceStep("super")
         if let watched { watchOverrides(id: watched.id, bundled: watched.bundled) }
+        traceStep("watch")
         #if DEBUG
         checkoutSubscription = source.observeCheckout { [weak self] in self?.reloadCheckout() }
+        traceStep("observe")
         #endif
+    }
+
+    private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
+    private static var exportedDefaults = Set<String>()
+
+    private static func exportDefaultOffMain(id: String, source: LoomScreenSource, resolver: LoomScreenResolver) {
+        guard exportedDefaults.insert(id).inserted else { return }
+        exportQueue.async {
+            if let text = source.bundledSource {
+                resolver.exportDefault(id: id, source: text)
+            }
+        }
+    }
+
+    private static func prefetchImageNames(_ id: String?, _ document: Document, prefetch: @escaping ([String]) -> Void) {
+        #if DEBUG
+        if LoomScreenSource.liveDocuments != nil {
+            exportQueue.async {
+                let names = LoomThemeImages.names(in: document)
+                DispatchQueue.main.async { prefetch(names) }
+            }
+            return
+        }
+        #endif
+        prefetch(imageNames(id, document))
     }
 
     private static var imageNames: [String: [String]] = [:]
@@ -861,6 +1062,7 @@ open class LoomScreenController: ViewController {
     #if DEBUG
     private func reloadCheckout() {
         guard let id = source.id, let bundled = try? source.bundledDocument() else { return }
+        if environment.resolver.userPrelude?.isActive == true { environment.resolver.userPrelude?.refresh(ids: [id]) }
         let (document, origin) = bundled.meta["sensitive"]?.isTruthy == true ? (bundled, .bundled) : environment.resolver.resolve(id: id, bundled: bundled)
         applyOverride(document, origin, id: id)
     }
@@ -875,7 +1077,7 @@ open class LoomScreenController: ViewController {
             NSLog("Loom screen %@ keeps its document, ignoring %@: %@", id, url.path, why)
             return
         }
-        if case let .override(url) = origin, let dropped, dropped.url == url, (try? Data(contentsOf: url)) == dropped.data { return }
+        if let url = origin.userChangeURL, let dropped, dropped.url == url, (try? Data(contentsOf: url)) == dropped.data { return }
         guard doc != document else { return }
         #if DEBUG
         let previousMeta = document.meta
@@ -917,7 +1119,7 @@ open class LoomScreenController: ViewController {
     private var dropped: (url: URL, data: Data?, reason: String)?
 
     private func guardLimits(_ metrics: LoomMetrics) {
-        guard case let .override(url) = origin, let view = loomView else { return }
+        guard let url = origin.userChangeURL, let view = loomView else { return }
         longFrames = metrics.lastFlush + metrics.lastLayout + metrics.lastRender > LoomRuntimeLimits.longFrameMilliseconds ? longFrames + 1 : 0
         guard let reason = view.runtime.exceeded ?? (longFrames >= LoomRuntimeLimits.longFramesInARow ? "\(longFrames) frames over \(Int(LoomRuntimeLimits.longFrameMilliseconds)) ms" : nil) else { return }
         longFrames = 0
@@ -926,10 +1128,14 @@ open class LoomScreenController: ViewController {
     }
 
     private func dropOverride(_ url: URL, _ reason: String) {
-        guard case .override(url) = origin, let bundled = try? source.bundledDocument() else { return }
+        guard origin.userChangeURL == url, let bundled = try? source.bundledDocument() else { return }
         NSLog("Loom screen %@ drops %@: %@", source.id ?? "", url.path, reason)
         document = bundled
-        origin = .rejectedOverride(url, reason)
+        if case .userPrelude = origin {
+            origin = .userPreludeFallback(url, reason)
+        } else {
+            origin = .rejectedOverride(url, reason)
+        }
         loomView?.trust = trust
         loomView?.update(context: viewContext(environment.context), document: bundled)
         syncPublishedRuntime(loomView?.runtime)
@@ -1288,13 +1494,13 @@ open class LoomScreenController: ViewController {
         var context = base
         if let libraries { context.libraries = context.libraries.merged(with: libraries) }
         if let store { context.libraries = context.libraries.merged(with: store) }
-        if case .override = origin, environment.resolver.refusesSensitive { context.libraries = context.libraries.refusingSensitive() }
+        if origin.isUserChange, environment.resolver.refusesSensitive { context.libraries = context.libraries.refusingSensitive() }
         return context
     }
 
     @discardableResult
-    public func handle(_ name: String, _ arguments: [Value] = []) -> Bool {
-        loomView?.handle(name, arguments) ?? false
+    public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool {
+        loomView?.handle(name, arguments, directInput: directInput) ?? false
     }
 
     open override func updateLocalizationAndTheme(theme: PresentationTheme) {

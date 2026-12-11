@@ -6,7 +6,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[3]
 parser = argparse.ArgumentParser()
-parser.add_argument('--source', type=Path, default=root / 'packages/MediaRecorderUI/Sources/MediaRecorderUI/VideoRecorderPipeline.swift')
+parser.add_argument('--source', type=Path, default=root / 'packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift')
 args = parser.parse_args()
 source = args.source.read_text()
 
@@ -37,7 +37,7 @@ methods = '\n\n'.join(block(marker) for marker in [
     'public func stop()',
     'public func dispose()',
 ])
-helper = (root / 'packages/MediaRecorderUI/Sources/MediaRecorderUI/RecordingVideoComposition.swift').read_text()
+helper = (root / 'packages/MediaRecorder/Sources/MediaRecorder/RecordingVideoComposition.swift').read_text()
 helpers = '\n'.join(line for line in helper.splitlines() if not line.startswith('import '))
 fixture = Path(__file__).with_name('PauseStopTests.swift').read_text().replace('__HELPERS__', helpers).replace('__METHODS__', methods)
 with tempfile.TemporaryDirectory(prefix='recording-pause-stop-') as directory:

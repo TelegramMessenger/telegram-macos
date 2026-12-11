@@ -10,9 +10,20 @@ state width = 400
 state data = ["fullscreen": false, "shakeId": "", "shakeSeq": 0, "tabs": []] from webBrowser.state()
 state pendingCloseId = ""
 state morePulse = 0
+state findOpen = false
+state findQuery = ""
+state findFocused = false
+state findTab = ""
+state found = ["status": "idle"] from webBrowser.findResult()
 
 func selectedTab() = first(data.tabs, t => t.selected)
 func tabById(id) = id == "" ? selectedTab() : first(data.tabs, t => t.id == id)
+func canFind(tab) = tab != nil && tab.origin.kind != "instantView" && tab.origin.kind != "game"
+    && tab.pageReady && tab.loadingState != "error" && !tab.pageError
+func findSummary() = findQuery == "" ? ""
+    : found.status == "notFound" ? l10n("PageFind.NoResults")
+    : found.status == "unavailable" ? l10n("PageFind.Unavailable")
+    : ""
 
 func peerBadge(peer) = peer.verified ? "icon.peerVerified" : peer.scam ? "icon.peerScam"
     : peer.fake ? "icon.peerFake" : peer.premium ? "icon.peerPremium" : ""
@@ -65,6 +76,40 @@ on confirmClose() {
     }
 }
 
+on change(slot) {
+    if slot == "data" && findOpen && (selectedTab() == nil || selectedTab().id != findTab || !canFind(selectedTab())) {
+        emit("closeFind")
+    }
+}
+
+on openFind() {
+    let tab = selectedTab()
+    if canFind(tab) {
+        findOpen = true
+        findTab = tab.id
+        ui.focus("findField", true)
+    }
+}
+
+on findFocus(focused) {
+    findFocused = focused
+}
+
+on closeFind() {
+    if findOpen {
+        findOpen = false
+        findQuery = ""
+        findFocused = false
+        webBrowser.closeFind()
+    }
+}
+
+on findMove(backwards) {
+    if findOpen && findQuery != "" {
+        webBrowser.findNext(backwards)
+    }
+}
+
 on openMenu() {
     morePulse += 1
     webBrowser.moreMenu(data.fullscreen ? "fs-more" : "more")
@@ -88,9 +133,55 @@ on key(name) {
         emit("reload")
     } else if name == "cmdT" {
         emit("openMenu")
+    } else if name == "search" && canFind(selectedTab()) {
+        emit("openFind")
+    } else if (name == "findNext" || name == "findPrevious") && findOpen {
+        emit("findMove", name == "findPrevious")
+    } else if (name == "findNext" || name == "findPrevious") && canFind(selectedTab()) {
+        emit("openFind")
+    } else if (name == "findReturn" || name == "findShiftReturn") && findOpen && findFocused {
+        emit("findMove", name == "findShiftReturn")
+    } else if name == "escape" && findOpen {
+        emit("closeFind")
     } else {
         ui.pass()
     }
+}
+
+component PageFindBar(query, searching, summary, canMove) {
+    VStack(spacing: 0) {
+        HStack(spacing: 4, alignment: .center) {
+            SearchField(l10n("SearchField.Search"), text: query)
+                .loading(searching)
+                .fillWidth()
+                .onChange { webBrowser.find(newValue) }
+                .onFocus { emit("findFocus", focused) }
+                .id("findField")
+            if summary != "" {
+                Text(summary).font(size: 12).color(.secondary).lineLimit(1).margin(leading: 6, trailing: 4).priority(1).contentTransition("textMorph").id("findSummary")
+            }
+            ImageButton(image: "icon.chatSearchUp", width: 30, height: 30)
+                .opacity(canMove ? 1 : 0.4)
+                .disabled(!canMove)
+                .pressScale(1.03)
+                .accessibility(l10n("VoiceOver.Common.Previous"), role: "button")
+                .onTap { emit("findMove", true) }
+                .id("findPrevious")
+            ImageButton(image: "icon.chatSearchDown", width: 30, height: 30)
+                .opacity(canMove ? 1 : 0.4)
+                .disabled(!canMove)
+                .pressScale(1.03)
+                .accessibility(l10n("VoiceOver.Common.Next"), role: "button")
+                .onTap { emit("findMove", false) }
+                .id("findNext")
+            ImageButton(image: "icon.chatInlineDismiss", width: 30, height: 30)
+                .pressScale(1.03)
+                .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                .onTap { emit("closeFind") }
+                .id("findClose")
+        }.padding(leading: 10, trailing: 6).frame(height: 43).fillWidth()
+        Divider()
+    }.frame(height: 44).fillWidth().background(.background)
 }
 
 component TabIcon(tab) {
@@ -198,12 +289,20 @@ ZStack(alignment: .topLeading) {
                         .onTap { emit("openMenu") }
                 }.frame(height: 50).fillWidth().id("header")
             }
+            if findOpen {
+                PageFindBar(query: $findQuery, searching: found.status == "searching", summary: findSummary(), canMove: findQuery != "")
+                    .cornerRadius(10)
+                    .clip()
+                    .margin(bottom: 6)
+                    .transition(.fade)
+                    .id("findBar")
+            }
             ZStack {
                 if current != nil {
                     if current.loadingState == "error" || current.pageError {
                         VStack(spacing: 10, alignment: .center) {
                             Media("lottie:duck_webapp_error").frame(width: 150, height: 150).accessibility(role: "none")
-                            Text(l10n("WebBrowser.Error")).font(.row).color(.secondary).markdown("medium").textAlign(.center).padding(h: 20).fillWidth()
+                            Text(l10n("WebBrowser.Error")).font(.row).color(.secondary).markdown("medium").textAlign(.center).padding(h: pageInset).fillWidth()
                         }.offset(y: -30).id("error")
                     } else {
                         if current.pageReady {

@@ -28,7 +28,13 @@ final class AutoNightFlowTests: XCTestCase {
             return {}
         }
         libraries.implementSource("autoNight.themes") { _, _, update in
-            update(.record(["items": .list([.record(["id": .string("nightAccent"), "title": .string("Night"), "image": .string("theme:nightAccent")]), .record(["id": .string("c1"), "title": .string("Cloud"), "image": .string("theme:c1"), "loading": .bool(true)])]), "selected": .string("nightAccent")]))
+            update(.record([
+                "local": .list([.record(["id": .string("nightAccent"), "parent": .string("nightAccent"), "image": .string("theme:nightAccent")])]),
+                "cloud": .list([.record(["id": .string("c1"), "title": .string("Cloud"), "hasFile": .bool(true), "image": .string("theme:c1"), "thumbnail": .bool(false)])]),
+                "localParent": .string("nightAccent"),
+                "cloudSelection": .null,
+                "extraCloud": .null,
+            ]))
             return {}
         }
         for name in ["disable", "schedule", "system"] {
@@ -70,7 +76,15 @@ final class AutoNightFlowTests: XCTestCase {
     }
 
     private func base(scheduled: Bool, system: Bool, sunrise: Bool) -> [String: Value] {
-        ["ready": .bool(true), "scheduled": .bool(scheduled), "system": .bool(system), "sunrise": .bool(sunrise), "from": .int(7), "to": .int(23), "geo": .string("Here"), "hasSun": .bool(false), "sunset": .null, "sunriseAt": .null, "noLatitude": .bool(true), "noLongitude": .bool(true)]
+        let schedule: Value
+        if !scheduled {
+            schedule = .null
+        } else if sunrise {
+            schedule = .record(["kind": .string("sunrise"), "latitude": .double(0), "longitude": .double(0), "geo": .string("Here")])
+        } else {
+            schedule = .record(["kind": .string("hours"), "from": .int(7), "to": .int(23)])
+        }
+        return ["ready": .bool(true), "schedule": schedule, "system": .bool(system), "sun": .null]
     }
 
     func testDisabledShowsOnlyTheModesAndTheyCallTheLibrary() throws {

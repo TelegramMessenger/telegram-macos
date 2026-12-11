@@ -11,29 +11,6 @@ import LoomCore
 import LoomTelegram
 
 enum GlobalAutoremoveLoomLibrary {
-    private static let full: [Int32] = [
-        1 * 24 * 60 * 60,
-        2 * 24 * 60 * 60,
-        3 * 24 * 60 * 60,
-        4 * 24 * 60 * 60,
-        5 * 24 * 60 * 60,
-        6 * 24 * 60 * 60,
-        7 * 24 * 60 * 60,
-        14 * 24 * 60 * 60,
-        21 * 24 * 60 * 60,
-        1 * 30 * 24 * 60 * 60,
-        3 * 30 * 24 * 60 * 60,
-        180 * 24 * 60 * 60,
-        365 * 24 * 60 * 60
-    ]
-
-    private static let short: [Int32] = [
-        0,
-        1 * 24 * 60 * 60,
-        7 * 24 * 60 * 60,
-        1 * 30 * 24 * 60 * 60
-    ]
-
     private final class Store {
         let promise: ValuePromise<Int32?>
         var value: Int32? {
@@ -52,7 +29,9 @@ enum GlobalAutoremoveLoomLibrary {
 
         libraries.implementSource("globalAutoremove.current") { _, _, update in
             let disposable = DisposableSet()
-            disposable.add(store.promise.get().start(next: { update(.int(Int($0 ?? -1))) }))
+            disposable.add(store.promise.get().start(next: { value in
+                update(.record(["seconds": value.map { .int(Int($0)) } ?? .null]))
+            }))
             disposable.add((context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { settings in
                 store.value = settings.messageAutoremoveTimeout
             }))
@@ -62,27 +41,6 @@ enum GlobalAutoremoveLoomLibrary {
                     updated(value, true)
                 }
             }
-        }
-
-        libraries.implementSource("globalAutoremove.timers") { _, _, update in
-            let disposable = store.promise.get().start(next: { current in
-                var times = short
-                if let current, !times.contains(current) {
-                    times.append(current)
-                    times.sort(by: <)
-                }
-                update(.list(times.map { .record(["value": .int(Int($0)), "title": .string(title($0))]) }))
-            })
-            return { disposable.dispose() }
-        }
-
-        libraries.implement("globalAutoremove.title") { args in
-            guard let seconds = args.first?.asInt else { return .string("") }
-            return .string(title(Int32(clamping: seconds)))
-        }
-
-        libraries.implement("globalAutoremove.customTimers") { _ in
-            .list(full.map { .record(["title": .string(timeIntervalString(Int($0))), "id": .string(String($0))]) })
         }
 
         libraries.implementAction("globalAutoremove.select") { [weak context] args, _ in
@@ -114,9 +72,5 @@ enum GlobalAutoremoveLoomLibrary {
         }
 
         return libraries
-    }
-
-    private static func title(_ seconds: Int32) -> String {
-        seconds > 0 ? timeIntervalString(Int(seconds)) : ""
     }
 }

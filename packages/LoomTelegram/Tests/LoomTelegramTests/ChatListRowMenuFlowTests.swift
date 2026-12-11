@@ -29,7 +29,8 @@ final class ChatListRowMenuFlowTests: XCTestCase {
     private func makeRuntime(_ calls: Calls) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom"), encoding: .utf8)
+        let url = root.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom")
+        let source = try String(contentsOf: url, encoding: .utf8)
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("chatList.rows") { _, _, update in
             update(.record(["head": .list([]), "pinned": .list([]), "rest": .list([])]))
@@ -39,7 +40,8 @@ final class ChatListRowMenuFlowTests: XCTestCase {
         libraries.implementAction("ui.menu") { args, _ in calls.shown.append(args) }
         libraries.implementAction("chatList.rowMenuPick") { args, _ in calls.picks += args }
         libraries.implementAction("chatList.rowMenuHover") { args, _ in calls.hovers += args }
-        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
+        let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                     modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent())).encoded())
         let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
         runtime.activateSources()
         return runtime
@@ -76,7 +78,8 @@ final class ChatListRowMenuFlowTests: XCTestCase {
             let libraries = LoomTelegramLibraries.registry()
             var shown: [[Value]] = []
             libraries.implementAction("ui.menu") { args, _ in shown.append(args) }
-            let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+            let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
+                                                    modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent()))
             let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
             let selections = MenuSelections()
             runtime.delegate = selections

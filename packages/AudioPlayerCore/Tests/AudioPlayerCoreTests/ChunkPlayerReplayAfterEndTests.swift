@@ -2,7 +2,8 @@ import AppKit
 import AVFoundation
 import Postbox
 import SwiftSignalKit
-@testable import TelegramMedia
+import MediaPlayerCore
+import ChunkMediaPlayer
 import TelegramMediaPlayer
 import XCTest
 

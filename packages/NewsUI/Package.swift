@@ -28,6 +28,7 @@ let coreLinkerFlags: [String] = coreLibraries.flatMap { ["-L", coreXprojects.app
 
 let deps: [(String, String)] = [
     ("AlertsUI", "../AlertsUI"),
+    ("LockdownDialogs", "../LockdownDialogs"),
     ("AvatarUI", "../AvatarUI"),
     ("InputDataUI", "../InputDataUI"),
     ("SharedCore", "../SharedCore"),
@@ -37,12 +38,18 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("LocalAnimations", "../LocalAnimations"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("PremiumStatusUI", "../PremiumStatusUI"),
+    ("InlineStickers", "../InlineStickers"),
+    ("Reactions", "../Reactions"),
+    ("SceneEffects", "../SceneEffects"),
+    ("PremiumStatusViews", "../PremiumStatusViews"),
     ("TelegramMediaUtils", "../TelegramMediaUtils"),
     ("MessageTextUtils", "../MessageTextUtils"),
     ("TelegramMedia", "../TelegramMedia"),
     ("ShortPeerRow", "../ShortPeerRow"),
+    ("Translate", "../Translate"),
 ]
+
+let benchSettings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOOM_BENCH"] == "1" ? [.define("LOOM_BENCH")] : []
 
 let package = Package(
     name: "NewsUI",
@@ -51,6 +58,7 @@ let package = Package(
         .library(name: "NewsUI", targets: ["NewsUI"]),
     ],
     dependencies: [
+        .package(path: "../MessageUtils"),
         .package(name: "rnoise", path: "../../submodules/telegram-ios/third-party/rnnoise"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -59,12 +67,13 @@ let package = Package(
         .target(
             name: "NewsUI",
             dependencies: [
+                .product(name: "MessageDateFormatting", package: "MessageUtils"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/NewsUI",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+            exclude: ["Loom"], swiftSettings: benchSettings, plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "NewsUITests",
             dependencies: [

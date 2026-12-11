@@ -48,15 +48,17 @@ final class WalletPeerBalanceFlowTests: XCTestCase {
         return out
     }
 
-    private func record(own: Bool, showsInfo: Bool = false, walletAvailable: Bool = true, hasBalance: Bool = true, address: String = "UQabc") -> Value {
+    private func record(own: Bool, walletAddress: String? = "UQmine", walletAvailable: Bool = true, hasBalance: Bool = true, address: String = "UQabc") -> Value {
         return .record([
-            "own": .bool(own),
-            "showsInfo": .bool(showsInfo),
+            "peerId": .int(own ? 1 : 2),
+            "accountPeerId": .int(1),
+            "walletAddress": walletAddress.map(Value.string) ?? .null,
             "walletAvailable": .bool(walletAvailable),
             "name": .string("Alice"),
-            "hasBalance": .bool(hasBalance),
-            "balance": .string(hasBalance ? "12.5" : ""),
+            "balance": hasBalance ? .int(12_500_000_000) : .null,
             "address": .string(address),
+            "decimalSeparator": .string("."),
+            "groupingSeparator": .string(","),
         ])
     }
 
@@ -136,7 +138,7 @@ final class WalletPeerBalanceFlowTests: XCTestCase {
 
     func testPeerWithoutWalletOpensInfo() throws {
         let calls = Box()
-        let (_, runtime) = try makeRuntime(record(own: false, showsInfo: true), calls: calls)
+        let (_, runtime) = try makeRuntime(record(own: false, walletAddress: nil), calls: calls)
         XCTAssertTrue(texts(runtime.root).contains("Wallet.PeerBalanceController.HowDoesItWork"))
         try tapAction(runtime)
         XCTAssertEqual(calls.items, ["info"])

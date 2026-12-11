@@ -366,6 +366,7 @@ def find_targets(root: Path) -> list[Target]:
     root = Path(root).resolve()
     packages = root / "packages"
     manifests = sorted(path for path in packages.glob("*/Package.swift") if path.parent != packages / "Loom")
+    manifests += sorted((root / "tools/agent-harness/Packages").glob("*/Package.swift"))
     for relative in ("tools/screen-lab", "tools/perflab/LockdownConfirmationLab"):
         manifest = root / relative / "Package.swift"
         if manifest.is_file():

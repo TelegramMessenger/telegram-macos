@@ -2,6 +2,21 @@
 
 Standalone measurements behind the `memory-diet` changes. Each one runs without an account and prints the numbers it proves.
 
+## MediaFileIdentity
+
+Measure cold file opens through LottiePlayer's production input, SHA-256 cache, and Postbox plaintext and encrypted readers. Prepare fixtures once outside the measured process.
+
+```sh
+lab=tools/perflab/MemoryLabs/MediaFileIdentity/lab.py
+scratch=$(mktemp -d)
+python3 -B "$lab" build "$scratch/identity"
+python3 -B "$lab" prepare "$scratch/identity" "$scratch/fixtures"
+/usr/bin/time -l "$scratch/identity" run "$scratch/fixtures/plain/small" 4 16
+/usr/bin/time -l "$scratch/identity" run "$scratch/fixtures/encrypted/small" 4 16
+```
+
+The last two arguments set worker and pass counts. Every open checks the logical size and plaintext SHA-256 against Python's digest. The `small` set contains distinct files copied from the notification sounds and video fixtures. Use `large` with four workers and one pass for a multi-read control, and `boundary` for empty, one-byte, and chunk-boundary inputs. Set `MEDIA_IDENTITY_HOLD` to a number of seconds to inspect the process before hashing and after closing the readers.
+
 ## PostboxCacheLab
 
 A real Postbox (SQLite on disk, `useCaches: true`) filled with 20,000 peers and 2,000 cached peer datas.
@@ -32,3 +47,12 @@ Build each with `swiftc -O -o lab <file>` and run as noted at the top of the fil
 | `mapped-media-data.swift` | Holding 60 photos' compressed data as heap copies vs mapped (`make`, then `heap` / `mapped`) | 23.6 MB vs 2.0 MB, same 3-4 ms decode |
 | `jpeg-bgrx-compression.m` | `compressJPEGData` with the RGB copy vs BGRX rows fed straight to mozjpeg. Build: `clang -O2 -fobjc-arc -Icore-xprojects/Mozjpeg/build -Icore-xprojects/Mozjpeg/build/arm64 -framework AppKit jpeg-bgrx-compression.m core-xprojects/Mozjpeg/build/arm64/libjpeg.a`, run `old|new <w> <h>` | byte-identical output; 2560 px: 57 → 50 ms, peak footprint 75.7 → 70.9 MB; 12 MP: 108 → 94 ms, 184.5 → 172.6 MB |
 | `lzfse-scratch-size.c` | `compression_encode_scratch_buffer_size(COMPRESSION_LZFSE)` | 684,288 bytes |
+
+### HLS part assembly
+
+The file writer used by the media viewer joins an initialization segment and a media segment into a fresh temporary part. Supply the two files separately. The lab checks the complete output and the directory contents after repeated writes.
+
+```sh
+swiftc -O -whole-module-optimization packages/GalleryUI/Sources/GalleryUI/HLSNative/HLSNativePartFile.swift tools/perflab/MemoryLabs/HLSPartFile/main.swift -o /tmp/hls-part-file
+/usr/bin/time -l /tmp/hls-part-file init.mp4 segment.m4s 48
+```

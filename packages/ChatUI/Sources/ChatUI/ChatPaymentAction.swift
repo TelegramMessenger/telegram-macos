@@ -1,7 +1,8 @@
 import AppAnalytics
+import FeatureNavigation
+import InputDataUI
 import Localization
 import Postbox
-import StarsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -12,7 +13,7 @@ final class ChatPaidMediaPurchase {
     private let active = Atomic(value: false)
     private let request = MetaDisposable()
 
-    func open(context: any AccountContextProtocol, messageId: MessageId, image: TelegramMediaImage, count: StarPurchaseType.PaidMediaCount, analyticsContext: AnalyticsContext) {
+    func open(context: any AccountContextProtocol, messageId: MessageId, image: TelegramMediaImage, photoCount: Int, videoCount: Int, analyticsContext: AnalyticsContext) {
         guard !active.swap(true) else { return }
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
@@ -24,7 +25,7 @@ final class ChatPaidMediaPurchase {
         pending.set(origin.preservingPresentation(signal).start(next: { [weak self] invoice in
             guard let self else { return }
             receivedInvoice = true
-            guard let controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .message(messageId), type: .paidMedia(image, count), analyticsContext: origin) else {
+            guard let controller = AppActions.perform(.featureMakeStarPurchasePaidMediaModal, context, (invoice, messageId, image, photoCount, videoCount, origin)) ?? nil else {
                 _ = self.active.swap(false)
                 return
             }
@@ -58,7 +59,7 @@ func openChatMessagePayment(context: any AccountContextProtocol, messageId: Mess
     if let receiptMessageId = invoice.receiptMessageId {
         ChatNavigationHooks.shared.showPaymentsReceiptObserved(context, receiptMessageId, invoice, context.window, analyticsContext: origin)
     } else if invoice.currency == XTR {
-        if let controller = Star_PurschaseInApp(context: context, invoice: invoice, source: .message(messageId), analyticsContext: origin) {
+        if let controller = AppActions.perform(.featureMakeStarPurchaseMessageModal, context, (invoice, messageId, origin)) ?? nil {
             showModal(with: controller, for: context.window)
         }
     } else {

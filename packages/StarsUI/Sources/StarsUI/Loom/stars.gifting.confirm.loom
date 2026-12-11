@@ -137,14 +137,14 @@ ScrollView {
                 navigate.link(url)
                 ui.closeModals()
             }.id("info")
-        }.pixelCenter().padding(h: 20).fillWidth()
+        }.pixelCenter().padding(h: pageInset).fillWidth()
         Spacer().frame(height: 20)
         if transfer != nil && count(transfer.rows) > 0 {
             VStack(spacing: 0, alignment: .leading) {
                 for row, i in transfer.rows key i {
                     AttributeRow(row: row, left: transferAttributeTitle(row.id), leftWidth: transfer.leftWidth, last: i == count(transfer.rows) - 1)
                 }
-            }.background(.card).cornerRadius(20).border(.separator, 1).clip().fillWidth().margin(h: 20).id("attributes")
+            }.background(.card).cornerRadius(cardCornerRadius).border(.separator, 1).clip().fillWidth().margin(h: pageInset).id("attributes")
             Spacer().frame(height: 20)
         }
         ConfirmButtons()

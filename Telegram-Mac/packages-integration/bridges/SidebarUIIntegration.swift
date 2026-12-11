@@ -1,5 +1,6 @@
 import Cocoa
 import SidebarUI
+import ChatListUI
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -17,6 +18,10 @@ import SelectColorUI
 import ShareUI
 import TelegramContext
 import TelegramUtils
+import LoomUI
+
+extension ChatListFolderDropTarget: SidebarFolderDropTarget {
+}
 
 func navigateToChatListFilter(_ filter: Int32, context: AccountContext) {
 
@@ -105,6 +110,14 @@ final class AppSidebarUIEnvironment: SidebarUIEnvironment {
 
     func navigateToFilter(_ id: Int32) {
         navigateToChatListFilter(id, context: accountContext)
+    }
+
+    var folderDropTypes: [NSPasteboard.PasteboardType] {
+        return [ChatListFolderDrop.pasteboardType]
+    }
+
+    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [CGImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget {
+        return ChatListFolderDropTarget(context: accountContext, view: view, scrollId: "folders.list", horizontal: false, targets: targets, appearance: appearance, selectionFrame: selectionFrame)
     }
 
     func openPeerInfo(_ id: PeerId) {

@@ -1,7 +1,0 @@
-[
-  {"name":"empty","events":{"appear":[],"done":[],"link":[""],"resetConfirmed":[],"recovered":["unknown"],"resetDone":[{"result":"error"}]}},
-  {"name":"one","state":{"pattern":"a","code":"1"},"events":{"done":[],"recovered":[""],"resetDone":[{"result":"done"}]}},
-  {"name":"waiting","state":{"pattern":"very.long.masked.address.with.a.long.domain@example.test","checking":true},"events":{"done":[],"resetDone":[{"result":"waiting","at":12}]}},
-  {"name":"rtl","state":{"pattern":"\u0645***@example.test","code":"123456"},"events":{"recovered":["expired"],"resetDone":[{"result":"limit","at":1,"fullDate":"December 31"}]}},
-  {"name":"unknown-time","events":{"resetDone":[{"result":"limit","at":0}]}}
-]

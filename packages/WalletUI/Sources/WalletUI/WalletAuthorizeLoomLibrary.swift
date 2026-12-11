@@ -47,7 +47,7 @@ enum WalletAuthorizeLoomLibrary {
         case .invalidCode:
             return [.string("invalidCode"), .int(0)]
         case let .cooldown(seconds):
-            return [.string("cooldown"), .int(max(0, seconds))]
+            return [.string("cooldown"), .int(seconds)]
         case .unavailable:
             return [.string("unavailable"), .int(0)]
         case .cancelled:

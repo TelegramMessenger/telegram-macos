@@ -47,8 +47,8 @@ final class SelectivePrivacyPeersFlowTests: XCTestCase {
         return bar["title"]?.text
     }
 
-    private func peer(_ id: String, status: String = "") -> Value {
-        .record(["id": .string(id), "title": .string("P" + id), "avatar": .string("peer:" + id), "status": .string(status)])
+    private func peer(_ id: String, count: Int? = nil) -> Value {
+        .record(["id": .string(id), "title": .string("P" + id), "avatar": .string("peer:" + id), "participantCount": count.map(Value.int) ?? .null])
     }
 
     private final class Harness {
@@ -83,7 +83,8 @@ final class SelectivePrivacyPeersFlowTests: XCTestCase {
 
     private func runtime(_ h: Harness) throws -> LoomRuntime {
         let doc = try Document(data: LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: h.libraries, trust: .app).encoded())
-        let runtime = LoomRuntime(document: doc, initialState: [:], lazy: false, libraries: h.libraries, trust: .app)
+        let environment = DefaultEnvironment(strings: ["PrivacySettings.GroupMembersCount_other": "%d members"])
+        let runtime = LoomRuntime(document: doc, environment: environment, initialState: [:], lazy: false, libraries: h.libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -102,12 +103,12 @@ final class SelectivePrivacyPeersFlowTests: XCTestCase {
 
     func testRowsAndEmptyState() throws {
         let h = Harness()
-        h.items = [peer("1"), peer("2", status: "12,345 members")]
+        h.items = [peer("1"), peer("2", count: 12_345)]
         let runtime = try runtime(h)
         XCTAssertEqual(ids(runtime), ["add", "1", "2"])
         XCTAssertEqual(texts(runtime, "add"), ["PrivacySettings.PeerSelect.AddUserOrGroup"])
         XCTAssertEqual(texts(runtime, "1"), ["P1"])
-        XCTAssertEqual(texts(runtime, "2"), ["P2", "12,345 members"])
+        XCTAssertEqual(texts(runtime, "2"), ["P2", "12 345 members"])
         h.push?(.record(["ready": .bool(true), "items": .list([])]))
         XCTAssertEqual(ids(runtime), ["add"])
     }

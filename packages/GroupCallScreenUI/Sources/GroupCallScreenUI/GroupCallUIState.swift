@@ -1,5 +1,6 @@
 import Cocoa
 import Foundation
+import IdentifiedEquatable
 import TGUIKit
 import SwiftSignalKit
 import Postbox
@@ -10,7 +11,7 @@ import Localization
 import TelegramCallsCore
 import TelegramUtils
 
-public final class GroupCallUIState : Equatable {
+public final class GroupCallUIState : ValueEquatable {
     public struct ControlsTooltip : Hashable {
         public enum `Type` : Int32 {
             case camera
@@ -220,7 +221,8 @@ public final class GroupCallUIState : Equatable {
         }
     }
     
-    public static func == (lhs: GroupCallUIState, rhs: GroupCallUIState) -> Bool {
+    public func isValueEqual(to rhs: GroupCallUIState) -> Bool {
+        let lhs = self
         if lhs.memberDatas != rhs.memberDatas {
             return false
         }

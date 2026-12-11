@@ -7,8 +7,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import DiceCache
-import TelegramMedia
+import LottiePlayer
 import TelegramUtils
 import TGUIKit
 
@@ -272,7 +271,7 @@ extension StoryChromeView {
             let disposable = MetaDisposable()
             state.weatherDisposables[emoji] = disposable
             let stripped = emoji.replacingOccurrences(of: "\u{fe0f}", with: "")
-            let lookup = context.diceCache.animatedEmojies(for: [emoji]) |> map { items in
+            let lookup = StoriesHooks.shared.animatedEmojies(context, [emoji]) |> map { items in
                 (items[emoji] ?? items[stripped] ?? items[stripped + "\u{fe0f}"])?.file._parse()
             } |> deliverOnMainQueue
             disposable.set(lookup.start(next: { [weak self] file in

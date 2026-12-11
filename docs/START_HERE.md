@@ -36,8 +36,10 @@ For everything else, start with `tools/tgdocs/tgdocs`: `search "<words>"` ranks 
 | `Telegram-Mac/` | The thin app target: launch (`app/`), the concrete `AccountContext` (`account/`), hook installers and bridges (`packages-integration/hooks/`), the XPC helper services (`<Name>Service/`), strings (`en.lproj/Localizable.strings`). |
 | `packages/` | Swift packages. Every feature and screen lives in one, usually a `*UI` package (`SettingsUI`, `ChatUI`, `StarsUI`, …). |
 | `packages/Loom/` | The engine from the `TelegramMessenger/Loom` submodule, including `LoomCore`, `LoomCompiler`, `LoomUI`, `LoomTools`, `Loom2D`, `Loom3D`, `LoomAudio` and `loomc`. |
-| `packages/LoomTelegram/` | Telegram's host profile: `Resources/prelude.loom` (Telegram components), `TelegramLibraries.swift` (every library declaration), `Plugins/LoomScreensPlugin` (compiles each package's `Loom/` folder at build time), `loomc-telegram` (the `loom` CLI), and the flow tests. |
-| `packages/InputDataUI/` | The screen hosts: `LoomScreens.make`/`open`, `LoomScreenRegistry`, `LoomScreenController` (+ extensions), `LoomModalController`, `LoomEmbeddedScreen`, `LoomInputControl`, `FeatureNavigationHooks`. |
+| `packages/LoomTelegram/` | Telegram's host profile: `Resources/prelude.loom` (Telegram components), `Resources/TelegramLibraries.json` (library declarations), `Plugins/LoomScreensPlugin` (compiles each package's `Loom/` folder at build time), and the flow tests. |
+| `packages/LoomTelegramCLI/` | The `loomc-telegram` executable behind `tools/loom/loom`, including Loom Developer commands. |
+| `packages/InputDataUI/` | Loom screen hosts and their infrastructure, including `LoomScreens.make`/`open`, `LoomScreenRegistry`, `LoomScreenController` (+ extensions), `LoomModalController`, and `LoomEmbeddedScreen`. |
+| `packages/FeatureNavigation/` | Typed navigation actions and `FeatureNavigationHooks`. Other shared contracts live in `FilePanelHooks`, `HiddenChatHooks`, `PeerAvatarHooks`, and `SceneEffectHooks`. |
 | `packages/LoomStore/` | `import store`: a document's own key-value data in the account database ([engine/storage.md](loom/engine/storage.md)). |
 | `tools/` | `loom/` (CLI, `compile-screens.sh`), `tgdev/` (Dev Inspector CLI), `l10n` (string accessors), and the labs `screen-lab`, `loom-bench`, `component-lab`, `loom-lab`, `perflab`. |
 | `../loom-ui-refactoring/` | Coordination: `claims/`, `announcements/`, `tasks/`, `notes/` (owner bugs: `notes/owner-bugs/README.md`), and the tools `push-worktree.sh`, `testcache.sh`, `lint-hosts.py`, `lint-packages.py`, `sentinel.sh`, `buildlock.sh`, `claim.sh`. |
@@ -57,7 +59,7 @@ LoomScreens.make / LoomScreenRegistry ─▶ LoomScreenController / LoomModalCon
 
 - **Document.** One screen is one file: `packages/<Package>/Sources/<Package>/Loom/<id>.loom`. The file name is the screen id (`settings.archive`, `passkeys.frozenaccount`). The package target has `exclude: ["Loom"]` and `plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]`. The language is documented in the binary (`loom docs start`, then `state` and the topic for your task; source in [packages/Loom/Sources/LoomCompiler/Docs](../packages/Loom/Sources/LoomCompiler/Docs/start.md)). The Telegram side is in [telegram-language-notes.md](loom/telegram-language-notes.md), and the components (`Card`, `Row`, `SwitchRow`, `Header`, `Footer`, …) are in [prelude.md](../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.md).
 - **State slots are the contract.** `state x = …` slots are what the host sets. `state x = … from lib.source()` follows live data. `on name(args) { … }` handlers receive replies and events, and `emit(…)` sends events to the host.
-- **Libraries.** Documents reach app code only through declared library functions. Declarations live in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift` (name, kind `source`/`action`/pure, access, summary). App-wide functions (`ui.*`, `navigate.*`, `account.*`) are implemented in `telegramLoomLibraries` in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift`. Per-screen functions are implemented in a `<Feature>LoomLibrary.swift` in the feature package and passed as `libraries:`. Screen logic belongs in the document, and the library only reads data and runs side effects ([where the logic goes](#where-the-logic-goes)).
+- **Libraries.** Documents reach app code only through declared library functions. Declarations live in `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json` (name, kind `source`/`action`/pure, access, summary). App-wide functions (`ui.*`, `navigate.*`, `account.*`) are implemented in `telegramLoomLibraries` in `Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift`. Per-screen functions are implemented in a `<Feature>LoomLibrary.swift` in the feature package and passed as `libraries:`. Screen logic belongs in the document, and the library only reads data and runs side effects ([where the logic goes](#where-the-logic-goes)).
 - **Context.** `telegramLoomContext` in `LoomUIInstall.swift` is the only place that reads `theme` and the strings: colour tokens, fonts, the image registry (`loomNamedImages`, every `icon.*` name), native controls. Documents never read globals.
 - **Hosts.** `LoomScreens.make` returns a pushed `LoomScreenController`, a modal or a popover, depending on the file's `meta`. Big screens have custom Swift hosts around their documents: `ChatListLoomBody` (chat list), `ChatLoomHistoryListHost` (chat history), `LoomNavigationView`, `LoomModalView`, `LoomSplitView`.
 - **Trust.** Each document runs at a trust level and each library function has an access level ([glossary](#14-glossary)).
@@ -112,7 +114,7 @@ iconv -f UTF-16 -t UTF-8 Telegram-Mac/en.lproj/Localizable.strings | grep -n 'Yo
 grep -rln --include='*.loom' 'FreezeAccount.Title' packages
 #   packages/PasskeysUI/Sources/PasskeysUI/Loom/passkeys.frozenaccount.loom
 grep -rn --include='*.swift' '"passkeys.frozenaccount"' packages Telegram-Mac      # the host or registration
-grep -n 'frozenAccount' packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift   # the library declaration
+grep -n 'frozenAccount' packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json   # the library declaration
 grep -rln 'frozenAccount\.' --include='*.swift' packages Telegram-Mac                    # its implementation and flow test
 ```
 Text that a host passes as data (`title:` in `LoomScreens.make`) or keys built at run time don't grep as literals; search for the key's prefix.
@@ -140,7 +142,6 @@ A markup change takes seconds. Don't build, relaunch, run tests or `loom check` 
 
 More checks only when the change is more than markup:
 - Swift in a library or host: `tools/tgcheck --changed`.
-- Logic moved out of a Swift library: `tools/loom-equiv` ([HOW_TO](HOW_TO.md#prove-a-screen-migration-changes-nothing)).
 - Engine (`packages/Loom`): its tests and the sentinel check (section 8).
 
 For a build that isn't from this checkout, write your version to the override folder instead. A Debug build reads `~/Library/Application Support/Telegram Loom Screens/<id>.loom` (or the folder in `TG_LOOM_OVERRIDES`) and writes the bundled source next to it as `<id>.default.loom`. An override that fails to compile, or drops a `state` slot of the bundled screen, is rejected and the bundled screen stays. Delete it (or use Developer > Loom > Reset Loom Overrides) to go back. The ⌘⌥L editor does the same: ⌘S writes the override, and "Live" applies every successful compile ([files-and-overrides.md](loom/screens/files-and-overrides.md)). Without any app: `loom shot <id> out.png [--scenario …]` or `LoomLab --shot <file.loom> out.png [set:slot=value] [--dark]` ([tools/loom-lab.md](loom/tools/loom-lab.md)).
@@ -179,7 +180,7 @@ Write the screen's logic in the `.loom` document. The language has the functions
 | Visibility, enabled flags, selection and validation | Work on a hot path where a Loom function is measurably slower |
 | Small state machines that only drive the UI | |
 
-A source sends the model as it is: peers, messages, counts, flags and dates as numbers. It sends no prepared strings or pre-sorted rows. When logic moves out of an existing library, `tools/loom-equiv` records the screen's rendered tree and calls before the change and checks they are identical after it ([HOW_TO](HOW_TO.md#prove-a-screen-migration-changes-nothing)). One library is one commit.
+A source sends the model as it is: peers, messages, counts, flags and dates as numbers. It sends no prepared strings or pre-sorted rows. One library is one commit.
 
 **Reading TelegramEngine directly.** The `telegram` library (`packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramReadLibrary.swift`; each `TelegramReadSource` case is one read) gives documents TelegramEngine reads and live streams without screen-specific Swift.
 - **Where it works today:** Loom Developer and the Loom demos provide it, so a document that reads through it shows real data there.
@@ -214,22 +215,26 @@ Screen {
 ```
 Use prelude components and theme tokens, `l10n("Key")` for every user-visible string, whole-point geometry, and `.id(…)` on anything a test or `ui.reveal` must find. The layout follows [design/README.md](loom/design/README.md).
 
-**2. Declare the library** in its own `extension LoomTelegramLibraries { … }` block in `packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift`, and add it to `declarations`. One extension per library keeps a summary edit from recompiling every file that names another library in all screen packages. A function's argument names are the array after its name (`LoomFunction("set", ["key", "on"], kind: .action, …)`):
-```swift
-extension LoomTelegramLibraries {
-    public static let frozenAccount = LoomLibrary(name: "frozenAccount", summary: "The notice shown to the current account when Telegram restricts it to read-only mode pending an appeal.", functions: [
-        LoomFunction("deadline", kind: .source, access: .app, summary: "Provides the localized date … Returns an empty string when the server supplies no deadline."),
-        LoomFunction("openAppeal", kind: .action, access: .app, summary: "Opens the account's configured appeal link …"),
-    ])
+**2. Declare the library** by adding a record to `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`. The screen build plugin and `loom check` read this same catalog. Each function declares its name, argument names in `parameters` when it takes arguments, kind, access, and summary.
+
+```json
+{
+  "name": "frozenAccount",
+  "summary": "The notice shown when Telegram restricts the account to read-only mode.",
+  "functions": [
+    {"name": "deadline", "kind": "source", "access": "app", "summary": "Provides the localized date. Returns an empty string when no deadline is set."},
+    {"name": "openAppeal", "kind": "action", "access": "app", "summary": "Opens the account's appeal link."}
+  ]
 }
 ```
+
 Run `loom docs libraries` first: the function you need may already exist. The summaries become the docs, so write them for someone who has never seen the code. Give a function the lowest access that works (`public` only for pure, data-free functions). Announce a new shared library in `../loom-ui-refactoring/announcements/`.
 
 **3. Implement it per screen,** in `FrozenAccountLoomLibrary.swift`:
 ```swift
 enum FrozenAccountLoomLibrary {
     static func make(context: any AccountContextProtocol) -> LoomLibraries {
-        let libraries = LoomLibraries([LoomTelegramLibraries.frozenAccount])
+        let libraries = LoomLibraries([LoomTelegramLibraries.library("frozenAccount")])
         libraries.implementSource("frozenAccount.deadline") { _, _, update in
             update(.string(…))
             return {}                                   // the cancel, run when the screen closes
@@ -287,7 +292,6 @@ Tests are a landing check you run yourself. Neither the Debug build nor CI runs 
 | A screen's markup: `.loom`, its mock, English strings | Nothing. Look at it in the running Debug app (`tgdev shot`) and commit ([section 4](#4-fixing-a-ui-bug)). | `loom check`, `loom test`, flow tests, `compile-screens`, `--affected`, package tests, an app build |
 | The contract between a `.loom` and its Swift library (a function added, removed or renamed, other arguments) | That screen's flow test: `$T "$PWD" -- --filter <Screen>FlowTests` | the other suites |
 | Swift in a package's library or host code | That package's tests, as `tools/tgprecommit` lists them, plus `tools/tgcheck --changed` | engine suites |
-| Logic moved from a Swift library into a `.loom` | `tools/loom-equiv check` for those screens ([HOW_TO](HOW_TO.md#prove-a-screen-migration-changes-nothing)) | |
 | The engine, `packages/Loom` | `LoomTests`, `LoomUITests`, `$T "$PWD" --affected`, and loom-bench for speed | |
 
 `tools/tgprecommit` follows this table: for a markup-only change it prints "Markup only: no tests". CI compiles every screen, so a broken document can't ship.
@@ -439,7 +443,7 @@ It cherry-picks your commits onto origin/loom in the machine's push worktree, de
 - **No comments in code** except task markers (`//TODOLANG`, `//TODOLOOM(<id>)`). Flow tests open with the list of behaviours they assert; that is the one exception.
 - **Never run the Debug app on the owner's profile.** Always set `TG_ISOLATED_PROFILE=<name>`.
 - **`Localizable.strings` is UTF-16.** Never append UTF-8 to it, and regenerate the accessors after changing string usage.
-- **Hubs:** keep feature code out of `TGUIKit`, `TelegramTheme`, `TelegramContext`, `Localization`, `TelegramUtils`, `InAppSettings`, `InputDataUI`. No screen package depends on another screen package.
+- **Hubs:** keep feature code out of `TGUIKit`, `TelegramTheme`, `TelegramContext`, `Localization`, `TelegramUtils`, `InAppSettings`, `InputDataUI`. No `*UI` package depends on another `*UI` package except the hubs and the shared components (`lint-deps` rule `ui_to_ui`).
 - **No new meta keys, modal subclasses or inset overrides** to make a screen fit.
 - **Don't run a bare `swift test` on `packages/Loom` as a pre-push check, or `testcache --all` before a push;** use `--affected`. A bare run is fine for extra fuzz seeds ([list-stability.md](loom/engine/list-stability.md)), which the cache would skip.
 - **Don't build the app in Release, and don't build it more than needed:** labs and package tests first, one Debug build under buildlock.

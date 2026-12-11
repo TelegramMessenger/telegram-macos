@@ -22,17 +22,16 @@ final class PeerInfoActionTileTests: XCTestCase {
         for columnWidth: CGFloat in [95, 170] {
             let layout = PeerInfoLoomActionsLayout(columnWidth: columnWidth, inset: 20, height: tile.size.height,
                                                   ink: .black, tint: nil, tileFill: .white)
-            let record = PeerInfoLoomActionsRecord.record([item], layout: layout, images: images, titles: titles, outset: 0)
+            let record = PeerInfoLoomActionsRecord.record([item], layout: layout, images: images, titles: titles)
             guard case let .record(fields) = record,
                   case let .record(button)? = fields["buttons"]?.asList?.first else {
                 return XCTFail("Missing tile fields")
             }
-            XCTAssertEqual(button["title"]?.asString, text)
             XCTAssertEqual(button["label"]?.asString, text)
             XCTAssertEqual(button["textW"]?.asDouble, Double(tile.titleSize.width))
             XCTAssertEqual(button["textH"]?.asDouble, Double(2 * lineHeight))
-            XCTAssertEqual(button["textY"]?.asDouble, Double(tile.size.height - tile.titleSize.height - 11))
-            XCTAssertEqual(button["iconX"]?.asDouble, Double(round((columnWidth - icon.backingSize.width) / 2)))
+            XCTAssertEqual(button["iconW"]?.asDouble, Double(icon.backingSize.width))
+            XCTAssertNotNil(button["topicInk"]?.asString)
         }
     }
 

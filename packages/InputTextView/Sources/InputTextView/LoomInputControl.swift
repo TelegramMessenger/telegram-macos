@@ -534,6 +534,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         prefix = style.secure ? "" : style.prefix
         let secret = !style.secretField.isEmpty
         isSecret = secret
+        container.setAccessibilitySubrole(secret ? .secureTextField : nil)
         if !secret { value = style.text }
         defer { updateSuffixView(style.secure ? "" : style.suffix) }
         let ink = loomTheme.color(element.effectiveForeground, default: "text")

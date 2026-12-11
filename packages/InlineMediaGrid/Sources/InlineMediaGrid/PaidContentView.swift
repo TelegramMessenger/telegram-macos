@@ -6,10 +6,15 @@ import TGUIKit
 import TelegramContext
 import InlineStickers
 import TelegramUtils
-import LocalAnimations
+import TelegramMediaResources
 import InlineStickerLayer
 
 public final class PaidContentView: NSVisualEffectView {
+    private static let starCurrencyFile: TelegramMediaFile = {
+        let resource = LocalBundleResource(name: "star_currency_new", ext: "tgs")
+        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
+    }()
+
     private let textView = TextView()
     private var emojiLayers: [InlineStickerItemLayer] = []
     private var isLite: Bool = false
@@ -35,7 +40,7 @@ public final class PaidContentView: NSVisualEffectView {
     public func update(amount: Int64, context: any AccountContextProtocol, short: Bool) {
         let attr = NSMutableAttributedString()
         attr.append(string: "\(clown)", color: .white, font: .medium(.text))
-        attr.insertEmbedded(.embeddedAnimated(LocalAnimatedSticker.star_currency_new.file), for: clown)
+        attr.insertEmbedded(.embeddedAnimated(Self.starCurrencyFile), for: clown)
         attr.append(string: " \(amount)", color: .white, font: .medium(.text))
 
         let textLayout = TextViewLayout(attr)

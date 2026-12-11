@@ -6,20 +6,20 @@ meta analytics = "auth.signup"
 import ui
 import authSignup
 
-state data = ["ready": false, "locked": false, "error": ""] from authSignup.state()
+state data = ["ready": false, "locked": false, "error": nil] from authSignup.state()
 state first = ""
 state last = ""
 state photo = ""
 state photoPreview = ""
-state lastError = ""
+state lastError = nil
 
 on change(name) {
-    if name == "data" && data.error != "" {
+    if name == "data" && data.error != nil {
         lastError = data.error
     }
 }
 
-func errorText(kind) = kind == "flood" ? l10n("Login.FloodWait") : kind == "expired" ? l10n("PHONE_CODE_EXPIRED") : kind == "firstName" ? l10n("Login.InvalidFirstNameError") : kind == "lastName" ? l10n("Login.InvalidLastNameError") : kind == "generic" ? l10n("UnknownError") : ""
+func errorText(error) = error == "limitExceeded" ? l10n("Login.FloodWait") : error == "codeExpired" ? l10n("PHONE_CODE_EXPIRED") : error == "invalidFirstName" ? l10n("Login.InvalidFirstNameError") : error == "invalidLastName" ? l10n("Login.InvalidLastNameError") : error == "generic" ? l10n("UnknownError") : ""
 
 on photoMenu() {
     ui.menu("photoAction", [["title": l10n("Login.New.Register.Select"), "id": "select", "icon": "menu_shared_media"]] + (photo != "" ? [["separator": true], ["title": l10n("Login.New.Register.Remove"), "id": "remove", "icon": "menu_delete"]] : []))
@@ -85,7 +85,7 @@ VStack(spacing: 0) {
                 .id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
         }.frame(width: 280, height: 80).background(.surface).cornerRadius(10, curve: "continuous").margin(top: 20)
         ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != "")
+            ErrorLabel(text: errorText(lastError), shown: data.error != nil)
         }.padding(top: 10).frame(height: 40).fillWidth()
         Button {
             Text(l10n("Login.New.Register.Next")).font(size: 14, weight: .medium).color(.accentText).lineLimit(1).textAlign(.center).offsetY(-1)

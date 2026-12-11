@@ -5,6 +5,8 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
+import FeatureNavigation
+import InputDataUI
 
 public protocol BoostPremiumConfiguration {
     var minChannelNameColorLevel: Int32 { get }
@@ -43,6 +45,10 @@ public extension AppAction where Input == (NavigationViewController, PeerId), Ou
 
 public extension AppAction where Input == (ChatLocation, ChatFocusTarget?), Output == ViewController {
     static var boostMakeChatAdditionControllerWithFocus: Self { .init("boost.makeChatAdditionControllerWithFocus") }
+}
+
+public extension AppAction where Input == (PeerId, () -> Void), Output == Void {
+    static var boostConfirmLockdownChatNavigation: Self { .init("boost.confirmLockdownChatNavigation") }
 }
 
 public struct BoostGiveawayChooseRandomlyItem {
@@ -104,6 +110,9 @@ public struct BoostHooks {
     public static func install(_ hooks: BoostHooks) {
         assert(Thread.isMainThread, "BoostHooks.install must be called on the main thread")
         _shared = hooks
+        AppActions.register(.featureMakeBoostChannelModal) { context, input in
+            BoostChannelModalController(context: context, peer: input.0, boosts: input.1, myStatus: input.2, source: input.3)
+        }
     }
 
     public static let placeholder = BoostHooks(

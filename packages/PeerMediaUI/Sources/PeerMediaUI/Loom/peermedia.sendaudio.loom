@@ -5,19 +5,57 @@ meta fixedHeight = 500
 meta rightButton = "searchButton"
 meta analytics = "chat.attach.audio"
 
+import format
 import sendAudio
 import ui
 
 state searchButton = ["image": "icon.audioSearch", "label": "VoiceOver.Common.Search"]
 state showSearch = false
 state query = ""
-state browse = ["saved": [], "shared": [], "loaded": false] from sendAudio.browse()
+state browse = ["saved": [], "shared": nil, "savedLoading": true] from sendAudio.browse()
 state results = nil from sendAudio.search(query)
 state playback = nil from sendAudio.playback()
 
 func searching() = query != ""
 func waiting() = searching() && (results.query != query || results.tracks == nil)
-func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browse.loaded && count(browse.saved) == 0 && count(browse.shared) == 0
+func browseLoaded() = !browse.savedLoading && browse.shared != nil
+func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browseLoaded() && count(browse.saved) == 0 && count(browse.shared) == 0
+
+func trackTitle(track) {
+    let title = track.title
+    let performer = track.performer
+    return title != nil && performer != nil && (title != "" || performer != "") ? title : (track.fileName ?? "")
+}
+
+func durationUnits(value, unit) {
+    let seconds = floor(value)
+    return (seconds - seconds % unit) / unit
+}
+
+func durationText(seconds) {
+    let magnitude = abs(seconds)
+    let label = magnitude < 3600 ? padStart(format.duration(magnitude), 5, "0")
+        : magnitude < 86400 ? padStart(format.duration(magnitude), 8, "0")
+        : magnitude < 7 * 86400 ? l10n("Timer.Days_other", durationUnits(magnitude, 86400))
+        : magnitude < 30 * 86400 ? l10n("Timer.Weeks_other", durationUnits(magnitude, 7 * 86400))
+        : magnitude < 360 * 86400 ? l10n("Timer.Months_other", durationUnits(magnitude, 30 * 86400))
+        : l10n("Timer.Years_other", max(1, durationUnits(magnitude, 365 * 86400)))
+    return seconds <= -1 ? "-" + label : label
+}
+
+func sizeText(value, unit) {
+    let units = ["B", "KB", "MB", "GB", "TB"]
+    return value >= 1024 && unit < count(units) - 1
+        ? sizeText(value / 1024, unit + 1)
+        : fixed(value, value % 1 == 0 ? 0 : 1) + " " + units[unit]
+}
+
+func trackSubtitle(track) {
+    let performer = track.title == nil ? "" : (track.performer ?? "")
+    return performer != ""
+        ? (track.duration == nil ? performer : durationText(track.duration) + " • " + performer)
+        : (track.size == nil ? "" : sizeText(track.size, 0))
+}
 
 on appear() { if showSearch { ui.focus("search") } }
 
@@ -35,16 +73,18 @@ on filesSelected(paths) { if count(paths) > 0 { ui.done(["paths": paths]) } }
 on sendTrack(id) { ui.done(["track": id]) }
 
 component Track(track, separator) {
+    let title = trackTitle(track)
+    let subtitle = trackSubtitle(track)
     ZStack(alignment: .bottom) {
         HStack(spacing: 10) {
             ZStack {
                 Image("icon.audioPlaceholder").contentMode("center").frame(width: 40, height: 40)
-                if track.artwork != "" {
+                if track.artworkResource != nil {
                     Circle().fill("black@0.35").frame(width: 40, height: 40)
-                    Image(track.artwork).frame(width: 40, height: 40).cornerRadius(20).clip()
+                    Image("send-audio-artwork:\(track.id):\(track.artworkResource)").frame(width: 40, height: 40).cornerRadius(20).clip()
                 }
-                if playback.resource == track.resource {
-                    Media(playback.playing ? "send-audio-bars:playing" : "send-audio-bars:paused").frame(width: 40, height: 40)
+                if playback.resource == track.resource && playback.phase != "stopped" {
+                    Media(playback.phase == "playing" ? "send-audio-bars:playing" : "send-audio-bars:paused").frame(width: 40, height: 40)
                 } else {
                     Image("icon.audioPlay")
                 }
@@ -52,11 +92,11 @@ component Track(track, separator) {
                 .id("\(track.id)_preview")
                 .onTap { sendAudio.preview(track.id) }
             VStack(spacing: 0, alignment: .leading) {
-                if track.subtitle == "" { Spacer().grow() } else { Spacer().frame(height: 2) }
-                Text(track.title).font(size: 13, weight: .medium).lineLimit(1)
+                if subtitle == "" { Spacer().grow() } else { Spacer().frame(height: 2) }
+                Text(title).font(size: 13, weight: .medium).lineLimit(1)
                 Spacer().grow()
-                if track.subtitle != "" {
-                    Text(track.subtitle).font(size: 12).color(.secondary).lineLimit(1)
+                if subtitle != "" {
+                    Text(subtitle).font(size: 12).color(.secondary).lineLimit(1)
                     Spacer().frame(height: 2)
                 }
             }.frame(height: 40).fillWidth().padding(trailing: 14)
@@ -65,7 +105,7 @@ component Track(track, separator) {
             Divider().padding(leading: 64).fillWidth()
         }
     }.id(track.id)
-        .accessibility(track.title, value: track.subtitle, role: "button")
+        .accessibility(title, value: subtitle, role: "button")
         .onTap { emit("sendTrack", track.id) }
         .onMenu { ui.menu("sendTrack", [["title": l10n("SendAudio.Send"), "id": track.id, "icon": "menu_send_now"]]) }
 }
@@ -85,7 +125,7 @@ ZStack {
         SectionGap().frame(height: 10)
         if showSearch {
             SearchField(l10n("SearchField.Search"), text: $query)
-                .id("search").background(.card).cornerRadius(20).frame(height: 40).fillWidth()
+                .id("search").background(.card).cornerRadius(cardCornerRadius).frame(height: 40).fillWidth()
                 .margin(leading: 20, trailing: 20, bottom: 20)
         }
         if !searching() {
@@ -103,7 +143,7 @@ ZStack {
                 Header(text: l10n("SendAudio.SharedAudio"))
                 Tracks(tracks: browse.shared)
             }
-            if !browse.loaded {
+            if !browseLoaded() {
                 if count(browse.shared) == 0 { SectionGap() }
                 Card(trailing: 1) { LoadingRow().id("browse_loading") }
             }

@@ -8,7 +8,6 @@ import Localization
 import SwiftSignalKit
 import WalletContext
 import UniqueGiftRenderer
-import UniqueGiftBackground
 
 @available(macOS 10.15, *)
 final class WalletCollectablesGridView: NSView, WalletCollectablesGrid {
@@ -221,7 +220,7 @@ final class WalletCollectibleTileView: View {
     private let modelView = ImageView()
     private let peeledView = ImageView()
     private var peeledKey: String?
-    private let ribbonView = GiftRibbonView(frame: GiftRibbonView.cardSize.bounds)
+    private var ribbonHost: (any WalletCollectibleRibbonHost)?
     private let imageView = TransformImageView(frame: .zero)
     private let lottieView = Control(frame: .zero)
     private let imageFetchDisposable = MetaDisposable()
@@ -409,9 +408,6 @@ final class WalletCollectibleTileView: View {
         peeledView.layer?.opacity = 0
         addSubview(peeledView)
 
-        ribbonView.isHidden = true
-        addSubview(ribbonView)
-
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(collectible.name)
@@ -555,17 +551,23 @@ final class WalletCollectibleTileView: View {
     private func updateRibbon() {
         let artwork = WalletCollectibleArtworks.shared.current(id)
         guard collectible.kind == .gift, let number = walletCollectibleNumberText(collectible, gift: artwork.gift ?? collectible.nft?.gift) else {
-            ribbonView.isHidden = true
+            ribbonHost?.view.isHidden = true
             return
         }
-        let colors: [NSColor]
-        if let source = artwork.styleSource {
-            colors = GiftRibbonPalette.collectible(outer: theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: source.outer))))
+        let ribbon: any WalletCollectibleRibbonHost
+        if let existing = ribbonHost {
+            ribbon = existing
+        } else if let created = environment?.makeCollectibleRibbon() {
+            created.view.isHidden = true
+            addSubview(created.view)
+            ribbonHost = created
+            ribbon = created
         } else {
-            colors = GiftRibbonPalette.blue(isDark: theme.colors.isDark)
+            return
         }
-        ribbonView.isHidden = false
-        ribbonView.update(text: number, colors: colors, direction: .mirroredDiagonal)
+        let outerColor = artwork.styleSource.map { theme.contentFilter.apply(NSColor(rgb: UInt32(bitPattern: $0.outer))) }
+        ribbon.view.isHidden = false
+        ribbon.update(text: number, outerColor: outerColor, isDark: theme.colors.isDark)
         needsLayout = true
     }
 
@@ -623,7 +625,9 @@ final class WalletCollectibleTileView: View {
         peeledView.layer?.cornerRadius = WalletCollectibleTileView.cornerRadius(side)
         imageView.frame = bounds
         lottieView.frame = bounds
-        ribbonView.frame = GiftRibbonView.cardFrame(in: bounds.size)
+        if let ribbonHost {
+            ribbonHost.view.frame = ribbonHost.cardFrame(in: bounds.size)
+        }
         CATransaction.commit()
         updatePeeled()
         if sizeChanged {

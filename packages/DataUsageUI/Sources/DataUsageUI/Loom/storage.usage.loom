@@ -166,7 +166,7 @@ component CategoryRow(k, sub, chevron, revealed, size, total, on) {
             Text(spans: on ? [["text": title(k)], ["text": " " + percentText(size, total), "color": "secondary"]] : [["text": title(k)]]).font(.row).color(.text).lineLimit(1).padding(leading: 14)
             Spacer()
             Text(storageUsageScreen.size(size)).font(.row).color(.secondary).lineLimit(1).padding(leading: 14, trailing: chevron ? 20 : 0)
-        }.padding(h: 14).frame(height: 42).fillWidth()
+        }.padding(h: rowInset).frame(height: 42).fillWidth()
         if chevron { Image(revealed ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(trailing: 14) }
     }.frame(height: 42).fillWidth().pressColor(.highlight).onTap { if chevron { emit("toggleOther") } else { emit("toggleCategory", k) } }
         .accessibility(title(k), role: "checkBox", value: on).accessibilityAction(chevron ? (revealed ? l10n("VoiceOver.Common.Collapse") : l10n("VoiceOver.Common.Expand")) : "") { emit("toggleOther") }
@@ -187,7 +187,7 @@ component KeepRow(id, title, value, exceptions) {
         Spacer()
         RowValue(text: value).lineLimit(1).padding(leading: 16)
         RowNext()
-    }.padding(h: 14).frame(minHeight: exceptions > 0 ? 48 : 40).fillWidth().pressColor(.highlight).mask("row").tapOnPress().onTap { emit("select", id) }.id("keep." + id)
+    }.padding(h: rowInset).frame(minHeight: exceptions > 0 ? 48 : 40).fillWidth().pressColor(.highlight).mask("row").tapOnPress().onTap { emit("select", id) }.id("keep." + id)
 }
 
 ZStack(alignment: .bottom) {
@@ -281,7 +281,7 @@ ZStack(alignment: .bottom) {
         }.justify(.center).pixelCenter().frame(height: 40).fillWidth()
             .glass(radius: 20, tint: .accent, tintAlpha: 1).pressScale(1.03).disabled(data.selectedBytes <= 0)
             .onTap { emit("clearSelected") }
-            .margin(h: 20, v: 10).transition(.fade).animation(duration: 0.2, curve: "easeOut")
+            .margin(h: pageInset, v: 10).transition(.fade).animation(duration: 0.2, curve: "easeOut")
             .accessibility(panelText(data.selectedBytes), role: "button").id("selectPanel").aboveNatives()
     }
 }.fillWidth().fillHeight()

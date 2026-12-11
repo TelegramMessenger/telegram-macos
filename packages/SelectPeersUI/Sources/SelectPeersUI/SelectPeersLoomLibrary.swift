@@ -4,7 +4,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import PremiumStatusUI
 import ShortPeerRow
 import SwiftSignalKit
 import TGUIKit
@@ -625,16 +624,32 @@ enum SelectPeersLoomLibrary {
 
     private static let emptyMarks = PeerMarks(badge: "", mark: "", markWidth: 16, leftMark: "")
 
+    private static func hasPeerStatusControl(_ peer: Peer, left: Bool) -> Bool {
+        (peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil) && !left || (left && peer.verificationIconFileId != nil)
+    }
+
+    private static func peerStatusControlSize(_ peer: Peer, left: Bool) -> NSSize? {
+        guard hasPeerStatusControl(peer, left: left) else { return nil }
+        var addition: NSSize = .zero
+        if peer.isScam || peer.isFake {
+            addition.width += 20
+        }
+        if peer.isVerified && peer.emojiStatus != nil, !left {
+            addition.width += 18
+        }
+        return NSMakeSize(16 + addition.width, 16 + addition.height)
+    }
+
     private static func peerMarks(_ peer: Peer) -> PeerMarks {
         let id = String(peer.id.toInt64())
         var badge = ""
         var mark = ""
         var markWidth = 16
         var leftMark = ""
-        if PremiumStatusControl.hasControl(peer, left: false) {
+        if hasPeerStatusControl(peer, left: false) {
             if peer.emojiStatus != nil, !peer.isScam, !peer.isFake {
                 mark = "peerStatus:\(id)"
-                markWidth = Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16)
+                markWidth = Int(peerStatusControlSize(peer, left: false)?.width ?? 16)
             } else if peer.isVerified {
                 badge = "icon.peerVerified"
             } else if peer.isScam {
@@ -645,7 +660,7 @@ enum SelectPeersLoomLibrary {
                 badge = "icon.peerPremium"
             }
         }
-        if PremiumStatusControl.hasControl(peer, left: true) {
+        if hasPeerStatusControl(peer, left: true) {
             leftMark = "peerStatus:\(id):left"
         }
         return PeerMarks(

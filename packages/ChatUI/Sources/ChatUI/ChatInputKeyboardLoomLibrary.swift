@@ -5,13 +5,12 @@ import TGUIKit
 import TelegramContext
 import TelegramTheme
 import Strings
-import FoundationUtils
 import TelegramUtils
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
-import PremiumStatusUI
+import PremiumStatusViews
 import ShortPeerRow
 
 private func chatInputKeyboardGlobalTheme() -> TelegramPresentationTheme {
@@ -19,22 +18,16 @@ private func chatInputKeyboardGlobalTheme() -> TelegramPresentationTheme {
 }
 
 enum ChatInputKeyboardLoomLibrary {
-    static func icon(for action: ReplyMarkupButtonAction) -> String? {
+    private static func actionKind(_ action: ReplyMarkupButtonAction) -> String {
         switch action {
-        case let .url(url):
-            return url.isSingleEmoji ? nil : "url"
-        case .payment:
-            return "payment"
-        case .switchInline:
-            return "share"
-        case .openUserProfile:
-            return "profile"
-        case .openWebApp, .openWebView:
-            return "webapp"
-        case .copyText:
-            return "copy"
-        default:
-            return nil
+        case .url: return "url"
+        case .payment: return "payment"
+        case .switchInline: return "switchInline"
+        case .openUserProfile: return "openUserProfile"
+        case .openWebApp: return "openWebApp"
+        case .openWebView: return "openWebView"
+        case .copyText: return "copyText"
+        default: return ""
         }
     }
 
@@ -57,58 +50,55 @@ enum ChatInputKeyboardLoomLibrary {
         return color.loomDeviceRGBHex(uppercase: false, fallback: token)
     }
 
-    static func rows(_ rows: [ReplyMarkupRow], theme: TelegramPresentationTheme, global: TelegramPresentationTheme?) -> Value {
-        let colors = theme.colors
-        let globalColors = global?.colors
-        return .list(rows.map { row in
+    static func content(_ rows: [ReplyMarkupRow], theme: TelegramPresentationTheme, global: TelegramPresentationTheme?) -> Value {
+        var hasActionAssets = false
+        let rawRows: [Value] = rows.map { row in
             .list(row.buttons.map { button in
-                var bg = color(colors.grayForeground, token: "track", global: globalColors?.grayForeground)
-                var fg = color(colors.text, token: "text", global: globalColors?.text)
-                if let style = button.style?.color {
-                    let styleColor: NSColor
-                    let token: String
-                    let globalColor: NSColor?
-                    switch style {
-                    case .success:
-                        styleColor = colors.greenUI
-                        token = "green"
-                        globalColor = globalColors?.greenUI
-                    case .danger:
-                        styleColor = colors.redUI
-                        token = "red"
-                        globalColor = globalColors?.redUI
-                    case .primary:
-                        styleColor = colors.accent
-                        token = "accent"
-                        globalColor = globalColors?.accent
-                    }
-                    bg = color(styleColor, token: token, global: globalColor)
-                    fg = styleColor.lightness > 0.8 ? "black" : "white"
+                let singleEmojiURL: Bool
+                if case let .url(url) = button.action {
+                    singleEmojiURL = url.isSingleEmoji
+                } else {
+                    singleEmojiURL = false
                 }
-                let icon = self.icon(for: button.action)
-                let size = icon.flatMap { image($0, theme: theme) }?.systemSize ?? .zero
+                let action = actionKind(button.action)
+                hasActionAssets = hasActionAssets || !action.isEmpty
                 return .record([
-                    "title": .string(button.title.fixed),
-                    "bg": .string(bg),
-                    "fg": .string(fg),
-                    "emoji": .string(button.style?.iconFileId.map { String($0) } ?? ""),
-                    "spans": spans(button),
-                    "icon": .string(icon.map { "chatKeyboard:\(UInt(bitPattern: ObjectIdentifier(theme).hashValue)):" + $0 } ?? ""),
-                    "iconWidth": .double(Double(size.width)),
-                    "iconHeight": .double(Double(size.height)),
+                    "title": .string(button.title),
+                    "style": button.style?.color.map { .int(Int($0.rawValue)) } ?? .null,
+                    "emojiFileId": button.style?.iconFileId.map { .int(Int($0)) } ?? .null,
+                    "action": .string(action),
+                    "singleEmojiURL": .bool(singleEmojiURL),
                 ])
             })
-        })
-    }
-
-    static func spans(_ button: ReplyMarkupButton) -> Value {
-        guard let fileId = button.style?.iconFileId else {
-            return .list([])
         }
-        return .list([
-            .record(["text": .string(clown), "emoji": .string("\(fileId)"), "size": .int(13), "weight": .string("regular")]),
-            .record(["text": .string(TINY_SPACE), "size": .int(13), "weight": .string("regular")]),
-            .record(["text": .string(button.title.fixed)]),
+        guard rows.contains(where: { !$0.buttons.isEmpty }) else {
+            return .record(["rows": .list(rawRows)])
+        }
+
+        let colors = theme.colors
+        let globalColors = global?.colors
+        typealias StyleColor = ReplyMarkupButton.Style.Color
+        func swatch(_ value: NSColor, token: String, global: NSColor?) -> Value {
+            .record(["fill": .string(color(value, token: token, global: global)), "lightness": .double(Double(value.lightness))])
+        }
+        var icons: [String: Value] = [:]
+        if hasActionAssets {
+            for name in ["url", "payment", "share", "profile", "webapp", "copy"] {
+                let size = image(name, theme: theme)?.systemSize ?? .zero
+                icons[name] = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
+            }
+        }
+        return .record([
+            "rows": .list(rawRows),
+            "track": .string(color(colors.grayForeground, token: "track", global: globalColors?.grayForeground)),
+            "text": .string(color(colors.text, token: "text", global: globalColors?.text)),
+            "styles": .record(LoomRecord([
+                String(StyleColor.primary.rawValue): swatch(colors.accent, token: "accent", global: globalColors?.accent),
+                String(StyleColor.danger.rawValue): swatch(colors.redUI, token: "red", global: globalColors?.redUI),
+                String(StyleColor.success.rawValue): swatch(colors.greenUI, token: "green", global: globalColors?.greenUI),
+            ])),
+            "iconPrefix": .string(hasActionAssets ? "chatKeyboard:\(UInt(bitPattern: ObjectIdentifier(theme).hashValue)):" : ""),
+            "icons": .record(LoomRecord(icons)),
         ])
     }
 
@@ -176,7 +166,7 @@ final class ChatInputKeyboardLoomHost {
     private struct Applied: Equatable {
         let width: CGFloat
         let scale: CGFloat
-        let rows: Value
+        let content: Value
         let revision: String
     }
 
@@ -184,8 +174,7 @@ final class ChatInputKeyboardLoomHost {
     private let state: State
     private let images: Images
     private var width: CGFloat
-    private var rowsValue: Value
-    private var rowCount: Int
+    private var content: Value
     private var lastApplied: Applied
 
     var view: NSView { screen.view }
@@ -204,13 +193,13 @@ final class ChatInputKeyboardLoomHost {
             state.interactions.proccess(state.rows[row].buttons[index], { _ in })
         }
         let rowCount = rows.count
-        let rowsValue = ChatInputKeyboardLoomLibrary.rows(rows, theme: theme, global: chatInputKeyboardGlobalTheme())
+        let content = ChatInputKeyboardLoomLibrary.content(rows, theme: theme, global: chatInputKeyboardGlobalTheme())
         let frame = NSMakeRect(0, 0, width, ChatInputKeyboardLoomLibrary.height(rows: rowCount))
         let kb: Value = .record(LoomRecord([
             "width": .double(Double(width)),
             "scale": .double(Double(scale)),
             "radius": .double(16),
-            "rows": rowsValue,
+            "content": content,
             "revision": .string(revision),
         ]))
         guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.keyboard", bundle: .module), environment: environment, account: nil, frame: frame, state: ["kb": kb], libraries: libraries, images: images) else { return nil }
@@ -218,13 +207,12 @@ final class ChatInputKeyboardLoomHost {
         self.state = state
         self.images = images
         self.width = width
-        self.rowsValue = rowsValue
-        self.rowCount = rowCount
-        self.lastApplied = Applied(width: width, scale: scale, rows: rowsValue, revision: revision)
+        self.content = content
+        self.lastApplied = Applied(width: width, scale: scale, content: content, revision: revision)
     }
 
     var height: CGFloat {
-        ChatInputKeyboardLoomLibrary.height(rows: rowCount)
+        ChatInputKeyboardLoomLibrary.height(rows: state.rows.count)
     }
 
     func update(rows: [ReplyMarkupRow], interactions: ReplyMarkupInteractions, revision: String, theme: TelegramPresentationTheme, width: CGFloat) {
@@ -232,8 +220,7 @@ final class ChatInputKeyboardLoomHost {
         state.interactions = interactions
         state.revision = revision
         images.theme = theme
-        rowCount = rows.count
-        rowsValue = ChatInputKeyboardLoomLibrary.rows(rows, theme: theme, global: chatInputKeyboardGlobalTheme())
+        content = ChatInputKeyboardLoomLibrary.content(rows, theme: theme, global: chatInputKeyboardGlobalTheme())
         self.width = width
         apply()
     }
@@ -246,9 +233,9 @@ final class ChatInputKeyboardLoomHost {
 
     private func apply(transition: ContainedViewLayoutTransition = .immediate) {
         let scale = view.window?.backingScaleFactor ?? System.backingScale
-        let applied = Applied(width: width, scale: scale, rows: rowsValue, revision: state.revision)
+        let applied = Applied(width: width, scale: scale, content: content, revision: state.revision)
         guard applied != lastApplied else { return }
-        let resizes = transition.isAnimated && applied.rows == lastApplied.rows && applied.revision == lastApplied.revision
+        let resizes = transition.isAnimated && applied.content == lastApplied.content && applied.revision == lastApplied.revision
         lastApplied = applied
         view.frame = NSMakeRect(0, 0, width, height)
         CATransaction.begin()
@@ -256,7 +243,7 @@ final class ChatInputKeyboardLoomHost {
         if resizes {
             _ = screen.handle("resize", [.double(Double(width)), .double(Double(scale)), Self.motion(transition)])
         } else {
-            _ = screen.handle("update", [.double(Double(width)), .double(Double(scale)), .double(16), rowsValue, .string(state.revision)])
+            _ = screen.handle("update", [.double(Double(width)), .double(Double(scale)), .double(16), content, .string(state.revision)])
         }
         CATransaction.commit()
     }

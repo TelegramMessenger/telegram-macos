@@ -7,12 +7,12 @@ import InlineStickers
 import TelegramTheme
 import TelegramUtils
 import Localization
+import HiddenChatHooks
 import InputDataUI
 import TGUIKit
 import TelegramCore
 import SwiftSignalKit
 import AppAnalytics
-import HiddenChats
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -26,6 +26,8 @@ final class LeftSidebarImages: LoomImageSource {
     private var titleIDs: Set<String> = []
     private var stickers: [String: (item: InlineStickerItem, color: NSColor)] = [:]
     private var generation = 0
+    private var dropTitles: [String: (NSAttributedString, LoomHostTextLayout, CGFloat)] = [:]
+    private var dropArtwork: [String: SidebarFolderDropArtwork] = [:]
 
     init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
         self.context = context
@@ -36,6 +38,8 @@ final class LeftSidebarImages: LoomImageSource {
         generation += 1
         images.removeAll()
         stickers.removeAll()
+        dropTitles.removeAll()
+        dropArtwork.removeAll()
         let previous = titleIDs
         titleIDs.removeAll()
         return previous
@@ -45,6 +49,26 @@ final class LeftSidebarImages: LoomImageSource {
         for removed in previousTitles.subtracting(titleIDs) {
             titles.unregister(removed)
         }
+    }
+
+    func putDropTitle(_ id: String, drawable: NSAttributedString, layout: LoomHostTextLayout, width: CGFloat) {
+        dropTitles[id] = (drawable, layout, width)
+    }
+
+    func putDropArtwork(_ id: String, selected: Bool, icons: @escaping () -> (CGImage, CGImage, CGImage), badge: CGImage?) {
+        guard let (drawable, layout, width) = dropTitles[id] else { return }
+        dropArtwork["folder." + id] = SidebarFolderDropArtwork(selected: selected, icons: icons, badge: badge, drawable: drawable,
+                                                             layout: layout, width: width, alternateColor: selected ? theme.colors.text : theme.colors.accent)
+    }
+
+    func folderDropAppearance(_ id: String, snapshots: () -> [CGImage?]) -> SidebarFolderDropAppearance? {
+        guard let artwork = dropArtwork[id] else { return nil }
+        let images = artwork.images(title: {
+            let images = snapshots()
+            return images.count == 3 ? images[2] : nil
+        })
+        guard images.count == 3 else { return nil }
+        return (artwork, artwork.selected, { images })
     }
 
     func putTitle(_ id: String, _ title: LoomHostTextLayout) -> Value {
@@ -135,6 +159,7 @@ enum LeftSidebarLoom {
             return (range, images.putSticker(key, item: item, color: color), rect)
         }
         let title = emojis.isEmpty ? base : (layout(emojis: emojis) ?? base)
+        images.putDropTitle(id, drawable: drawable, layout: title, width: width)
         return (shape.size, images.putTitle(id, title))
     }
 
@@ -179,6 +204,16 @@ enum LeftSidebarLoom {
         attr.append(string: folder.title, color: color, font: .medium(10))
         environment.applyInlineStickers(to: attr, entities: folder.entities, isPremium: context.isPremium, animated: folder.enableAnimations)
         let (textSize, spans) = title(attr, width: max(1, width - 10), color: color, id: id, animated: folder.enableAnimations, images: images)
+        let neutralColor = theme.colors.text.withAlphaComponent(0.95)
+        images.putDropArtwork(id, selected: selected, icons: { [weak environment, badgeImage, icon] in
+            func masked(_ icon: CGImage) -> CGImage { badgeImage.map { cutout(icon, badge: $0) } ?? icon }
+            guard let environment else { return (icon, icon, icon) }
+            let folderIcon = FolderIcon(folder)
+            let idleIcon = masked(folderIcon.icon(for: .sidebar, image: environment.folderImage))
+            let accentIcon = masked(folderIcon.icon(for: .sidebarActive, image: environment.folderImage))
+            let neutralIcon = masked(environment.folderImage(folderIcon.emoticon.iconName).precomposed(neutralColor))
+            return (idleIcon, accentIcon, neutralIcon)
+        }, badge: badgeImage)
         let iconSize = icon.systemSize
         let ix = ((width - iconSize.width) / 2).rounded()
         let badgeSize = badgeImage?.systemSize ?? .zero
@@ -221,7 +256,7 @@ enum LeftSidebarLoom {
             guard let filter = filters.first(where: { $0.sidebarId == id }), case let .filter(_, _, _, data) = filter else {
                 return .single(false)
             }
-            let visibility = HiddenChatsContext.context(for: context.account).current
+            let visibility = FeatureHiddenChatsHooks.context(for: context.account).current
             return context.engine.data.get(
                 EngineDataList(data.includePeers.peers.filter { visibility.allowsActivity(from: $0) }.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:)))
             )
@@ -247,6 +282,29 @@ final class LeftSidebarSession {
     var select: ((ChatListFilter) -> Void)?
     var menuItems: ((ChatListFilter, Int?, Bool?) -> [ContextMenuItem])?
     var move: ((Int, Int) -> Void)?
+
+    func folderDropTargets(in view: LoomView) -> [(ChatListFilter, String, [String])] {
+        let badges = Set(view.elements(where: { $0.style.id.hasPrefix("folder.badge.") }).map(\.style.id))
+        return entries.compactMap { entry -> (ChatListFilter, String, [String])? in
+            guard case let .folder(_, _, filter, unreadCount, _) = entry else { return nil }
+            let id = String(entry.stableId)
+            let badge = "folder.badge." + id
+            return (filter, "folder." + id, ["folder.icon." + id, unreadCount > 0 && badges.contains(badge) ? badge : "", "folder.title." + id])
+        }
+    }
+
+    func selectedFolderFrame(rows: [Value], in view: LoomView) -> (ChatListFilter, NSRect)? {
+        guard let scroll = view.element(id: "folders.list") else { return nil }
+        var y = view.renderedFrame(scroll).minY - scroll.scrollOffset.y
+        for row in rows {
+            guard case let .record(record) = row, let height = record["h"]?.asDouble else { continue }
+            if record["selected"]?.isTruthy == true, let found = entry(record["id"]) {
+                return (found.filter, view.convert(NSRect(x: 0, y: y, width: view.bounds.width, height: CGFloat(height)), to: nil))
+            }
+            y += CGFloat(height)
+        }
+        return nil
+    }
 
     func entry(_ id: Value?) -> (filter: ChatListFilter, selected: Bool, unreadCount: Int)? {
         guard let id = id.flatMap({ Int32($0.text) }) else { return nil }

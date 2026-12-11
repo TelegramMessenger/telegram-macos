@@ -17,7 +17,7 @@ public enum AIAssistantGroupLoomLibrary {
                     "error": .null,
                 ]))
             }, error: { error in
-                update(.record(["revision": .int(revision), "items": .null, "error": .string(AIAssistantChatContents.describe(error))]))
+                update(.record(["revision": .int(revision), "items": .null, "error": error.loomValue]))
             })
             return { disposable.dispose() }
         }

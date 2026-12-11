@@ -10,6 +10,7 @@ import TelegramThemeShare
 import TelegramTheme
 #endif
 import Cocoa
+import IdentifiedEquatable
 import TelegramCore
 
 import Postbox
@@ -17,22 +18,25 @@ import LoomNative
 import SwiftSignalKit
 
 
-public enum AvatarNodeState: Equatable {
+public enum AvatarNodeState: ValueEquatable {
     case Empty
     case PeerAvatar(Peer, [String], TelegramMediaImageRepresentation?, PeerNameColor?, Message?, NSSize?, Bool, CGFloat?)
     case ArchivedChats
 }
 
-public func ==(lhs: AvatarNodeState, rhs: AvatarNodeState) -> Bool {
-    switch (lhs, rhs) {
-    case (.Empty, .Empty):
-        return true
-    case let (.PeerAvatar(lhsPeer, lhsLetters, lhsPhotoRepresentations, lhsPeerNameColor, _, lhsSize, lhsForum, lhsCornerRadius), .PeerAvatar(rhsPeer, rhsLetters, rhsPhotoRepresentations, rhsPeerNameColor, _, rhsSize, rhsForum, rhsCornerRadius)):
-        return lhsPeer.isEqual(rhsPeer) && lhsLetters == rhsLetters && lhsPhotoRepresentations == rhsPhotoRepresentations && lhsSize == rhsSize && lhsForum == rhsForum && lhsPeerNameColor == rhsPeerNameColor && lhsCornerRadius == rhsCornerRadius
-    case (.ArchivedChats, .ArchivedChats):
-        return true
-    default:
-        return false
+extension AvatarNodeState {
+    public func isValueEqual(to rhs: AvatarNodeState) -> Bool {
+        let lhs = self
+        switch (lhs, rhs) {
+        case (.Empty, .Empty):
+            return true
+        case let (.PeerAvatar(lhsPeer, lhsLetters, lhsPhotoRepresentations, lhsPeerNameColor, _, lhsSize, lhsForum, lhsCornerRadius), .PeerAvatar(rhsPeer, rhsLetters, rhsPhotoRepresentations, rhsPeerNameColor, _, rhsSize, rhsForum, rhsCornerRadius)):
+            return lhsPeer.isEqual(rhsPeer) && lhsLetters == rhsLetters && lhsPhotoRepresentations == rhsPhotoRepresentations && lhsSize == rhsSize && lhsForum == rhsForum && lhsPeerNameColor == rhsPeerNameColor && lhsCornerRadius == rhsCornerRadius
+        case (.ArchivedChats, .ArchivedChats):
+            return true
+        default:
+            return false
+        }
     }
 }
 

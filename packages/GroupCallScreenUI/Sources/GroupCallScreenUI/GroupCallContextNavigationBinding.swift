@@ -1,10 +1,10 @@
 import Cocoa
 import Foundation
+import IdentifiedEquatable
 import TGUIKit
 import SwiftSignalKit
 import Postbox
 import TelegramCore
-import CallsUI
 import Localization
 import TelegramCallsCore
 import TelegramTheme
@@ -12,19 +12,43 @@ import TelegramUtils
 import Strings
 import InAppSettings
 
+public struct GroupCallNavigationHeaderState {
+    public let title: String
+    public let status: CallControllerStatusValue
+    public let isMuted: Bool
+    public let isSpeaking: Bool
+    public let isConnected: Bool
+    public let canUnmute: Bool
+
+    public init(title: String, status: CallControllerStatusValue, isMuted: Bool, isSpeaking: Bool, isConnected: Bool, canUnmute: Bool) {
+        self.title = title
+        self.status = status
+        self.isMuted = isMuted
+        self.isSpeaking = isSpeaking
+        self.isConnected = isConnected
+        self.canUnmute = canUnmute
+    }
+}
+
 extension GroupCallContext {
-    public var navigationLoomBinding: CallNavigationLoomView.Binding {
-        let state = navigationHeaderState |> map { model in
-            CallNavigationLoomView.State(title: model.title, status: model.status, isMuted: model.isMuted,
-                                         isSpeaking: model.speaking.0, isConnected: model.speaking.1, canUnmute: model.speaking.2)
-        }
-        return CallNavigationLoomView.Binding(state: state, audioLevel: navigationHeaderAudioLevel,
-                                              canBeRemoved: call.canBeRemoved, isFlat: call.sharedContext.isLite(.blur),
-                                              endLabel: { L.voiceOver.commonEndCall }, open: { [weak self] in self?.present() },
-                                              mute: { [weak self] in self?.call.toggleIsMuted() }, leave: { [weak self] in self?.leave() })
+    public static func navigationEndCallLabel() -> String {
+        return L.voiceOver.commonEndCall
     }
 
-    fileprivate var navigationHeaderState: Signal<GroupCallHeaderModel, NoError> {
+    public var navigationHeaderState: Signal<GroupCallNavigationHeaderState, NoError> {
+        return navigationHeaderModel |> map { model in
+            GroupCallNavigationHeaderState(
+                title: model.title,
+                status: model.status,
+                isMuted: model.isMuted,
+                isSpeaking: model.speaking.0,
+                isConnected: model.speaking.1,
+                canUnmute: model.speaking.2
+            )
+        }
+    }
+
+    fileprivate var navigationHeaderModel: Signal<GroupCallHeaderModel, NoError> {
         let peerId = call.peerId
 
         let data = call.summaryState
@@ -55,7 +79,7 @@ extension GroupCallContext {
         }
     }
 
-    fileprivate var navigationHeaderAudioLevel: Signal<Float, NoError> {
+    public var navigationHeaderAudioLevel: Signal<Float, NoError> {
         let isVisible = window.window.takeOcclusionState |> map { $0.contains(.visible) }
         let isConnected = call.state |> map { state -> Bool in
             if case .connected = state.networkState {
@@ -75,7 +99,7 @@ extension GroupCallContext {
     }
 }
 
-private struct GroupCallHeaderModel: Equatable {
+private struct GroupCallHeaderModel: ValueEquatable {
     let title: String
     let status: CallControllerStatusValue
     let speaking: (Bool, Bool, Bool)
@@ -119,7 +143,8 @@ private struct GroupCallHeaderModel: Equatable {
         }
     }
 
-    static func ==(lhs: GroupCallHeaderModel, rhs: GroupCallHeaderModel) -> Bool {
+    func isValueEqual(to rhs: GroupCallHeaderModel) -> Bool {
+        let lhs = self
         return lhs.title == rhs.title && lhs.status == rhs.status && lhs.speaking == rhs.speaking && lhs.isMuted == rhs.isMuted && lhs.theme == rhs.theme
     }
 }

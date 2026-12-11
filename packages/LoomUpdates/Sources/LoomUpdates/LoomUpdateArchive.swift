@@ -53,29 +53,28 @@ enum LoomUpdateArchive {
 
     static func files(_ data: Data, only: Set<String>? = nil, kind: Kind = .update) throws -> [String: Data] {
         guard data.count <= LoomUpdateFormat.maxArchive else { throw LoomUpdateError("the archive is over \(LoomUpdateFormat.maxArchive) bytes") }
-        let bytes = [UInt8](data)
-        let entries = try directory(bytes, kind: kind)
+        let entries = try directory(data, kind: kind)
         var out: [String: Data] = [:]
         var unpacked = 0
         for entry in entries where only?.contains(entry.name) ?? true {
-            let local = entry.offset
-            guard local >= 0, local + 30 <= bytes.count, word(bytes, local) == 0x0403_4b50 else { throw LoomUpdateError("bad local header for \(entry.name)") }
-            let flags = short(bytes, local + 6)
-            let method = short(bytes, local + 8)
-            let nameLength = short(bytes, local + 26)
-            let extraLength = short(bytes, local + 28)
+            let local = data.startIndex + entry.offset
+            guard local + 30 <= data.endIndex, word(data, local) == 0x0403_4b50 else { throw LoomUpdateError("bad local header for \(entry.name)") }
+            let flags = short(data, local + 6)
+            let method = short(data, local + 8)
+            let nameLength = short(data, local + 26)
+            let extraLength = short(data, local + 28)
             let start = local + 30 + nameLength + extraLength
-            guard flags & 0x0009 == 0, method == entry.method, start + entry.compressed <= bytes.count,
-                  String(bytes: bytes[(local + 30) ..< (local + 30 + nameLength)], encoding: .utf8) == entry.name else {
+            guard flags & 0x0009 == 0, method == entry.method, start + entry.compressed <= data.endIndex,
+                  String(bytes: data[(local + 30) ..< (local + 30 + nameLength)], encoding: .utf8) == entry.name else {
                 throw LoomUpdateError("the local header of \(entry.name) does not match the directory")
             }
-            let stored = Data(bytes[start ..< (start + entry.compressed)])
+            let range = start ..< (start + entry.compressed)
             let content: Data
             if entry.method == 0 {
                 guard entry.compressed == entry.size else { throw LoomUpdateError("\(entry.name) has a stored size mismatch") }
-                content = stored
+                content = data.subdata(in: range)
             } else {
-                guard entry.size > 0, let inflated = BoundedInflate.decompress(stored, format: .raw, maximumOutputSize: entry.size), inflated.count == entry.size else {
+                guard entry.size > 0, let inflated = BoundedInflate.decompress(data[range], format: .raw, maximumOutputSize: entry.size), inflated.count == entry.size else {
                     throw LoomUpdateError("\(entry.name) does not inflate to \(entry.size) bytes")
                 }
                 content = inflated
@@ -88,37 +87,39 @@ enum LoomUpdateArchive {
     }
 
     static func names(_ data: Data, kind: Kind = .update) throws -> [String] {
-        try directory([UInt8](data), kind: kind).map(\.name)
+        try directory(data, kind: kind).map(\.name)
     }
 
-    private static func directory(_ bytes: [UInt8], kind: Kind) throws -> [Entry] {
-        let end = bytes.count - 22
-        guard end >= 0 else { throw LoomUpdateError("not a zip archive") }
-        var eocd = -1
-        var candidate = end
-        while candidate >= max(0, end - 0xFFFF) {
-            if word(bytes, candidate) == 0x0605_4b50, candidate + 22 + short(bytes, candidate + 20) == bytes.count {
-                eocd = candidate
-                break
+    private static func directory(_ data: Data, kind: Kind) throws -> [Entry] {
+        guard data.count >= 22 else { throw LoomUpdateError("not a zip archive") }
+        let end = data.endIndex - 22
+        let eocd: Int
+        if word(data, end) == 0x0605_4b50, short(data, end + 20) == 0 {
+            eocd = end
+        } else {
+            let start = max(data.startIndex, end - 0xffff)
+            let tail = Array(data[start ..< data.endIndex])
+            guard let index = (0 ..< tail.count - 22).reversed().first(where: { isEndRecord(tail, $0) }) else {
+                throw LoomUpdateError("the archive has no end of central directory")
             }
-            candidate -= 1
+            eocd = start + index
         }
-        guard eocd >= 0 else { throw LoomUpdateError("the archive has no end of central directory") }
-        let disk = short(bytes, eocd + 4)
-        let directoryDisk = short(bytes, eocd + 6)
-        let onDisk = short(bytes, eocd + 8)
-        let count = short(bytes, eocd + 10)
-        let size = Int(word(bytes, eocd + 12))
-        let offset = Int(word(bytes, eocd + 16))
+        let disk = short(data, eocd + 4)
+        let directoryDisk = short(data, eocd + 6)
+        let onDisk = short(data, eocd + 8)
+        let count = short(data, eocd + 10)
+        let size = Int(word(data, eocd + 12))
+        let offset = data.startIndex + Int(word(data, eocd + 16))
         guard disk == 0, directoryDisk == 0, onDisk == count, count >= 1, count <= kind.maxEntries,
-              offset >= 0, size >= 0, offset + size <= eocd else {
+              offset + size <= eocd else {
             throw LoomUpdateError("the archive directory is malformed")
         }
+        let bytes = Array(data[offset ..< offset + size])
         var entries: [Entry] = []
         var names = Set<String>()
-        var cursor = offset
+        var cursor = 0
         for _ in 0 ..< count {
-            guard cursor + 46 <= offset + size, word(bytes, cursor) == 0x0201_4b50 else { throw LoomUpdateError("bad directory entry") }
+            guard cursor + 46 <= size, word(bytes, cursor) == 0x0201_4b50 else { throw LoomUpdateError("bad directory entry") }
             let flags = short(bytes, cursor + 8)
             let method = short(bytes, cursor + 10)
             let compressed = word(bytes, cursor + 20)
@@ -129,7 +130,7 @@ enum LoomUpdateArchive {
             let startDisk = short(bytes, cursor + 34)
             let local = word(bytes, cursor + 42)
             let next = cursor + 46 + nameLength + extraLength + commentLength
-            guard next <= offset + size, nameLength > 0, nameLength <= kind.maxName,
+            guard next <= size, nameLength > 0, nameLength <= kind.maxName,
                   let name = String(bytes: bytes[(cursor + 46) ..< (cursor + 46 + nameLength)], encoding: .utf8) else {
                 throw LoomUpdateError("bad directory entry name")
             }
@@ -145,13 +146,20 @@ enum LoomUpdateArchive {
         return entries
     }
 
-    private static func short(_ bytes: [UInt8], _ at: Int) -> Int {
-        guard at >= 0, at + 2 <= bytes.count else { return -1 }
+    private static func isEndRecord(_ tail: [UInt8], _ at: Int) -> Bool {
+        guard tail[at] == 0x50, word(tail, at) == 0x0605_4b50 else { return false }
+        let commentLength: Int = short(tail, at + 20)
+        let recordEnd: Int = at + 22 + commentLength
+        return recordEnd == tail.count
+    }
+
+    private static func short<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ at: Int) -> Int where Bytes.Element == UInt8, Bytes.Index == Int {
+        guard at >= bytes.startIndex, at + 2 <= bytes.endIndex else { return -1 }
         return Int(bytes[at]) | Int(bytes[at + 1]) << 8
     }
 
-    private static func word(_ bytes: [UInt8], _ at: Int) -> UInt32 {
-        guard at >= 0, at + 4 <= bytes.count else { return 0 }
+    private static func word<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ at: Int) -> UInt32 where Bytes.Element == UInt8, Bytes.Index == Int {
+        guard at >= bytes.startIndex, at + 4 <= bytes.endIndex else { return 0 }
         return UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8 | UInt32(bytes[at + 2]) << 16 | UInt32(bytes[at + 3]) << 24
     }
 }

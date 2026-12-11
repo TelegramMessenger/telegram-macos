@@ -38,8 +38,8 @@ final class ChatHeaderTitleFlowTests: XCTestCase {
     private func record(_ extra: [String: Value] = [:]) -> Value {
         var r: [String: Value] = [
             "title": .string("Anna"), "titleColor": .string("text"), "titleX": .double(44), "titleY": .double(4),
-            "status": .list([.record(["text": .string("online"), "color": .string("accent")])]), "statusShown": .bool(true), "statusY": .double(21), "shimmer": .bool(false), "baseX": .double(44),
-            "avatarW": .double(32), "avatarH": .double(32), "avatarY": .double(4), "topic": .bool(false), "companions": .list([]),
+            "status": .string("online"), "statusColor": .string("accent"), "dots": .int(0), "statusShown": .bool(true), "statusY": .double(21), "shimmer": .bool(false), "baseX": .double(44),
+            "avatar": .double(32), "avatarX": .double(4), "companionOffset": .double(17), "topic": .bool(false), "companions": .list([]),
             "leftW": .double(0), "leftH": .double(0), "leftY": .double(0), "lock": .string(""), "lockX": .double(0), "lockY": .double(0), "lockW": .double(0), "lockH": .double(0),
             "rightW": .double(0), "rightH": .double(0), "rightInset": .double(0), "activitiesW": .double(0), "activitiesH": .double(0), "activitiesY": .double(0),
         ]
@@ -94,9 +94,10 @@ final class ChatHeaderTitleFlowTests: XCTestCase {
 
     func testDotsAndActivities() throws {
         let spans: Value = .list([.record(["text": .string("thinking"), "color": .string("secondary")]), .record(["text": .string("."), "color": .string("secondary")]), .record(["text": .string(".."), "color": .string("clear")])])
-        let root = try run(record(["status": spans, "shimmer": .bool(true)]), width: 300)
+        let root = try run(record(["status": .string("thinking"), "statusColor": .string("secondary"), "dots": .int(1), "shimmer": .bool(true)]), width: 300)
         let status = try XCTUnwrap(element("status", in: root))
         XCTAssertEqual(status.style.mask, .string("shimmer"), legacyBehaviors[3])
+        XCTAssertEqual(status.style.spans, spans, legacyBehaviors[3])
         let typing = try run(record(["statusShown": .bool(false), "activitiesW": .double(80), "activitiesH": .double(16), "activitiesY": .double(19)]), width: 300)
         XCTAssertNil(element("status", in: typing), legacyBehaviors[4])
         let activities = try XCTUnwrap(element("activities", in: typing))
@@ -104,10 +105,7 @@ final class ChatHeaderTitleFlowTests: XCTestCase {
     }
 
     func testCompanionsFollowTheAvatar() throws {
-        let companions: Value = .list([
-            .record(["key": .string("1"), "id": .string("companion:1"), "name": .string("chatHeaderTitleCut:1"), "x": .double(21)]),
-            .record(["key": .string("2"), "id": .string("companion:2"), "name": .string("peerAvatar:2"), "x": .double(38)]),
-        ])
+        let companions: Value = .list([.string("1"), .string("2")])
         let root = try run(record(["companions": companions, "titleX": .double(78), "baseX": .double(78)]), width: 300)
         let first = try XCTUnwrap(element("companion:1", in: root))
         let second = try XCTUnwrap(element("companion:2", in: root))
@@ -115,6 +113,7 @@ final class ChatHeaderTitleFlowTests: XCTestCase {
         XCTAssertEqual(origin(second), CGPoint(x: 38, y: 4), legacyBehaviors[5])
         XCTAssertEqual(first.frame.size, CGSize(width: 32, height: 32), legacyBehaviors[5])
         XCTAssertEqual(first.style.image, "chatHeaderTitleCut:1", legacyBehaviors[5])
+        XCTAssertEqual(second.style.image, "peer:2", legacyBehaviors[5])
         let title = try XCTUnwrap(element("title", in: root))
         XCTAssertEqual(origin(title).x, 78, legacyBehaviors[1])
     }

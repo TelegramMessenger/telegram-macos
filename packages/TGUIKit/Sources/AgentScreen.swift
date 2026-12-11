@@ -44,11 +44,27 @@ public struct AgentScreen {
         return words.filter { !$0.isEmpty }.joined(separator: "_").lowercased()
     }
 
+    static func isSecureInput(_ view: NSView) -> Bool {
+        if view is NSSecureTextField {
+            return true
+        }
+        if let field = view as? NSTextField, field.cell is NSSecureTextFieldCell {
+            return true
+        }
+        if let input = view as? NSTextView, let owner = input.delegate as? NSView, owner !== input, isSecureInput(owner) {
+            return true
+        }
+        return view.accessibilitySubrole() == .secureTextField
+    }
+
     public static func visibleTexts(in root: NSView, skipping: [NSView] = [], limit: Int = 120) -> [String] {
         var result: [String] = []
         var seen = Set<String>()
         func walk(_ view: NSView) {
             guard result.count < limit, !view.isHidden, view.alphaValue > 0.01, !skipping.contains(where: { $0 === view }), view.convert(view.bounds, to: root).intersects(root.bounds) else {
+                return
+            }
+            guard !isSecureInput(view) else {
                 return
             }
             var text: String?

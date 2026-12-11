@@ -1,8 +1,7 @@
 import ImageDecodeXPC
 import Cocoa
-import AlertsUI
-import FilePanels
-import CaptureExclusion
+import BasicAlerts
+import LockdownDialogs
 import SwiftSignalKit
 import TGUIKit
 import TelegramCore
@@ -12,7 +11,6 @@ import AVFoundation
 import ColorPalette
 import Translate
 import TelegramMediaPlayer
-import TelegramMedia
 import Localization
 import TelegramTheme
 import TelegramContext
@@ -20,16 +18,15 @@ import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
 import LocalAnimations
-import TelegramMediaUtils
-import AvatarUI
+import TelegramMediaImages
+import MediaFetchPolicy
+import MediaFileSaving
 import MessageUtils
-import InstantPageUI
-import SecureIdUtils
 import FoundationUtils
 import ObjcUtils
+import FeatureNavigation
 import InputDataUI
 import AppAnalytics
-import HiddenChats
 
 public final class GalleryInteractions {
     public var dismiss:(NSEvent)->KeyHandlerResult = { _ in return .rejected}
@@ -270,7 +267,7 @@ public class GalleryViewer: NSResponder {
     public let interactions:GalleryInteractions = GalleryInteractions()
     public let contentInteractions:(any GalleryContentInteractions)?
     public var cachedPeerData: CachedPeerData?
-    private var captureExclusionToken: CaptureExclusionManager.Token?
+    private var captureExclusionRemover: (() -> Void)?
     fileprivate var firstStableId: AnyHashable? = nil
     public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -567,7 +564,7 @@ public class GalleryViewer: NSResponder {
         }))
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, instantMedias:[InstantPageMedia], firstIndex:Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, _ delegate:InteractionContentViewProtocol? = nil, _ contentInteractions:(any GalleryContentInteractions)? = nil, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: CachedPeerData? = nil) {
+    fileprivate convenience init(context: any AccountContextProtocol, instantMedias:[GalleryInstantMedia], firstIndex:Int, firstStableId: AnyHashable? = nil, parent: Message? = nil, _ delegate:InteractionContentViewProtocol? = nil, _ contentInteractions:(any GalleryContentInteractions)? = nil, reversed: Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: CachedPeerData? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .history, reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, cachedPeerData: cachedPeerData)
         self.firstStableId = firstStableId
         let pagerSize = self.pagerSize
@@ -629,8 +626,10 @@ public class GalleryViewer: NSResponder {
                 } else if let file = media as? TelegramMediaFile {
                     if file.isVideo && file.isAnimated {
                         inserted.append((i, MGalleryGIFItem(context, .media(media, i, parent), pagerSize)))
-                    } else if file.isVideo {
+                    } else if file.isVideo || file.isVideoFile {
                         inserted.append((i, MGalleryVideoItem(context, .media(media, i, parent), pagerSize)))
+                    } else if file.isGraphicFile {
+                        inserted.append((i, MGalleryPhotoItem(context, .media(media, i, parent), pagerSize)))
                     }
                 }
             }
@@ -655,7 +654,7 @@ public class GalleryViewer: NSResponder {
     }
 
 
-    fileprivate convenience init(context: any AccountContextProtocol, secureIdMedias:[SecureIdDocumentValue], firstIndex:Int, _ delegate:InteractionContentViewProtocol? = nil, reversed:Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: CachedPeerData? = nil) {
+    fileprivate convenience init(context: any AccountContextProtocol, secureIdMedias:[GallerySecureIdDocument], firstIndex:Int, _ delegate:InteractionContentViewProtocol? = nil, reversed:Bool = false, chatMode: ChatMode?, chatLocation: ChatLocation?, cachedPeerData: CachedPeerData? = nil) {
         self.init(context: context, delegate, nil, type: .history, reversed: reversed, chatMode: chatMode, chatLocation: chatLocation, cachedPeerData: cachedPeerData)
         
         let pagerSize = self.pagerSize
@@ -708,7 +707,7 @@ public class GalleryViewer: NSResponder {
         let indexes:Atomic<(earlierId: MessageIndex?, laterId: MessageIndex?)> = Atomic(value:(nil, nil))
         
         
-        let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(message.id.peerId)
+        let opensWithoutHistory = GalleryHooks.shared.opensWithoutHistory(context, message.id.peerId)
         self.liveTranslate = .init(peerId: message.id.peerId, context: context, visibleHistory: opensWithoutHistory ? .single([]) : nil)
 
         
@@ -738,268 +737,42 @@ public class GalleryViewer: NSResponder {
             request.set(.single(edge))
         }
 
-        let signal = combineLatest(request.get() |> distinctUntilChanged, translate |> distinctUntilChanged)
-            |> mapToSignal { index, translate -> Signal<GalleryHistoryUpdate, NoError> in
-                
-                var type = type
-                let tags: HistoryViewInputTag? = tagsForMessage(message).flatMap { .tag($0) }
-                if tags == nil {
-                   type = .alone
-                }
-                let mode: ChatMode = chatMode ?? .history
-                let chatLocation = chatLocation ?? .peer(message.id.peerId)
-                
-                let signal:Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
-                switch mode {
-                case .history, .preview:
-                    if chatLocation.threadId != nil, chatLocation.peerId == message.id.peerId {
-                        signal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: contextHolder), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
-                    } else {
-                        signal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: message.id.peerId, threadId: nil), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
-                    }
-                case .thread:
-                    if case let .thread(data) = chatLocation {
-                        if case let .thread(data) = chatLocation, data.effectiveTopId == message.id {
-                            signal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: message.id.peerId, threadId: nil), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
-                        } else {
-                            signal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(context.chatLocationInput(for: .thread(data), contextHolder: contextHolder), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
-                        }
-                    } else {
-                        signal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: message.id.peerId, threadId: nil), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
-                    }
-                case .pinned:
-                    signal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: message.id.peerId, threadId: nil), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: .tag(.pinned), orderStatistics: [.combinedLocation], additionalData: [])
-                case .scheduled:
-                    signal = context.account.viewTracker.scheduledMessagesViewForLocation(.peer(peerId: message.id.peerId, threadId: nil))
-                case let .customChatContents(contents):
-                    signal = contents.historyView |> map { view in
-                        return (MessageHistoryView(tag: nil, namespaces: .all, entries: view.0.entries, holeEarlier: false, holeLater: false, isLoading: false), ViewUpdateType.Generic, nil)
-                    }
-                case .customLink:
-                    signal = .complete()
-                }
-
-            
-                switch type {
-                case .alone:
-                    
-                    
-                    let messageSignal: Signal<Message?, NoError>
-                    if mode.customChatContents?.kind.isAIAssistant == true || message.adAttribute != nil {
-                        messageSignal = .single(message)
-                    } else {
-                        messageSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> map {
-                            $0?._asMessage()
-                        }
-                    }
-                    return messageSignal |> map { message in
-                        if let message {
-                            let entries:[ChatHistoryEntry] = expandRichMediaEntries([.MessageEntry(message, MessageIndex(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))])
-                            var inserted: [(Int, MGalleryItem)] = []
-
-                            for (i, entry) in entries.enumerated() {
-                                inserted.append((i, itemFor(entry: entry, context: context, pagerSize: pagerSize)))
-                            }
-
-                            if entries.count == 1, let webpage = message.anyMedia as? TelegramMediaWebpage {
-                                let instantMedias = instantPageMedias(for: webpage)
-                                if instantMedias.count > 1 {
-                                    for i in 1 ..< instantMedias.count {
-                                        let media = instantMedias[i]
-                                        if media.media is TelegramMediaImage {
-                                            inserted.append((i, MGalleryPhotoItem(context, .instantMedia(media, message), pagerSize)))
-                                        } else if let file = media.media as? TelegramMediaFile {
-                                            if file.isVideo && file.isAnimated {
-                                                inserted.append((i, MGalleryGIFItem(context, .instantMedia(media, message), pagerSize)))
-                                            } else if file.isVideo || file.isVideoFile {
-                                                inserted.append((i, MGalleryVideoItem(context, .instantMedia(media, message), pagerSize)))
-                                            }
-                                        } else if media.media is TelegramMediaWebpage {
-                                            inserted.append((i, MGalleryExternalVideoItem(context, .instantMedia(media, message), pagerSize)))
-                                        }
-                                    }
-                                }
-                            }
-                            return GalleryHistoryUpdate(entries: entries, transition: { _ in
-                                return UpdateTransition(deleted: [], inserted: inserted, updated: [])
-                            })
-                        } else {
-                            return GalleryHistoryUpdate(entries: [], transition: { _ in
-                                return UpdateTransition(deleted: [0], inserted: [], updated: [])
-                            })
-                        }
-                        
-                    } |> deliverOnMainQueue
-                    
-                case .history:
-                    return signal |> mapToSignal { view, _, _ -> Signal<GalleryHistoryUpdate, NoError> in
-                        let entries:[ChatHistoryEntry] = expandRichMediaEntries(messageEntries(view.entries, includeHoles : false, translate: translate, contentConfig: context.contentConfig).filter { entry -> Bool in
-                            switch entry {
-                            case let .MessageEntry(message, _, _, _, _, _, _):
-                                let firstCheck = message.id.peerId.namespace == Namespaces.Peer.SecretChat || !message.containsSecretMedia && mediaForMessage(message: message, postbox: context.account.postbox) != nil
-                                
-                                if !firstCheck {
-                                    return false
-                                }
-                                if let peer = message.peers[message.id.peerId] {
-                                    if let group = peer as? TelegramGroup {
-                                        if group.membership == .Removed {
-                                            switch group.role {
-                                            case .creator:
-                                                return true
-                                            case .admin:
-                                                return true
-                                            case .member:
-                                                return false
-                                            }
-                                        }
-                                    }
-                                    if let group = peer as? TelegramChannel {
-                                        switch group.participationStatus {
-                                        case .member, .left:
-                                            return true
-                                        default:
-                                            return group.isAdmin
-                                        }
-                                    }
-                                }
-                                
-                                return true
-                            default:
-                                return true
-                            }
-                        })
-                        var window: (lower: MessageIndex, upper: MessageIndex)?
-                        if let first = view.entries.first, let last = view.entries.last {
-                            window = (view.earlierId == nil ? MessageIndex.absoluteLowerBound() : first.index, view.laterId == nil ? MessageIndex.absoluteUpperBound() : last.index)
-                        }
-                        return .single(GalleryHistoryUpdate(entries: entries, bounds: (view.earlierId, view.laterId), anchor: index, window: window, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
-                    }
-                case .recentDownloaded:
-                    return recentDownloadItems(postbox: context.account.postbox) |> mapToSignal { downloaded in
-                        let messages = downloaded.map {
-                            $0.message
-                        }.map {
-                            MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
-                        }
-                        let entries:[ChatHistoryEntry] = messageEntries(messages, includeHoles : false, contentConfig: context.contentConfig).filter { entry -> Bool in
-                            switch entry {
-                            case let .MessageEntry(message, _, _, _, _, _, _):
-                                return message.id.peerId.namespace == Namespaces.Peer.SecretChat || !message.containsSecretMedia && mediaForMessage(message: message, postbox: context.account.postbox) != nil
-                            default:
-                                return true
-                            }
-                        }
-                        return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
-                        
-                    }
-                case .secret:
-                    return context.account.postbox.messageView(index.id) |> mapToSignal { view -> Signal<GalleryHistoryUpdate, NoError> in
-                        var entries:[ChatHistoryEntry] = []
-                        if let message = view.message, !(message.anyMedia is TelegramMediaExpiredContent) {
-                            entries.append(.MessageEntry(message, MessageIndex(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings)))
-                        }
-                        return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
-                    }
-                case .profile:
-                    return .complete()
-                case let .messages(messages):
-                    let messages = messages.map {
-                        MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
-                    }
-                    let entries:[ChatHistoryEntry] = expandRichMediaEntries(messageEntries(messages, includeHoles : false, contentConfig: context.contentConfig).filter { entry -> Bool in
-                        switch entry {
-                        case let .MessageEntry(message, _, _, _, _, _, _):
-                            return message.id.peerId.namespace == Namespaces.Peer.SecretChat || !message.containsSecretMedia && mediaForMessage(message: message, postbox: context.account.postbox) != nil
-                        default:
-                            return true
-                        }
-                    })
-                    return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
-                }
-              
-            }  |> deliverOnMainQueue
-            |> map { [weak self] update in
-                if let strongSelf = self {
-                    
-                    var entries = update.entries
-                    var transition: UpdateTransition<MGalleryItem>
-                    if let bounds = update.bounds {
-                        let known = loadedRange.with { $0 }
-                        if let window = update.window {
-                            if let known = known {
-                                entries = (previous.with { $0 }.filter { $0.index < window.lower || $0.index > window.upper } + update.entries).sorted(by: { $0.index < $1.index })
-                                let extendsEarlier = window.lower < known.lower
-                                let extendsLater = window.upper > known.upper
-                                let current = indexes.with { $0 }
-                                _ = indexes.swap((extendsEarlier ? bounds.earlierId : current.earlierId, extendsLater ? bounds.laterId : current.laterId))
-                                _ = loadedRange.swap((min(known.lower, window.lower), max(known.upper, window.upper)))
-                            } else {
-                                _ = indexes.swap(bounds)
-                                _ = loadedRange.swap(window)
-                            }
-                        } else if known == nil {
-                            _ = indexes.swap(bounds)
-                        }
-                        transition = galleryTransition(to: entries, context: context, pagerSize: pagerSize)(previous.swap(entries))
-                    } else {
-                        transition = update.transition(previous.swap(entries))
-                    }
-                    
-                    let new = reversed ? entries.reversed() : entries
-                    
-                    _ = current.swap(new)
-                    
-                    let selectedMessage = selectedMessageIndex.with { $0 }
-
-                    if let pending = pendingLoad.with({ $0 }), let anchor = update.anchor, pending.anchor == anchor {
-                        _ = pendingLoad.swap(nil)
-                        if transition.inserted.isEmpty {
-                            DispatchQueue.main.async {
-                                loadMore(pending.older != reversed)
-                            }
-                        }
-                    }
-                    
-                    var current:Int? = currentIndex.modify({$0})
-                    let selectedStable = selectedStableId.with { $0 }
-                    var keep = true
-                    if let found = new.firstIndex(where: { $0.message?.stableId == (selectedStable ?? message.stableId) }) {
-                        current = found
-                    } else if !new.isEmpty {
-                        keep = selectedStable != nil
-                        let selected = selectedMessage ?? MessageIndex(message)
-                        current = new.firstIndex(where: { reversed ? $0.index <= selected : $0.index >= selected }) ?? new.count - 1
-                    }
-                    if keep, let current = current, current < new.count {
-                        _ = selectedMessageIndex.swap(new[current].message.flatMap { MessageIndex($0) })
-                        _ = selectedStableId.swap(new[current].message?.stableId)
-                    }
-                    
-//
-                    
-                    
-                    _ = restoringSelection.swap(true)
-                    let isEmpty = strongSelf.pager.merge(with: transition)
-                    _ = restoringSelection.swap(false)
-                    
-                    if !isEmpty {
-                        
-                        
-                        if let newIndex = current {
-                            _ = restoringSelection.swap(true)
-                            strongSelf.pager.selectedIndex.set(newIndex)
-                            strongSelf.pager.set(index: newIndex, animated: false)
-                            _ = restoringSelection.swap(false)
-                            if !new.isEmpty && newIndex < new.count && newIndex >= 0, new[newIndex].message?.autoremoveAttribute != nil {
-                            }
-                        }
-                    } else {
-                        strongSelf.close()
-                    }
-                    strongSelf.ready.set(.single(true))
-                }
-            }
+        let requestDistinct: Signal<MessageIndex, NoError> = request.get() |> distinctUntilChanged
+        let translateDistinct: Signal<ChatLiveTranslateContext.State?, NoError> = translate |> distinctUntilChanged
+        let combinedInput: Signal<(MessageIndex, ChatLiveTranslateContext.State?), NoError> = combineLatest(requestDistinct, translateDistinct)
+        let updatesSignal: Signal<GalleryHistoryUpdate, NoError> = combinedInput |> mapToSignal { index, translate -> Signal<GalleryHistoryUpdate, NoError> in
+            return Self.historyUpdateSignal(
+                context: context,
+                message: message,
+                type: type,
+                chatMode: chatMode,
+                chatLocation: chatLocation,
+                contextHolder: contextHolder,
+                pagerSize: pagerSize,
+                index: index,
+                translate: translate
+            )
+        }
+        let mainUpdates: Signal<GalleryHistoryUpdate, NoError> = updatesSignal |> deliverOnMainQueue
+        let signal: Signal<Void, NoError> = mainUpdates |> map { [weak self] update in
+            self?.applyHistoryUpdate(
+                update,
+                message: message,
+                context: context,
+                pagerSize: pagerSize,
+                reversed: reversed,
+                previous: previous,
+                current: current,
+                currentIndex: currentIndex,
+                selectedMessageIndex: selectedMessageIndex,
+                selectedStableId: selectedStableId,
+                restoringSelection: restoringSelection,
+                pendingLoad: pendingLoad,
+                loadedRange: loadedRange,
+                indexes: indexes,
+                loadMore: loadMore
+            )
+        }
         
         
         self.disposable.set(signal.start())
@@ -1045,6 +818,284 @@ public class GalleryViewer: NSResponder {
         
         request.set(.single(MessageIndex(message)))
 
+    }
+
+    private static func historyUpdateSignal(
+        context: any AccountContextProtocol,
+        message: Message,
+        type: GalleryAppearType,
+        chatMode: ChatMode?,
+        chatLocation: ChatLocation?,
+        contextHolder: Atomic<ChatLocationContextHolder?>,
+        pagerSize: NSSize,
+        index: MessageIndex,
+        translate: ChatLiveTranslateContext.State?
+    ) -> Signal<GalleryHistoryUpdate, NoError> {
+        var resolvedType = type
+        let tags: HistoryViewInputTag? = tagsForMessage(message).flatMap { .tag($0) }
+        if tags == nil {
+            resolvedType = .alone
+        }
+        let mode: ChatMode = chatMode ?? .history
+        let resolvedLocation: ChatLocation = chatLocation ?? .peer(message.id.peerId)
+
+        let historyViewSignal: Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError>
+        switch mode {
+        case .history, .preview:
+            if resolvedLocation.threadId != nil, resolvedLocation.peerId == message.id.peerId {
+                historyViewSignal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(context.chatLocationInput(for: resolvedLocation, contextHolder: contextHolder), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
+            } else {
+                historyViewSignal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: message.id.peerId, threadId: nil), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
+            }
+        case .thread:
+            if case let .thread(data) = resolvedLocation {
+                if data.effectiveTopId == message.id {
+                    historyViewSignal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: message.id.peerId, threadId: nil), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
+                } else {
+                    historyViewSignal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(context.chatLocationInput(for: .thread(data), contextHolder: contextHolder), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
+                }
+            } else {
+                historyViewSignal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(.peer(peerId: message.id.peerId, threadId: nil), count: 50, ignoreRelatedChats: false, messageId: index.id, tag: tags, orderStatistics: [.combinedLocation], additionalData: [])
+            }
+        case .pinned:
+            let pinnedLocation: ChatLocationInput = resolvedLocation.threadId != nil && resolvedLocation.peerId == message.id.peerId ? context.chatLocationInput(for: resolvedLocation, contextHolder: contextHolder) : .peer(peerId: message.id.peerId, threadId: nil)
+            historyViewSignal = context.account.viewTracker.aroundIdMessageHistoryViewForLocation(pinnedLocation, count: 50, ignoreRelatedChats: false, messageId: index.id, tag: .tag(.pinned), orderStatistics: [.combinedLocation], additionalData: [])
+        case .scheduled:
+            let scheduledLocation: ChatLocationInput = resolvedLocation.threadId != nil && resolvedLocation.peerId == message.id.peerId ? context.chatLocationInput(for: resolvedLocation, contextHolder: contextHolder) : .peer(peerId: message.id.peerId, threadId: nil)
+            historyViewSignal = context.account.viewTracker.scheduledMessagesViewForLocation(scheduledLocation)
+        case let .customChatContents(contents):
+            historyViewSignal = contents.historyView |> map { view -> (MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?) in
+                return (MessageHistoryView(tag: nil, namespaces: .all, entries: view.0.entries, holeEarlier: false, holeLater: false, isLoading: false), ViewUpdateType.Generic, nil)
+            }
+        case .customLink:
+            historyViewSignal = .complete()
+        }
+
+        switch resolvedType {
+        case .alone:
+            let messageSignal: Signal<Message?, NoError>
+            if mode.customChatContents?.kind.isAIAssistant == true || message.adAttribute != nil {
+                messageSignal = .single(message)
+            } else {
+                messageSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: message.id)) |> map {
+                    $0?._asMessage()
+                }
+            }
+            let mappedAlone: Signal<GalleryHistoryUpdate, NoError> = messageSignal |> map { message -> GalleryHistoryUpdate in
+                if let message {
+                    let entries: [ChatHistoryEntry] = expandRichMediaEntries([.MessageEntry(message, MessageIndex(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))])
+                    var inserted: [(Int, MGalleryItem)] = []
+                    for (i, entry) in entries.enumerated() {
+                        inserted.append((i, itemFor(entry: entry, context: context, pagerSize: pagerSize)))
+                    }
+                    if entries.count == 1, let webpage = message.anyMedia as? TelegramMediaWebpage {
+                        let instantMedias = GalleryHooks.shared.instantPageMedias(webpage)
+                        if instantMedias.count > 1 {
+                            for i in 1 ..< instantMedias.count {
+                                let media = instantMedias[i]
+                                if media.media is TelegramMediaImage {
+                                    inserted.append((i, MGalleryPhotoItem(context, .instantMedia(media, message), pagerSize)))
+                                } else if let file = media.media as? TelegramMediaFile {
+                                    if file.isVideo && file.isAnimated {
+                                        inserted.append((i, MGalleryGIFItem(context, .instantMedia(media, message), pagerSize)))
+                                    } else if file.isVideo || file.isVideoFile {
+                                        inserted.append((i, MGalleryVideoItem(context, .instantMedia(media, message), pagerSize)))
+                                    }
+                                } else if media.media is TelegramMediaWebpage {
+                                    inserted.append((i, MGalleryExternalVideoItem(context, .instantMedia(media, message), pagerSize)))
+                                }
+                            }
+                        }
+                    }
+                    return GalleryHistoryUpdate(entries: entries, transition: { _ in
+                        return UpdateTransition(deleted: [], inserted: inserted, updated: [])
+                    })
+                } else {
+                    return GalleryHistoryUpdate(entries: [], transition: { _ in
+                        return UpdateTransition(deleted: [0], inserted: [], updated: [])
+                    })
+                }
+            }
+            return mappedAlone |> deliverOnMainQueue
+        case .history:
+            return historyViewSignal |> mapToSignal { view, _, _ -> Signal<GalleryHistoryUpdate, NoError> in
+                let rawEntries = messageEntries(view.entries, includeHoles: false, translate: translate, contentConfig: context.contentConfig)
+                let filtered = rawEntries.filter { entry -> Bool in
+                    switch entry {
+                    case let .MessageEntry(message, _, _, _, _, _, _):
+                        let firstCheck = message.id.peerId.namespace == Namespaces.Peer.SecretChat || !message.containsSecretMedia && mediaForMessage(message: message, postbox: context.account.postbox) != nil
+                        if !firstCheck {
+                            return false
+                        }
+                        if let peer = message.peers[message.id.peerId] {
+                            if let group = peer as? TelegramGroup {
+                                if group.membership == .Removed {
+                                    switch group.role {
+                                    case .creator:
+                                        return true
+                                    case .admin:
+                                        return true
+                                    case .member:
+                                        return false
+                                    }
+                                }
+                            }
+                            if let group = peer as? TelegramChannel {
+                                switch group.participationStatus {
+                                case .member, .left:
+                                    return true
+                                default:
+                                    return group.isAdmin
+                                }
+                            }
+                        }
+                        return true
+                    default:
+                        return true
+                    }
+                }
+                let entries: [ChatHistoryEntry] = expandRichMediaEntries(filtered)
+                var window: (lower: MessageIndex, upper: MessageIndex)?
+                if let first = view.entries.first, let last = view.entries.last {
+                    window = (view.earlierId == nil ? MessageIndex.absoluteLowerBound() : first.index, view.laterId == nil ? MessageIndex.absoluteUpperBound() : last.index)
+                }
+                return .single(GalleryHistoryUpdate(entries: entries, bounds: (view.earlierId, view.laterId), anchor: index, window: window, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+            }
+        case .recentDownloaded:
+            let recentSignal = recentDownloadItems(postbox: context.account.postbox)
+            return recentSignal |> mapToSignal { downloaded -> Signal<GalleryHistoryUpdate, NoError> in
+                let messages: [MessageHistoryEntry] = downloaded.map {
+                    MessageHistoryEntry(message: $0.message, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
+                }
+                let rawEntries = messageEntries(messages, includeHoles: false, contentConfig: context.contentConfig)
+                let entries: [ChatHistoryEntry] = rawEntries.filter { entry -> Bool in
+                    switch entry {
+                    case let .MessageEntry(message, _, _, _, _, _, _):
+                        return message.id.peerId.namespace == Namespaces.Peer.SecretChat || !message.containsSecretMedia && mediaForMessage(message: message, postbox: context.account.postbox) != nil
+                    default:
+                        return true
+                    }
+                }
+                return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+            }
+        case .secret:
+            let viewSignal = context.account.postbox.messageView(index.id)
+            return viewSignal |> mapToSignal { view -> Signal<GalleryHistoryUpdate, NoError> in
+                var entries: [ChatHistoryEntry] = []
+                if let message = view.message, !(message.anyMedia is TelegramMediaExpiredContent) {
+                    entries.append(.MessageEntry(message, MessageIndex(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings)))
+                }
+                return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+            }
+        case .profile:
+            return .complete()
+        case let .messages(messages):
+            let historyEntries: [MessageHistoryEntry] = messages.map {
+                MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: MutableMessageHistoryEntryAttributes(authorIsContact: false))
+            }
+            let rawEntries = messageEntries(historyEntries, includeHoles: false, contentConfig: context.contentConfig)
+            let filtered = rawEntries.filter { entry -> Bool in
+                switch entry {
+                case let .MessageEntry(message, _, _, _, _, _, _):
+                    return message.id.peerId.namespace == Namespaces.Peer.SecretChat || !message.containsSecretMedia && mediaForMessage(message: message, postbox: context.account.postbox) != nil
+                default:
+                    return true
+                }
+            }
+            let entries: [ChatHistoryEntry] = expandRichMediaEntries(filtered)
+            return .single(GalleryHistoryUpdate(entries: entries, transition: galleryTransition(to: entries, context: context, pagerSize: pagerSize)))
+        }
+    }
+
+    private func applyHistoryUpdate(
+        _ update: GalleryHistoryUpdate,
+        message: Message,
+        context: any AccountContextProtocol,
+        pagerSize: NSSize,
+        reversed: Bool,
+        previous: Atomic<[ChatHistoryEntry]>,
+        current: Atomic<[ChatHistoryEntry]>,
+        currentIndex: Atomic<Int?>,
+        selectedMessageIndex: Atomic<MessageIndex?>,
+        selectedStableId: Atomic<UInt32?>,
+        restoringSelection: Atomic<Bool>,
+        pendingLoad: Atomic<(anchor: MessageIndex, older: Bool)?>,
+        loadedRange: Atomic<(lower: MessageIndex, upper: MessageIndex)?>,
+        indexes: Atomic<(earlierId: MessageIndex?, laterId: MessageIndex?)>,
+        loadMore: @escaping (Bool) -> Void
+    ) {
+        var entries = update.entries
+        let transition: UpdateTransition<MGalleryItem>
+        if let bounds = update.bounds {
+            let known = loadedRange.with { $0 }
+            if let window = update.window {
+                if let known = known {
+                    let preserved = previous.with { $0 }.filter { $0.index < window.lower || $0.index > window.upper }
+                    entries = (preserved + update.entries).sorted(by: { $0.index < $1.index })
+                    let extendsEarlier = window.lower < known.lower
+                    let extendsLater = window.upper > known.upper
+                    let currentBounds = indexes.with { $0 }
+                    _ = indexes.swap((extendsEarlier ? bounds.earlierId : currentBounds.earlierId, extendsLater ? bounds.laterId : currentBounds.laterId))
+                    _ = loadedRange.swap((min(known.lower, window.lower), max(known.upper, window.upper)))
+                } else {
+                    _ = indexes.swap(bounds)
+                    _ = loadedRange.swap(window)
+                }
+            } else if known == nil {
+                _ = indexes.swap(bounds)
+            }
+            transition = galleryTransition(to: entries, context: context, pagerSize: pagerSize)(previous.swap(entries))
+        } else {
+            transition = update.transition(previous.swap(entries))
+        }
+
+        let new = reversed ? entries.reversed() : entries
+        _ = current.swap(new)
+
+        let selectedMessage = selectedMessageIndex.with { $0 }
+
+        if let pending = pendingLoad.with({ $0 }), let anchor = update.anchor, pending.anchor == anchor {
+            _ = pendingLoad.swap(nil)
+            if transition.inserted.isEmpty {
+                DispatchQueue.main.async {
+                    loadMore(pending.older != reversed)
+                }
+            }
+        }
+
+        var nextIndex: Int? = currentIndex.modify({ $0 })
+        let selectedStable = selectedStableId.with { $0 }
+        var keep = true
+        let targetStableId = selectedStable ?? message.stableId
+        if let found = new.firstIndex(where: { $0.message?.stableId == targetStableId }) {
+            nextIndex = found
+        } else if !new.isEmpty {
+            keep = selectedStable != nil
+            let selected = selectedMessage ?? MessageIndex(message)
+            nextIndex = new.firstIndex(where: { reversed ? $0.index <= selected : $0.index >= selected }) ?? new.count - 1
+        }
+        if keep, let resolvedIndex = nextIndex, resolvedIndex < new.count {
+            _ = selectedMessageIndex.swap(new[resolvedIndex].message.flatMap { MessageIndex($0) })
+            _ = selectedStableId.swap(new[resolvedIndex].message?.stableId)
+        }
+
+        _ = restoringSelection.swap(true)
+        let isEmpty = self.pager.merge(with: transition)
+        _ = restoringSelection.swap(false)
+
+        if !isEmpty {
+            if let newIndex = nextIndex {
+                _ = restoringSelection.swap(true)
+                self.pager.selectedIndex.set(newIndex)
+                self.pager.set(index: newIndex, animated: false)
+                _ = restoringSelection.swap(false)
+                if !new.isEmpty && newIndex < new.count && newIndex >= 0, new[newIndex].message?.autoremoveAttribute != nil {
+                }
+            }
+        } else {
+            self.close()
+        }
+        self.ready.set(.single(true))
     }
     
 
@@ -1230,7 +1281,7 @@ public class GalleryViewer: NSResponder {
                 }
                 
                 
-                if canDeleteMessage(message, account: context.account, chatLocation: chatLocation, mode: chatMode), !paidMedia {
+                if canDeleteMessage(message, account: context.account, chatLocation: chatLocation, mode: chatMode), !paidMedia, !isRichSharedMediaItem(message) {
                     if !items.isEmpty {
                         items.append(ContextSeparatorItem())
                     }
@@ -1358,7 +1409,7 @@ public class GalleryViewer: NSResponder {
                 var otherCounter:Int32 = 0
                 var _mustDeleteForEveryoneMessage: Bool = true
                 for message in messages {
-                    if !canDeleteMessage(message, account: self.context.account, chatLocation: chatLocation, mode: chatMode) {
+                    if !canDeleteMessage(message, account: self.context.account, chatLocation: chatLocation, mode: chatMode) || isRichSharedMediaItem(message) {
                         canDelete = false
                     }
                     if !mustDeleteForEveryoneMessage(message) {
@@ -1618,10 +1669,10 @@ public class GalleryViewer: NSResponder {
 
                                 _ = (copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true) |> map { _ in } |> deliverOnMainQueue |> take(1) |> then (showSaveModal(for: strongSelf.window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, text: attributedText, onReveal: reveal, delay: 3.0))).start()
                             } else {
-                                savePanel(file: path.nsstring.deletingPathExtension, ext: path.nsstring.pathExtension, for: strongSelf.window)
+                                GalleryHooks.shared.savePanel(path.nsstring.deletingPathExtension, path.nsstring.pathExtension, strongSelf.window)
                             }
                         } else {
-                            savePanel(file: path.nsstring.deletingPathExtension, ext: path.nsstring.pathExtension, for: strongSelf.window)
+                            GalleryHooks.shared.savePanel(path.nsstring.deletingPathExtension, path.nsstring.pathExtension, strongSelf.window)
                         }
                     }
                 }))
@@ -1762,6 +1813,7 @@ public class GalleryViewer: NSResponder {
     
     
     fileprivate func show(_ animated: Bool = true, _ ignoreStableId:AnyHashable? = nil) -> Void {
+        pager.prepareForShow()
         presentationGeneration += 1
         viewer = self
         analyticsOrigin.restrict(messages: pager.selectedItem?.entry.message.map { [$0] } ?? [])
@@ -1838,6 +1890,7 @@ public class GalleryViewer: NSResponder {
         disposable.dispose()
         readyDispose.set(nil)
         NotificationCenter.default.removeObserver(self)
+        pager.prepareForClose()
         (pager.selectedItem as? MGalleryVideoItem)?.deactivateMediaControls()
         if animated {
             let presentationGeneration = self.presentationGeneration
@@ -1907,10 +1960,10 @@ public class GalleryViewer: NSResponder {
         let isProtected = pager.selectedItem?.entry.isProtected == true
             || pager.selectedItem?.entry.message?.isCopyProtected(cachedData: cachedPeerData) == true
         if isProtected {
-            if captureExclusionToken == nil {
-                captureExclusionToken = accountCaptureExclusionManager(for: context)?.addExclusion(for: window, view: self.pager.view)
+            if captureExclusionRemover == nil {
+                captureExclusionRemover = GalleryHooks.shared.addCaptureExclusion(context, window, self.pager.view)
             } else {
-                accountCaptureExclusionManager(for: context)?.forceReapply(for: window)
+                GalleryHooks.shared.reapplyCaptureExclusion(context, window)
             }
         } else {
             removeCaptureExclusion()
@@ -1918,9 +1971,9 @@ public class GalleryViewer: NSResponder {
     }
 
     private func removeCaptureExclusion() {
-        if let token = captureExclusionToken {
-            accountCaptureExclusionManager(for: context)?.removeExclusion(token, for: window)
-            captureExclusionToken = nil
+        if let remover = captureExclusionRemover {
+            remover()
+            captureExclusionRemover = nil
         }
     }
 
@@ -1962,7 +2015,7 @@ public func showPhotosGallery(context: any AccountContextProtocol, peerId:PeerId
     }
 }
 
-public func showInstantViewGallery(context: any AccountContextProtocol, medias:[InstantPageMedia], firstIndex: Int, firstStableId:AnyHashable? = nil, parent: Message? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions:(any GalleryContentInteractions)? = nil) {
+public func showInstantViewGallery(context: any AccountContextProtocol, medias:[GalleryInstantMedia], firstIndex: Int, firstStableId:AnyHashable? = nil, parent: Message? = nil, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions:(any GalleryContentInteractions)? = nil) {
     if medias.indices.contains(firstIndex), let file = medias[firstIndex].media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
         QuickLookPreview.current.show(context: context, with: file, stableId: parent?.chatStableId, delegate)
         return
@@ -1990,7 +2043,7 @@ public func showGalleryMedia(context: any AccountContextProtocol, medias:[Media]
 }
 
 
-public func showSecureIdDocumentsGallery(context: any AccountContextProtocol, medias:[SecureIdDocumentValue], firstIndex: Int, _ delegate: InteractionContentViewProtocol? = nil) {
+public func showSecureIdDocumentsGallery(context: any AccountContextProtocol, medias:[GallerySecureIdDocument], firstIndex: Int, _ delegate: InteractionContentViewProtocol? = nil) {
     if viewer == nil {
         viewer?.clean()
         let gallery = GalleryViewer(context: context, secureIdMedias: medias, firstIndex: firstIndex, delegate, chatMode: nil, chatLocation: nil)

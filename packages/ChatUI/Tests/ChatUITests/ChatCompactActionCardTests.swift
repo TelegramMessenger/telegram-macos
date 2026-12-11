@@ -187,4 +187,86 @@ extension ChatHistoryMediaModeTests {
             XCTAssertNil(ChatLoomDrawnCard.mediaContent(token: "action.video.1", item: still, size: NSSize(width: 100, height: 100)))
         }
     }
+
+    func testAddedToCommunityRendersAsCenteredServiceCardAndRemovedRendersAsServiceLine() throws {
+        applyMacEnglishStrings()
+        try withContext { context in
+            let channel = TelegramChannel(
+                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(401)),
+                accessHash: nil,
+                title: "News",
+                username: nil,
+                photo: [],
+                creationDate: 1_800_000_000,
+                version: 0,
+                participationStatus: .member,
+                info: .broadcast(TelegramChannelBroadcastInfo(flags: [])),
+                flags: [],
+                restrictionInfo: nil,
+                adminRights: nil,
+                bannedRights: nil,
+                defaultBannedRights: nil,
+                usernames: [],
+                storiesHidden: nil,
+                nameColor: nil,
+                backgroundEmojiId: nil,
+                profileColor: nil,
+                profileBackgroundEmojiId: nil,
+                emojiStatus: nil,
+                approximateBoostLevel: nil,
+                subscriptionUntilDate: nil,
+                verificationIconFileId: nil,
+                sendPaidMessageStars: nil,
+                linkedMonoforumId: nil
+            )
+            let community = TelegramCommunity(
+                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(402)),
+                accessHash: nil,
+                title: "My Community",
+                photo: [],
+                creationDate: 1_800_000_000,
+                participationStatus: .member,
+                flags: [],
+                collapsedInDialogs: nil,
+                adminRights: nil,
+                defaultBannedRights: nil
+            )
+            var peers = SimpleDictionary<PeerId, Peer>()
+            peers[channel.id] = channel
+            peers[community.id] = community
+            let added = Message(
+                stableId: 10, stableVersion: 0,
+                id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 10),
+                globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+                timestamp: 1_800_000_000, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [],
+                forwardInfo: nil, author: channel, text: "", attributes: [],
+                media: [TelegramMediaAction(action: .communityChanged(communityId: community.id))],
+                peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [],
+                associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
+            )
+            let entry = ChatHistoryEntry.MessageEntry(added, added.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+            let interaction = ChatInteraction(chatLocation: .peer(channel.id), context: context, mode: .history)
+            let item = try XCTUnwrap(ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme))
+            _ = item.makeSize(460, oldWidth: 0)
+            let card = try XCTUnwrap(item.drawnCard(width: 460))
+            XCTAssertEqual(card.kind, .community)
+            XCTAssertEqual(item.buttonText.attributedString.string, ChatUI.L.alert.view)
+            let layers = card.groups.flatMap(\.layers)
+            XCTAssertTrue(layers.contains(where: { if case let .imageSource(name, frame) = $0 { return name.contains("community_\(community.id.toInt64())") && frame.size == CGSize(width: 80, height: 80) }; return false }))
+
+            let removed = Message(
+                stableId: 11, stableVersion: 0,
+                id: MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: 11),
+                globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil,
+                timestamp: 1_800_000_001, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [],
+                forwardInfo: nil, author: channel, text: "", attributes: [],
+                media: [TelegramMediaAction(action: .communityChanged(communityId: nil))],
+                peers: peers, associatedMessages: SimpleDictionary(), associatedMessageIds: [],
+                associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:]
+            )
+            let removedEntry = ChatHistoryEntry.MessageEntry(removed, removed.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+            XCTAssertNil(ChatCompactActionCardItem.makeAction(CGSize(width: 460, height: 0), entry: removedEntry, interaction: interaction, presentation: theme))
+            XCTAssertTrue(ChatLoomHistoryServiceItem.handles(removedEntry))
+        }
+    }
 }

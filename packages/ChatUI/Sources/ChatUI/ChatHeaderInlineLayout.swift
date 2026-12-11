@@ -8,6 +8,11 @@ struct ChatHeaderInlineLayout {
     }
 
     static let minimumAccessoryWidth: CGFloat = 320
+    static let minimumTitleBesidePluginButton: CGFloat = 136
+
+    static func pluginButtonReserve(buttonWidth: CGFloat, available: CGFloat, spacing: CGFloat) -> CGFloat {
+        available >= buttonWidth + minimumTitleBesidePluginButton ? buttonWidth + spacing : 0
+    }
     static let minimumSearchAccessoryWidth: CGFloat = 480
     private static let minimumTitleWidth: CGFloat = 220
 

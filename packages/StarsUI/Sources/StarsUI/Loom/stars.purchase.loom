@@ -11,11 +11,50 @@ import starPurchase
 import ui
 
 state checkout = nil from starPurchase.checkout()
+state merchantTitle = ""
 state attempt = ""
 state paymentDetails = nil
 state failed = false
 state detached = false
 state finished = false
+
+func merchantName(merchant) {
+    let first = merchant.firstName
+    let last = merchant.lastName
+    let separator = first != nil && last != nil ? " " : ""
+    let name = (first ?? "") + separator + (last ?? "")
+    let phone = merchant.phone ?? ""
+    let title = merchant.title ?? ""
+    return merchant.kind != "user" ? (title == "" ? " " : title) :
+        merchant.isAnonymous ? l10n("ChatList.AuthorHidden") :
+        first == nil && last == nil ? l10n("Peer.DeletedUser") :
+        name != "" ? name : phone != "" ? phone : " "
+}
+
+func balanceText(p) {
+    let nanosPerStar = 1000000000.0
+    let total = p.balanceNanos == 0 ? p.balance : (p.balance * nanosPerStar + p.balanceNanos) / nanosPerStar
+    return fixed(total, total % 1 == 0 ? 0 : 2)
+}
+
+func inlineStarSpans(text, marker, image) {
+    let at = indexOf(text, marker)
+    return at < 0 ? [["text": text]] : [
+        ["text": substring(text, 0, at)],
+        ["text": "🤡", "emoji": image],
+        ["text": substring(text, at + count(marker))]
+    ]
+}
+
+func paymentError(result) =
+    result.reason == "serverProvided" ? result.message :
+    result.reason == "alreadyPaid" ? l10n("Checkout.ErrorInvoiceAlreadyPaid") :
+    result.reason == "generic" ? l10n("UnknownError") :
+    result.reason == "precheckoutFailed" ? l10n("Checkout.ErrorPrecheckoutFailed") :
+    result.reason == "starGiftOutOfStock" ? l10n("Gift.SoldOut.Error") :
+    result.reason == "disallowedStarGift" ? l10n("Gift.Send.Disallow.Error") :
+    result.reason == "starGiftUserLimit" ? l10n("Gift.Options.Gift.BuyLimitReached") :
+    l10n("Checkout.ErrorPaymentFailed")
 
 func mediaTitle(photos, videos) =
     photos > 0 && videos > 0 ? l10n("Stars.Transfer.MediaAnd", "**" + l10n("Stars.Transfer.Photos_other", photos) + "**", "**" + l10n("Stars.Transfer.Videos_other", videos) + "**") :
@@ -23,26 +62,30 @@ func mediaTitle(photos, videos) =
     videos > 0 ? "**" + (videos == 1 ? l10n("Stars.Transfer.SingleVideo") : l10n("Stars.Transfer.Videos_other", videos)) + "**" : ""
 func price(p) = l10n("Star.Purchase.Text.In_other", p.count)
 func titleFor(p) = p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe") : p.kind == "botSubscription" ? p.item : l10n("Star.Purchase.Confirm")
-func descriptionFor(p) =
-    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Info_other", p.merchant, p.count) :
-    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Info_other", p.item, p.merchant, p.count) :
-    p.kind == "paidMedia" ? l10n("Star.Purchase.PaidMedia.Text", mediaTitle(p.photos, p.videos), p.merchant, price(p)) :
-    l10n("Star.Purchase.Text", p.item, p.merchant, price(p))
+func descriptionFor(p, merchant) =
+    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Info_other", merchant, p.count) :
+    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Info_other", p.item, merchant, p.count) :
+    p.kind == "paidMedia" ? l10n("Star.Purchase.PaidMedia.Text", mediaTitle(p.photos, p.videos), merchant, price(p)) :
+    l10n("Star.Purchase.Text", p.item, merchant, price(p))
 func mediaSuccess(countText) = l10n("Star.Purchase.PaidMedia.Success", countText, countText, countText)
 func successFor(p) =
-    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Success", p.merchant) :
-    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Success", p.item, p.merchant) :
+    p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Success", p.merchantTitle) :
+    p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Success", p.item, p.merchantTitle) :
     p.kind == "paidMedia" ? mediaSuccess(l10n("Star.List.Item.Count_other", p.count)) :
-    l10n("Star.Purchase.Success", p.item, p.merchant, price(p))
+    l10n("Star.Purchase.Success", p.item, p.merchantTitle, price(p))
 func payTitle(p, icon) =
     p.kind == "subscription" ? l10n("Stars.Purchase.Subscribe.Action") :
     p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Accept.Month", icon + "  " + format.number(p.count)) :
     l10n("Star.Purchase.Pay", icon + "  " + str(p.count))
 
 on change(name) {
-    if name == "checkout" && checkout.unavailable {
-        failed = true
-        ui.alert(l10n("Checkout.ErrorPaymentFailed"))
+    if name == "checkout" {
+        if checkout.unavailable {
+            failed = true
+            ui.alert(l10n("Checkout.ErrorPaymentFailed"))
+        } else if checkout != nil {
+            merchantTitle = merchantName(checkout.merchant)
+        }
     }
 }
 
@@ -54,7 +97,7 @@ on primary() {
             starPurchase.topUp("topUpClosed")
         } else {
             attempt = "pay"
-            paymentDetails = checkout
+            paymentDetails = [...checkout, "merchantTitle": merchantTitle]
             starPurchase.pay("payment")
         }
     }
@@ -78,7 +121,7 @@ on payment(result) {
             if detached {
                 finished = true
             } else {
-                ui.toast(result.key == "" ? result.message : l10n(result.key))
+                ui.toast(paymentError(result))
             }
         }
     }
@@ -116,20 +159,21 @@ component PurchaseArtwork(p) {
     ZStack {
         if p.kind == "paidMedia" {
             ZStack {
-                Image(p.artwork).frame(width: 80, height: 80).cornerRadius(10)
+                Image("media:starsPurchase").frame(width: 80, height: 80).cornerRadius(10)
                 Rect().frame(width: 80, height: 80).particles(style: "spoiler", stationary: true, revealed: false).id("paidArtworkParticles")
                 if p.photos + p.videos > 1 {
                     Text(str(p.photos + p.videos)).font(size: 30, weight: .bold, design: .rounded).color(.white)
                 }
             }.frame(width: 80, height: 80).cornerRadius(10).clip().pixelCenter("round")
         } else {
-            Image(p.artwork).frame(width: 80, height: 80).cornerRadius(p.hasPhoto ? 40 : 0, curve: "continuous")
+            Image(p.invoiceHasPhoto ? "media:starsPurchase" : p.avatar)
+                .frame(width: 80, height: 80).cornerRadius(p.invoiceHasPhoto ? 40 : 0, curve: "continuous")
             if p.kind == "subscription" {
                 Image("icon.starsPurchaseSubscription").offset(x: 30, y: 23)
             }
-            if p.badge != nil {
-                Image(p.badge.image).frame(width: p.badge.width, height: p.badge.height)
-                    .offset(x: p.badge.width % 2 == 1 ? 1 : 0, y: p.hasPhoto ? 40 - p.badge.height / 2 : 40)
+            if p.kind == "botSubscription" && p.badgeSize != nil {
+                Image("starsPurchaseBadge:" + str(p.count)).frame(width: p.badgeSize.width, height: p.badgeSize.height)
+                    .offset(x: p.badgeSize.width % 2 == 1 ? 1 : 0, y: p.invoiceHasPhoto ? 40 - p.badgeSize.height / 2 : 40)
             }
         }
     }.frame(width: 80, height: 80)
@@ -152,19 +196,19 @@ FillScreen(bottom: 10) {
                 PurchaseClose().offset(x: 10, y: -3)
                 HStack(spacing: 0) {
                     Spacer()
-                    Text(spans: starPurchase.inline(l10n("Star.Purchase.Balance", "🤡  " + p.balanceText), "balance"))
+                    Text(spans: inlineStarSpans(l10n("Star.Purchase.Balance", "🤡  " + balanceText(p)), "🤡", "starsPurchaseBalance"))
                         .font(.body).textAlign(.trailing).id("balance")
                 }.frame(height: 50).padding(trailing: 12).fillWidth().pixelCenter().offsetY(-10)
             }.frame(height: 100).fillWidth()
-            Text(titleFor(p)).font(size: 14, weight: .medium).textAlign(.center).padding(h: 20).fillWidth().id("title")
+            Text(titleFor(p)).font(size: 14, weight: .medium).textAlign(.center).padding(h: pageInset).fillWidth().id("title")
             SectionGap().frame(height: 10)
-            Text(descriptionFor(p)).font(.body).markdown("medium").textAlign(.center).padding(h: 20).fillWidth().id("description")
+            Text(descriptionFor(p, merchantTitle)).font(.body).markdown("medium").textAlign(.center).padding(h: pageInset).fillWidth().id("description")
             if p.kind == "botSubscription" {
                 SectionGap().frame(height: 10)
                 HStack(spacing: 0) {
                     HStack(spacing: 10) {
                         Image(p.avatar).frame(width: 26, height: 26)
-                        Text(p.merchant).font(size: 14).lineLimit(1)
+                        Text(merchantTitle).font(size: 14).lineLimit(1)
                     }.frame(height: 26).padding(trailing: 10).background(.track).cornerRadius(12.5, curve: "continuous").pixelCenter("round")
                 }.justify(.center).fillWidth().pixelCenter("round")
                 SectionGap().frame(height: 24)
@@ -172,16 +216,16 @@ FillScreen(bottom: 10) {
                 SectionGap().frame(height: 30)
             }
             Button {
-                Text(spans: starPurchase.inline(payTitle(p, "⭐️"), "pay"))
+                Text(spans: inlineStarSpans(payTitle(p, "⭐️"), "⭐️", "starsPurchasePay"))
                     .font(size: 13, weight: .medium).color(.accentText).lineLimit(1)
             }.frame(height: 40).fillWidth().justify(.center).pixelCenter("round")
                 .background(.accent).cornerRadius(20, curve: "continuous").pressScale(1.03).pressOpacity(1)
                 .accessibility(payTitle(p, l10n("VoiceOver.Common.Stars") + " "), role: "button")
-                .onTap { emit("primary") }.id("pay").margin(h: 20)
+                .onTap { emit("primary") }.id("pay").margin(h: pageInset)
             SectionGap().frame(height: 10)
             if p.kind == "botSubscription" {
                 Text(l10n("Star.Transaction.BotTos")).font(.caption).color(.listGray).markdown()
-                    .textAlign(.center).padding(h: 20, v: 3).fillWidth()
+                    .textAlign(.center).padding(h: pageInset, v: 3).fillWidth()
                     .onLink { navigate.link(url) }.id("terms")
             }
         }

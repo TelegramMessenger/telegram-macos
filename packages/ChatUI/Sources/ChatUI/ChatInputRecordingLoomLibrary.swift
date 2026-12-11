@@ -1,7 +1,7 @@
 import Cocoa
 import TGUIKit
 import AppAnalytics
-import MediaRecorderUI
+import MediaRecorder
 import LoomCore
 import LoomTelegram
 
