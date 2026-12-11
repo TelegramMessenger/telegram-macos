@@ -220,27 +220,35 @@ enum EditAccountInfoLoomLibrary {
             ])
         } ?? .null
 
-        return .record([
-            "firstName": peer.firstName.map(Value.string) ?? .null,
-            "lastName": peer.lastName.map(Value.string) ?? .null,
-            "cachedProfile": cachedProfile,
-            "defaultAboutLimit": .int(defaultAboutLimit),
-            "premiumAboutLimit": .int(premiumAboutLimit),
-            "premium": .bool(premium),
-            "birthdayPrivacy": birthdayPrivacy,
-            "username": peer.username.map(Value.string) ?? .null,
-            "usernames": .list(peer.usernames.map { username in
-                .record(["username": .string(username.username), "isActive": .bool(username.isActive)])
-            }),
-            "phone": peer.phone.map(Value.string) ?? .null,
-            "formattedPhone": formattedPhone.map(Value.string) ?? .null,
-            "channel": channel.map(channelRecord) ?? .null,
-            "avatar": .string(avatar),
-            "nameColor": .string(nameColor),
-            "nameColorWidth": nameColorWidth.map(Value.int) ?? .null,
-            "uploadProgress": uploadProgress.map { .double(Double($0)) } ?? .null,
-            "uploadImage": uploadImage.map(Value.string) ?? .null,
-        ])
+        let usernames: [Value] = peer.usernames.map { username in
+            .record(["username": .string(username.username), "isActive": .bool(username.isActive)])
+        }
+        let channelValue: Value = channel.map(channelRecord) ?? .null
+        let uploadProgressValue: Value = uploadProgress.map { .double(Double($0)) } ?? .null
+
+        var fields: [String: Value] = [:]
+        fields["firstName"] = optionalString(peer.firstName)
+        fields["lastName"] = optionalString(peer.lastName)
+        fields["cachedProfile"] = cachedProfile
+        fields["defaultAboutLimit"] = .int(defaultAboutLimit)
+        fields["premiumAboutLimit"] = .int(premiumAboutLimit)
+        fields["premium"] = .bool(premium)
+        fields["birthdayPrivacy"] = birthdayPrivacy
+        fields["username"] = optionalString(peer.username)
+        fields["usernames"] = .list(usernames)
+        fields["phone"] = optionalString(peer.phone)
+        fields["formattedPhone"] = optionalString(formattedPhone)
+        fields["channel"] = channelValue
+        fields["avatar"] = .string(avatar)
+        fields["nameColor"] = .string(nameColor)
+        fields["nameColorWidth"] = nameColorWidth.map(Value.int) ?? .null
+        fields["uploadProgress"] = uploadProgressValue
+        fields["uploadImage"] = optionalString(uploadImage)
+        return .record(fields)
+    }
+
+    private static func optionalString(_ value: String?) -> Value {
+        value.map(Value.string) ?? .null
     }
 
     private static func channelRecord(_ channel: EnginePeer) -> Value {
