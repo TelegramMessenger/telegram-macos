@@ -388,7 +388,7 @@ struct ChatLoomDrawnAudio {
     }
 
     mutating func addFile(_ item: ChatHistoryMessageRow, presentation: ChatMediaPresentation, name: FileName, fileName: String,
-                          download: ChatDrawnSelectableText, finder: ChatDrawnSelectableText, hasThumb: Bool, hasModelPreview: Bool,
+                          download: ChatDrawnSelectableText, finder: ChatDrawnSelectableText, save: ChatDrawnSelectableText, hasThumb: Bool, hasModelPreview: Bool,
                           size: NSSize, file: TelegramMediaFile, message: Message, live: ChatLoomDrawnAudioLive?) -> Bool {
         let left = hasThumb ? Self.thumbLeftInset : Self.leftInset
         let top = hasModelPreview ? max(0, size.height - (hasThumb ? Self.thumbSize : Self.progressSize)) : 0
@@ -403,7 +403,8 @@ struct ChatLoomDrawnAudio {
         }
         guard Self.valid(nameFrame) else { return false }
         guard add("fd", download, at: CGPoint(x: content.minX + action.x, y: content.minY + action.y), placed: false, isFileAction: true) != nil,
-              add("ff", finder, at: CGPoint(x: content.minX + action.x, y: content.minY + action.y), placed: false, isFileAction: true) != nil else { return false }
+              add("ff", finder, at: CGPoint(x: content.minX + action.x, y: content.minY + action.y), placed: false, isFileAction: true) != nil,
+              add("fs", save, at: CGPoint(x: content.minX + action.x, y: content.minY + action.y), placed: false, isFileAction: true) != nil else { return false }
         var fields = Self.progressColors(presentation)
         let extra: [String: Field] = [
             "kind": .string(Kind.file.rawValue),
@@ -413,7 +414,7 @@ struct ChatLoomDrawnAudio {
             "nm": .string(live?.fileName(stableId: stableId, name: name, key: "\(fileName.hashValue):\(ChatLoomTextBubble.color(presentation.text))", color: item.presentation.chat.backgroundColor(item.isIncoming, item.renderType == .bubble), scale: item.presentation.scaleFactor) ?? ""),
             "nx": .number(nameFrame.minX), "ny": .number(nameFrame.minY), "nw": .number(nameFrame.width), "nh": .number(nameFrame.height),
             "ax": .number(action.x), "ay": .number(action.y),
-            "fd": .text(slotPrefix + "fd"), "ff": .text(slotPrefix + "ff"),
+            "fd": .text(slotPrefix + "fd"), "ff": .text(slotPrefix + "ff"), "fs": .text(slotPrefix + "fs"),
             "gc": .string(ChatLoomTextBubble.color(presentation.grayText)),
             "thumbIcon": .image(playerPlayThumb),
             "tbg": .string(ChatLoomTextBubble.color(NSColor.blackTransparent)), "tfg": .string(ChatLoomTextBubble.color(.white))
@@ -424,7 +425,7 @@ struct ChatLoomDrawnAudio {
         mediaRegions.append((hasThumb ? .thumb : .button, primary))
         if hasThumb { thumbs.append((message.id, primary)) }
         mediaRegions.append((.name, nameFrame.offsetBy(dx: content.minX, dy: content.minY)))
-        mediaRegions.append((.action, CGRect(x: content.minX + action.x, y: content.minY + action.y, width: max(download.layoutSize.width, finder.layoutSize.width), height: download.layoutSize.height)))
+        mediaRegions.append((.action, CGRect(x: content.minX + action.x, y: content.minY + action.y, width: max(download.layoutSize.width, finder.layoutSize.width, save.layoutSize.width), height: download.layoutSize.height)))
         return true
     }
 

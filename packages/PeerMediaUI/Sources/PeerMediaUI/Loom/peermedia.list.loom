@@ -103,7 +103,13 @@ component MediaThumb(row) {
 component FileText(row) {
     ZStack(alignment: .topLeading) {
         Text(row.title ?? l10n("Media.UnknownFileName")).font("fileRowTitle").font(size: 13, weight: .medium).color(data.text).lineLimit(1).padding(top: 2)
-        if row.status == "local" && row.complete && canSave(row) {
+        if row.status == "local" && row.complete && canSave(row) && row.needsSave {
+            Text(l10n("Messages.File.State.Save")).font("fileRowFinder").font(size: 13).color(data.fileFinderLink)
+                .lineLimit(1).margin(top: data.fileCaptionTop ?? 23).id("save_\(row.id)").onTap {
+                    if data.selecting { peerMediaList.messageAction(row.id, "select") }
+                    else { peerMediaList.messageAction(row.id, "saveToFolder") }
+                }
+        } else if row.status == "local" && row.complete && canSave(row) {
             Text(l10n("Context.ShowInFinder")).font("fileRowFinder").font(size: 13).color(data.fileFinderLink)
                 .lineLimit(1).margin(top: data.fileCaptionTop ?? 23).id("finder_\(row.id)").onTap {
                     if data.selecting { peerMediaList.messageAction(row.id, "select") }
@@ -213,8 +219,8 @@ component MediaRow(row) {
     if row.kind == "file" {
         MediaRowBody(row: row)
             .accessibility(row.title ?? l10n("Media.UnknownFileName"), role: "button", value: fileSubtitle(row))
-            .accessibilityAction(row.status == "local" && row.complete && canSave(row) && !data.selecting ? l10n("Context.ShowInFinder") : "") {
-                if row.status == "local" && row.complete && canSave(row) && !data.selecting { peerMediaList.messageAction(row.id, "finder") }
+            .accessibilityAction(row.status == "local" && row.complete && canSave(row) && !data.selecting ? (row.needsSave ? l10n("Messages.File.State.Save") : l10n("Context.ShowInFinder")) : "") {
+                if row.status == "local" && row.complete && canSave(row) && !data.selecting { peerMediaList.messageAction(row.id, row.needsSave ? "saveToFolder" : "finder") }
             }
             .onAccessibilityPress {
                 if data.selecting { peerMediaList.messageAction(row.id, "select") }

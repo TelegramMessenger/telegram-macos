@@ -257,6 +257,37 @@ private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, 
     }
 }
 
+private var savingToDownloadFolder: Set<String> = []
+
+public func saveToDownloadFolder(_ file: TelegramMediaFile, messageId: MessageId?, account: Account, window: Window) {
+    assert(Thread.isMainThread)
+    guard lockdownFileRule(file, scope: .extended) != .never else {
+        explainLockdownFileBlock(for: window)
+        return
+    }
+    let resourceId = "\(account.id)|\(file.resource.id.stringRepresentation)"
+    guard savingToDownloadFolder.insert(resourceId).inserted else {
+        return
+    }
+    _ = (copyToDownloads(file, postbox: account.postbox) |> take(1) |> deliverOnMainQueue).start(next: { path in
+        savingToDownloadFolder.remove(resourceId)
+        guard path != nil else {
+            showModalText(for: window, text: L.unscoped.unknownError)
+            return
+        }
+        if let messageId = messageId {
+            let item = RecentDownloadItem(messageId: messageId, resourceId: file.resource.id.stringRepresentation, timestamp: Int32(Date().timeIntervalSince1970), isSeen: false)
+            _ = addRecentDownloadItem(postbox: account.postbox, item: item).start()
+        } else {
+            showModalText(for: window, text: L.messages.fileSavedToDownloadFolder, button: L.messages.fileStateLocal, callback: { _ in
+                showInFinder(file, account: account)
+            })
+        }
+    }, completed: {
+        savingToDownloadFolder.remove(resourceId)
+    })
+}
+
 public func showInFinder(_ file:TelegramMediaFile, account:Account)  {
     confirmLockdownFileExport(file, for: mainWindow) { confirmed in
         if confirmed {

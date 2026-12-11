@@ -127,7 +127,10 @@ SettingsScreen {
                 RowValue(text: data.folder).lineLimit(1).padding(leading: 16)
                 RowNext()
             }.onTap { dataStorage.selectFolder() }
+            RowSeparator()
+            SwitchRow(title: l10n("DataAndStorage.AutoSaveFiles"), on: data.autoSave, id: "autoSave").onTap { dataStorage.setAutoSave(!data.autoSave) }
         }
+        TableFooter(text: l10n("DataAndStorage.AutoSaveFiles.Desc"))
         SectionGap().frame(height: 16)
         TableHeader(text: l10n("DataAndStorage.Autoplay.Header"))
         Card {

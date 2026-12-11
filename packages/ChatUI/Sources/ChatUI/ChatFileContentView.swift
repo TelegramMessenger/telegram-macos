@@ -76,6 +76,10 @@ public class ChatFileContentView: ChatMediaContentView {
                 if let context = self?.context, let file = self?.media as? TelegramMediaFile {
                     showInFinder(file, account: context.account)
                 }
+            } else if let link = link as? String, link.hasSuffix("save") {
+                if let context = self?.context, let file = self?.media as? TelegramMediaFile, self?.saveActionFileId == file.fileId, (self?.parameters as? ChatFileLayoutParameters)?.isCopyProtected == false {
+                    saveToDownloadFolder(file, messageId: self?.parent?.id, account: context.account, window: context.window)
+                }
             }
         }
     }
@@ -239,7 +243,9 @@ public class ChatFileContentView: ChatMediaContentView {
         return max(0, frame.height - (isHasThumb ? 70 : 40))
     }
     
-    public func actionLayout(status:MediaResourceStatus, archiveStatus: ArchiveStatus?, file:TelegramMediaFile, presentation: ChatMediaPresentation, paremeters: ChatFileLayoutParameters?) -> TextViewLayout? {
+    private var saveActionFileId: MediaId?
+
+    public func actionLayout(status:MediaResourceStatus, archiveStatus: ArchiveStatus?, needsManualSave: Bool, file:TelegramMediaFile, presentation: ChatMediaPresentation, paremeters: ChatFileLayoutParameters?) -> TextViewLayout? {
         let attr:NSMutableAttributedString = NSMutableAttributedString()
         if let archiveStatus = archiveStatus {
             switch archiveStatus {
@@ -311,7 +317,7 @@ public class ChatFileContentView: ChatMediaContentView {
                 layout.measure()
                 return layout
             }
-            return paremeters?.finderLayout
+            return needsManualSave ? paremeters?.saveLayout : paremeters?.finderLayout
         case .Remote:
             return paremeters?.downloadLayout
         }
@@ -420,13 +426,15 @@ public class ChatFileContentView: ChatMediaContentView {
         }
                 
         if let updatedStatusSignal = updatedStatusSignal {
-            self.statusDisposable.set((updatedStatusSignal |> deliverOnMainQueue).start(next: { [weak self, weak file] status, archiveStatus in
+            self.statusDisposable.set((combineLatest(updatedStatusSignal, fileNeedsManualSave(file, postbox: context.account.postbox)) |> deliverOnMainQueue).start(next: { [weak self, weak file] value, needsManualSave in
                 guard let `self` = self, let file = file else { return }
+                let (status, archiveStatus) = value
                 self.fetchStatus = status
 
                 let animateStatus = self.statusChangeIsAnimatable
                 
-                let layout = self.actionLayout(status: status, archiveStatus: archiveStatus, file: file, presentation: presentation, paremeters: parameters)
+                let layout = self.actionLayout(status: status, archiveStatus: archiveStatus, needsManualSave: needsManualSave, file: file, presentation: presentation, paremeters: parameters)
+                self.saveActionFileId = layout != nil && layout === parameters?.saveLayout ? file.fileId : nil
                 if !self.actionText.isEqual(to: layout) {
                     layout?.interactions = self.actionInteractions
                     self.actionText.update(layout)

@@ -297,6 +297,11 @@ extension ChatLoomDrawnRichActions {
             guard let layout = layout as? WPMediaLayout, let file = layout.media as? TelegramMediaFile else { return false }
             open(file, parent: layout.parent, parameters: layout.parameters, context: layout.context)
             return true
+        case "webpage:save":
+            guard let layout = layout as? WPMediaLayout, let file = layout.media as? TelegramMediaFile,
+                  let parameters = layout.parameters as? ChatFileLayoutParameters, !parameters.isCopyProtected else { return false }
+            saveToDownloadFolder(file, messageId: layout.parent.id, account: layout.context.account, window: layout.context.window)
+            return true
         case "webpage:media":
             if let layout = layout as? WPMediaLayout {
                 return webMedia(layout, morph: morph)

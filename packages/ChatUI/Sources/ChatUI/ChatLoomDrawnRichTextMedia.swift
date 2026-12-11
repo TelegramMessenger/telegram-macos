@@ -130,11 +130,11 @@ extension ChatLoomDrawnRichText {
         let nameSource = ChatLoomDrawnWebpageMedia.textNodeName(name, token: token)
         guard chrome.element(.source(id + ".name", nameSource, nameFrame, mode: "stretch")) else { return false }
         guard ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: parent, slot: "rt\(index)",
-                                                   rect: rect, top: top, id: id, approximate: true, to: &chrome) else { return false }
+                                                   rect: rect, top: top, id: id, approximate: true, canSave: true, to: &chrome) else { return false }
         chrome.anchor("richtext:file:\(index)", rect)
-        if !parameters.isCopyProtected, let action = chrome.extras.parts.last, action.suffix == id + ".af" {
+        if !parameters.isCopyProtected, let action = chrome.extras.parts.last, action.suffix == id + ".af" || action.suffix == id + ".as" {
             let label = action.text
-            chrome.anchor("richtext:finder:\(index)", CGRect(origin: label.origin, size: label.drawingSize))
+            chrome.anchor("richtext:\(action.suffix == id + ".as" ? "save" : "finder"):\(index)", CGRect(origin: label.origin, size: label.drawingSize))
         }
         return true
     }
@@ -145,11 +145,16 @@ extension ChatLoomDrawnRichText {
             ChatLoomDrawnRichTextSlides.reveal(index, in: item)
             return true
         }
-        let isFile = action == "file" || action == "finder"
+        let isFile = action == "file" || action == "finder" || action == "save"
         guard let (parent, parameters) = mediaConfig(item)(media.media, .zero, index, isFile) else { return false }
         if action == "finder", let file = media.media as? TelegramMediaFile, let parameters = parameters as? ChatFileLayoutParameters,
            !parameters.isCopyProtected, lockdownFileRule(file) == .allow {
             showInFinder(file, account: item.context.account)
+            return true
+        }
+        if action == "save", let file = media.media as? TelegramMediaFile, let parameters = parameters as? ChatFileLayoutParameters,
+           !parameters.isCopyProtected {
+            saveToDownloadFolder(file, messageId: parent.id, account: item.context.account, window: item.context.window)
             return true
         }
         if action == "transfer", let image = media.media as? TelegramMediaImage,

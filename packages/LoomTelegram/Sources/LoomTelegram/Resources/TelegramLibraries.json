@@ -3112,7 +3112,7 @@
     "name": "dataStorage",
     "summary": "The Data and Storage settings page of the current account.",
     "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, storage and network (formatted usage, empty under 1 MB or while counting), autoDownload, photo, video and file (records with privateChats, groups and channels flags and a formatted size limit or empty string), resetEnabled (the auto-download settings differ from the defaults), folder (the download folder path), autoplayGifs, autoplayVideos, proxy (disabled, socks5, mtp or web), canSensitive and sensitive (18+ content), exportTitle and exportInfo (the full export row). Also turns 18+ content on when an external age verification finishes."},
+      {"name": "state","kind": "source","access": "app","summary": "Source: a record with ready, storage and network (formatted usage, empty under 1 MB or while counting), autoDownload, photo, video and file (records with privateChats, groups and channels flags and a formatted size limit or empty string), resetEnabled (the auto-download settings differ from the defaults), folder (the download folder path), autoSave (downloaded files are copied to the download folder), autoplayGifs, autoplayVideos, proxy (disabled, socks5, mtp or web), canSensitive and sensitive (18+ content), exportTitle and exportInfo (the full export row). Also turns 18+ content on when an external age verification finishes."},
       {"name": "speech","kind": "source","access": "app","summary": "Watches the on-device speech catalog, download status and voice transcription preference for this account."},
       {"name": "refreshSpeech","kind": "action","access": "app","summary": "Refreshes the on-device speech model catalog."},
       {"name": "setSpeechAutoDetect","parameters": ["on"],"parameterTypes": ["bool"],"kind": "action","access": "app","summary": "Sets automatic speech language detection."},
@@ -3126,6 +3126,7 @@
       {"name": "setAutoDownload","parameters": ["on"],"kind": "action","access": "app","summary": "Turns automatic media download on or off."},
       {"name": "reset","kind": "action","access": "app","summary": "Restores the default auto-download settings. Ask the user first with ui.confirm."},
       {"name": "selectFolder","kind": "action","access": "app","summary": "Asks for a new download folder in an open panel and saves it."},
+      {"name": "setAutoSave","parameters": ["on"],"kind": "action","access": "app","summary": "Sets whether downloaded files are copied to the download folder. When off, files stay in the media cache, open in Quick Look from a temporary copy and show a Save action."},
       {"name": "setAutoplayGifs","parameters": ["on"],"kind": "action","access": "app","summary": "Turns autoplay of GIFs on or off."},
       {"name": "setAutoplayVideos","parameters": ["on"],"kind": "action","access": "app","summary": "Turns autoplay of videos on or off."},
       {"name": "setSensitive","parameters": ["on"],"kind": "action","access": "app","summary": "Shows or hides 18+ content; turning it on asks for age confirmation or verification first, as the server requires."}
@@ -4248,7 +4249,7 @@
       {"name": "openLink","parameters": ["id","url"],"kind": "action","access": "app","summary": "Executes a Telegram or email link belonging to the row through the chat's link handlers."},
       {"name": "instant","parameters": ["id"],"kind": "action","access": "app","summary": "Opens the cached Instant View attached to the row when its preview supports Instant View."},
       {"name": "copyLink","parameters": ["id","url"],"kind": "action","access": "app","summary": "Copies the displayed address of a link that belongs to the current row."},
-      {"name": "messageAction","parameters": ["id","action"],"kind": "action","access": "app","summary": "Runs the named action on the current row: save, finder, select, forward, goto or delete. Rechecks chat permissions before applying an action."}
+      {"name": "messageAction","parameters": ["id","action"],"kind": "action","access": "app","summary": "Runs the named action on the current row: save (Save As), saveToFolder (copy to the download folder), finder, select, forward, goto or delete. Rechecks chat permissions before applying an action."}
     ]
   },
   {

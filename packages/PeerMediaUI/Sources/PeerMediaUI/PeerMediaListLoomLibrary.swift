@@ -100,6 +100,7 @@ private final class PeerMediaListSource {
         let fetch = MetaDisposable()
         var status: MediaResourceStatus?
         var complete = false
+        var needsSave = false
         var videoPath: String?
         var autoRequested = false
 
@@ -291,10 +292,12 @@ private final class PeerMediaListSource {
                     }
             }
             let data = context.account.postbox.mediaBox.resourceData(file.resource)
-            resource.observation.set((combineLatest(status, data) |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, data in
+            let needsSave = fileNeedsManualSave(file, postbox: context.account.postbox)
+            resource.observation.set((combineLatest(status, data, needsSave) |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, data, needsSave in
                 guard let self, let resource else { return }
                 resource.status = status
                 resource.complete = data.complete
+                resource.needsSave = needsSave
                 resource.videoPath = file.isInstantVideo && data.complete ? data.storagePath : nil
                 schedulePublish()
             }))
@@ -342,6 +345,7 @@ private final class PeerMediaListSource {
             entries: entries,
             status: { self.resources[$0]?.status },
             complete: { self.resources[$0]?.complete == true },
+            needsSave: { self.resources[$0]?.needsSave == true },
             hasVideo: { self.resources[$0]?.videoPath != nil },
             onStage: onStage,
             interface: interaction,
@@ -446,10 +450,12 @@ private final class PeerMediaListSource {
     func messageAction(_ key: String, action: String) {
         guard let message = rows[key] else { return }
         switch action {
-        case "save", "finder":
+        case "save", "finder", "saveToFolder":
             guard !presentation.copyProtected(message, interface: interaction), let file = message.anyMedia as? TelegramMediaFile else { return }
             if action == "save" { saveAs(file, context: context, message: message) }
-            else if resources[key]?.complete == true { showInFinder(file, account: context.account) }
+            else if resources[key]?.complete != true { return }
+            else if action == "saveToFolder" { saveToDownloadFolder(file, messageId: message.id, account: context.account, window: context.window) }
+            else { showInFinder(file, account: context.account) }
         case "select":
             interaction.toggleSelectedMessage(message.id)
         case "forward":

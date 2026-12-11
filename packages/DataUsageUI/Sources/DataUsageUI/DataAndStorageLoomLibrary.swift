@@ -82,8 +82,9 @@ enum DataAndStorageLoomLibrary {
             "photo": categoryRecord(categories.photo, kind: .photo),
             "video": categoryRecord(categories.video, kind: .video),
             "file": categoryRecord(categories.files, kind: .file),
-            "resetEnabled": .bool(settings != AutomaticMediaDownloadSettings.defaultSettings),
+            "resetEnabled": .bool(settings != AutomaticMediaDownloadSettings.defaultSettings.withUpdatedSaveFilesToDownloadFolder(settings.saveFilesToDownloadFolder)),
             "folder": .string(settings.downloadFolder),
+            "autoSave": .bool(settings.saveFilesToDownloadFolder),
             "autoplayGifs": .bool(autoplay.gifs),
             "autoplayVideos": .bool(autoplay.videos),
             "proxy": .string(proxyKind(proxy)),
@@ -222,12 +223,16 @@ enum DataAndStorageLoomLibrary {
             updateSettings { $0.withUpdatedAutomaticDownload(enabled) }
         }
         libraries.implementAction("dataStorage.reset") { _, _ in
-            updateSettings { _ in AutomaticMediaDownloadSettings.defaultSettings }
+            updateSettings { AutomaticMediaDownloadSettings.defaultSettings.withUpdatedSaveFilesToDownloadFolder($0.saveFilesToDownloadFolder) }
         }
         libraries.implementAction("dataStorage.selectFolder") { _, _ in
             FeatureFilePanelsHooks.selectFolder(for: context.window, completion: { path in
                 updateSettings { $0.withUpdatedDownloadFolder(path) }
             })
+        }
+        libraries.implementAction("dataStorage.setAutoSave") { args, _ in
+            let enabled = args.first?.isTruthy ?? false
+            updateSettings { $0.withUpdatedSaveFilesToDownloadFolder(enabled) }
         }
         libraries.implementAction("dataStorage.setAutoplayGifs") { args, _ in
             let enable = args.first?.isTruthy ?? false

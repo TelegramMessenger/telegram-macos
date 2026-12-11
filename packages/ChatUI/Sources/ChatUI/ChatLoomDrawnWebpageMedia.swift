@@ -776,6 +776,11 @@ enum ChatLoomDrawnWebpageMedia {
             guard addVoice(file, parameters: parameters, layout: layout, rect: rect, token: token, to: &chrome) else { return false }
         case let .document(file, parameters):
             guard addDocument(file, parameters: parameters, layout: layout, rect: rect, token: token, to: &chrome) else { return false }
+            chrome.anchor("webpage:media", rect)
+            if !parameters.isCopyProtected, let action = chrome.extras.parts.last(where: { $0.suffix == "wpFile.as" }) {
+                chrome.anchor("webpage:save", CGRect(origin: action.text.origin, size: action.text.drawingSize))
+            }
+            return true
         case let .music(file, parameters):
             guard addMusic(file, parameters: parameters, parent: layout.parent, account: account, rect: rect,
                            token: token, slot: "wp", id: "wpMusic", to: &chrome) else { return false }
@@ -816,7 +821,7 @@ enum ChatLoomDrawnWebpageMedia {
         guard ChatLoomDrawnChrome.valid(nameFrame),
               chrome.element(.source("wpFileName", textNodeName(name, token: "fname:\(token)"), nameFrame, mode: "stretch")) else { return false }
         return ChatLoomDrawnRichMediaStatus.addFile(file, parameters: parameters, message: layout.parent, slot: "wp", rect: rect, top: top, id: "wpFile",
-                                                    approximate: layout.approximateSynchronousValue, to: &chrome)
+                                                    approximate: layout.approximateSynchronousValue, canSave: true, to: &chrome)
     }
 
     static func addMusic(_ file: TelegramMediaFile, parameters: ChatMediaMusicLayoutParameters, parent: Message, account: Account, rect: CGRect,

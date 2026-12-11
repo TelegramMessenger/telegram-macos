@@ -1652,6 +1652,9 @@ final class ChatLoomDrawnRowNative {
         var entries: [String: Value] = [:]
         var handlers: [Int: [NSAccessibilityCustomAction]] = [:]
         let voiceOver = ChatLoomDrawnRowInteraction.assistiveTechnologyRunning
+        if voiceOver, let owner = host.drawnOwner {
+            ChatLoomDrawnAudioLive.live(for: owner)?.fileActionsChanged = { [weak self] in self?.scheduleRefresh() }
+        }
         let keys = refreshKeys(host, voiceOver: voiceOver)
         #if DEBUG || LOOM_BENCH
         ChatHistoryUpdateProbe.add(.refreshVisits, keys.count)

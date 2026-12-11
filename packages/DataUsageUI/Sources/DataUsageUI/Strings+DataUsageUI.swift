@@ -25,6 +25,8 @@ enum L {
     }
 
     enum dataAndStorage {
+        static var autoSaveFiles: String { Localization.translate(key: "DataAndStorage.AutoSaveFiles", hash: 0x2ffa2f61c9954cbf) }
+        static var autoSaveFilesDesc: String { Localization.translate(key: "DataAndStorage.AutoSaveFiles.Desc", hash: 0xb1a4aacd0a55c04b) }
         static var automaticDownload: String { Localization.translate(key: "DataAndStorage.AutomaticDownload", hash: 0x1bff3392a0e7a380) }
         static var automaticDownloadFiles: String { Localization.translate(key: "DataAndStorage.AutomaticDownload.Files", hash: 0xa61332d8ddd78bdd) }
         static var automaticDownloadHeader: String { Localization.translate(key: "DataAndStorage.AutomaticDownload.Header", hash: 0x59fe85ecf657f63b) }
