@@ -445,10 +445,10 @@ final class ChatInputDocumentLoomTests: XCTestCase {
     func testLayoutConvertsLegacyContainerAndFieldFormulas() {
         XCTAssertEqual(ChatInputDocumentLayout.container(NSRect(x: 62, y: 12, width: 464, height: 40), height: 120), NSRect(x: 62, y: 68, width: 464, height: 40))
         XCTAssertEqual(ChatInputDocumentLayout.field(NSRect(x: 12, y: 0, width: 400, height: 40), in: NSRect(x: 62, y: 12, width: 464, height: 40), height: 120), NSRect(x: 74, y: 68, width: 400, height: 40))
-        let collapsed = ChatInputDocumentLayout.attachButtons(NSRect(x: 12, y: 12, width: 40, height: 40), height: 120, ai: false)
+        let collapsed = ChatInputDocumentLayout.attachButtons(NSRect(x: 12, y: 12, width: 40, height: 40), height: 120, expanded: false)
         XCTAssertEqual(collapsed.attach, NSRect(x: 12, y: 68, width: 40, height: 40))
-        XCTAssertNil(collapsed.ai)
-        let expanded = ChatInputDocumentLayout.attachButtons(NSRect(x: 12, y: 12, width: 40, height: ChatInputAttachMenu.expandedHeight), height: 120, ai: true)
+        XCTAssertEqual(collapsed.ai, collapsed.attach)
+        let expanded = ChatInputDocumentLayout.attachButtons(NSRect(x: 12, y: 12, width: 40, height: ChatInputAttachMenu.expandedHeight), height: 120, expanded: true)
         XCTAssertEqual(expanded.attach, NSRect(x: 12, y: 68, width: 40, height: 40))
         XCTAssertEqual(expanded.ai, NSRect(x: 12, y: 120 - 12 - ChatInputAttachMenu.expandedHeight, width: 40, height: 40))
     }
@@ -485,6 +485,31 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         ]
         for input in inputs {
             assertSame(ChatInputDocumentLayout.root(input), try XCTUnwrap(layout.frames(input)))
+        }
+    }
+
+    func testNativeEditorAndHistoryFollowTheResolvedField() throws {
+        UITestBootstrap.install()
+        let root = NSView(frame: NSMakeRect(0, 0, 600, 80))
+        let field = ChatInputDocumentFieldHost(frame: .zero)
+        let editor = UITextView(frame: .zero)
+        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let host = try XCTUnwrap(ChatInputDocumentHost(environment: environment, root: root, textView: editor, fieldHost: field))
+        root.addSubview(host.view)
+        let layout = ChatInputRootLoomLayout(document: host.screen.document, trust: host.screen.trust)
+        for (inset, height, history): (CGFloat, CGFloat, CGFloat) in [(12, 40, 60), (8, 36, 52)] {
+            var input = rootInput(contentHeight: height)
+            input.inputBottomInset = inset
+            input.edge = inset
+            input.attachSize = NSSize(width: height, height: height)
+            let resolved = try XCTUnwrap(layout.frames(input))
+            let target = ChatInputDocumentLayout.container(resolved.field, height: root.bounds.height)
+            host.place(["field": ChatInputDocumentPlacement(frame: target)], order: ["field"], transition: .immediate)
+            let element = try XCTUnwrap(host.view.element(id: "chat.input.text"))
+            XCTAssertTrue(host.view.nativeView(for: element) === field)
+            XCTAssertTrue(editor.isDescendant(of: field))
+            XCTAssertEqual(field.frame, target)
+            XCTAssertEqual(ChatHistoryBottomRowItem.bottomInset(showsInput: true, inputTop: root.bounds.height - field.frame.minY), history)
         }
     }
 
@@ -999,7 +1024,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         XCTAssertEqual(shown["text"]?.frame, field.text.offsetBy(dx: fieldRect.minX, dy: fieldRect.minY))
         XCTAssertEqual(shown["text"]?.clip, fieldRect)
         XCTAssertEqual(shown["accessory"]?.opacity, 0)
-        XCTAssertEqual(shown["attach"]?.frame, ChatInputDocumentLayout.attachButtons(root.attach.offsetBy(dx: root.content.minX, dy: root.content.minY), height: size.height, ai: false).attach)
+        XCTAssertEqual(shown["attach"]?.frame, ChatInputDocumentLayout.attachButtons(root.attach.offsetBy(dx: root.content.minX, dy: root.content.minY), height: size.height, expanded: false).attach)
         XCTAssertEqual(shown["send"]?.start, ChatInputDocumentLayout.container(root.send.offsetBy(dx: -8, dy: 0), height: size.height))
         XCTAssertEqual(shown["keyboard"]?.radius, 16)
         XCTAssertNotNil(shown["ai"])

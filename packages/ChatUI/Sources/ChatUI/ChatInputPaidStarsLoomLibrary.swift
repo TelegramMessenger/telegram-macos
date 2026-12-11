@@ -8,12 +8,12 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 
-final class ChatInputPaidStarsLoomHost {
+final class ChatInputPaidStarsLoomHost: LoomNativeControl {
     private final class Actions {
         var send: (() -> Void)?
     }
 
-    let screen: ChatInputPartScreen
+    private let screen: LoomEmbeddedScreen
     private let images: ChatLoomSingleImage
     private let actions: Actions
     private var last: Value
@@ -25,7 +25,10 @@ final class ChatInputPaidStarsLoomHost {
         set { actions.send = newValue }
     }
 
-    private let label: String
+    var followsAncestorOpacity: Bool { true }
+    var followsAncestorMotion: Bool { true }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 
     init?(context: any AccountContextProtocol, price: Int64, theme: TelegramPresentationTheme, text: TextViewLayout, size: NSSize, label: String = "") {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
@@ -38,11 +41,10 @@ final class ChatInputPaidStarsLoomHost {
         }
         let record = Self.record(price: price, theme: theme, text: text, size: size, label: label)
         let frame = NSRect(origin: .zero, size: size)
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.paidstars", bundle: .module), environment: environment, account: nil, frame: frame, state: ["p": record], libraries: libraries, images: images) else { return nil }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.input.paidstars", bundle: .module), environment: environment, account: nil, frame: frame, state: ["p": record], libraries: libraries, images: images) else { return nil }
         self.screen = screen
         self.images = images
         self.actions = actions
-        self.label = label
         last = record
     }
 
@@ -64,7 +66,7 @@ final class ChatInputPaidStarsLoomHost {
         ]))
     }
 
-    func update(price: Int64, theme: TelegramPresentationTheme, text: TextViewLayout, size: NSSize, animated: Bool) {
+    func update(price: Int64, theme: TelegramPresentationTheme, text: TextViewLayout, size: NSSize, label: String = "", animated: Bool) {
         images.image = theme.icons.chat_input_star
         let value = Self.record(price: price, theme: theme, text: text, size: size, label: label)
         guard value != last else { return }

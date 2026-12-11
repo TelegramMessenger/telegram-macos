@@ -11,7 +11,6 @@ final class ChatInputSendLoomImages: LoomImageSource {
     var done: CGImage?
     var stop: CGImage?
     var cancel: CGImage?
-    var star: CGImage?
     var dictation: CGImage?
 
     func handles(_ name: String) -> Bool {
@@ -27,8 +26,6 @@ final class ChatInputSendLoomImages: LoomImageSource {
             update(stop, false)
         } else if name.hasPrefix("chatCluster:cancel:") {
             update(cancel, false)
-        } else if name.hasPrefix("chatCluster:star:") {
-            update(star, false)
         } else if name.hasPrefix("chatCluster:dict:") {
             update(dictation, false)
         } else {
@@ -467,7 +464,6 @@ final class ChatInputSendClusterLoomHost {
         "lCancel": .string(""),
         "lProgress": .string(""),
         "vProgress": .string(""),
-        "lPaid": .string(""),
         "pgc": .string("grayIcon"),
         "wave": .record(LoomRecord([
             "on": .bool(false), "fade": .bool(false), "ad": .double(0), "bars": .list([]),
@@ -498,12 +494,12 @@ final class ChatInputSendClusterLoomHost {
     private(set) var send: ChatInputSendClusterSendPart?
     var placesView = true
 
-    convenience init?(context: any AccountContextProtocol, size: NSSize, libraries: LoomLibraries? = nil) {
+    convenience init?(context: any AccountContextProtocol, size: NSSize, libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        self.init(environment: environment, size: size, libraries: libraries)
+        self.init(environment: environment, size: size, libraries: libraries, media: media)
     }
 
-    init?(environment: LoomUIEnvironment, size: NSSize, libraries: LoomLibraries? = nil) {
+    init?(environment: LoomUIEnvironment, size: NSSize, libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil) {
         let images = ChatInputSendLoomImages()
         let parts = Part.allCases.map(Self.defaults)
         let applied = Self.slotted.map { Value.record(parts[$0.rawValue]) }
@@ -513,7 +509,7 @@ final class ChatInputSendClusterLoomHost {
         for (index, part) in Self.slotted.enumerated() {
             state[Self.slot(part)] = applied[index]
         }
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.sendcluster", bundle: .module), environment: environment, account: nil, frame: frame, state: state, libraries: libraries, images: images) else { return nil }
+        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.sendcluster", bundle: .module), environment: environment, account: nil, frame: frame, state: state, libraries: libraries, images: images, media: media) else { return nil }
         self.screen = screen
         self.images = images
         self.parts = parts
@@ -584,17 +580,6 @@ final class ChatInputSendClusterLoomHost {
             fields["boost"] = .bool(false)
             fields["tint"] = .list([])
         case .paid:
-            fields["price"] = .string("")
-            fields["icon"] = .string("")
-            fields["iconW"] = .double(0)
-            fields["iconH"] = .double(0)
-            fields["iconX"] = .double(0)
-            fields["iconY"] = .double(0)
-            fields["textX"] = .double(0)
-            fields["textY"] = .double(0)
-            fields["pw"] = .double(40)
-            fields["bg"] = .string("accent")
-            fields["fg"] = .string("accentText")
             fields["shown"] = .bool(false)
         case .send, .progress:
             break
@@ -819,10 +804,6 @@ final class ChatInputSendClusterLoomHost {
             "boost": .bool(true),
             "tint": .list([.double(Double(rgb.redComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.blueComponent)), .double(Double(rgb.alphaComponent))]),
         ])
-    }
-
-    func paid(_ fields: [String: Value]) {
-        set(.paid, fields)
     }
 
     func paidShown(_ shown: Bool) {

@@ -15,7 +15,6 @@ import "./chat.input.iconbutton.view.loom"
 import "./chat.input.botmenu.view.loom"
 import "./chat.input.icon.view.loom"
 import "./chat.input.recordmode.view.loom"
-import "./chat.input.paidstars.view.loom"
 import "./chat.input.send.view.loom"
 import "./chat.input.sendcluster.view.loom"
 import "./chat.input.slowmode.view.loom"
@@ -37,7 +36,7 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-state g = ["w": 0, "keyboardShown": false, "bottomHeight": 0, "contentHeight": 40, "edge": 12, "gap": 10, "inputBottomInset": 12, "glassBottomMargin": 12, "keyboardInset": 3, "keyboardSide": 13, "hasBotMenu": false, "botW": 0, "botH": 0, "botPillX": 0, "botPillY": 0, "botPillW": 0, "botPillH": 0, "attachW": 40, "attachH": 40, "hasChips": false, "inField": false, "sendW": 40, "sendH": 40, "fieldInset": 4, "fieldH": 32, "chipsH": 40]
+state g = ["w": 0, "keyboardShown": false, "bottomHeight": 0, "contentHeight": 40, "edge": 12, "gap": 10, "inputBottomInset": 12, "messageGap": 8, "glassBottomMargin": 12, "keyboardInset": 3, "keyboardSide": 13, "hasBotMenu": false, "botW": 0, "botH": 0, "botPillX": 0, "botPillY": 0, "botPillW": 0, "botPillH": 0, "attachW": 40, "attachH": 40, "hasChips": false, "inField": false, "sendW": 40, "sendH": 40, "fieldInset": 4, "fieldH": 32, "chipsH": 40]
 
 state doc = ["on": false, "w": 0, "h": 0]
 state parts = []
@@ -146,9 +145,6 @@ component ChatInputDocumentPart(p) {
         }
         if p.kind == "recordmode" {
             ChatInputRecordModePart(key: p.key, st: p.st)
-        }
-        if p.kind == "paidstars" {
-            ChatInputPaidStarsPart(key: p.key, st: p.st)
         }
         if p.kind == "send" {
             ChatInputSendPart(key: p.key, st: p.st)

@@ -100,10 +100,6 @@ final class ChatInputDocumentTextControl: LoomNativeTextInput {
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
     }
 
-    func frame(for rect: CGRect) -> CGRect {
-        host.frame.isEmpty ? rect : host.frame
-    }
-
     func shake() {
     }
 }

@@ -1,6 +1,7 @@
 import Cocoa
 import InputDataUI
 import LoomCore
+import LoomUI
 
 final class ChatLoomSlotLayout {
     private final class ZeroTextMeasurer: TextMeasurer {
@@ -13,33 +14,45 @@ final class ChatLoomSlotLayout {
         }
     }
 
-    private static var documents: [String: Document] = [:]
-    private static var reportedFailures: Set<String> = []
-
-    private let runtime: LoomRuntime
+    private var runtime: LoomRuntime
+    private var overrideSubscription: LoomOverrideWatcher.Subscription?
+    #if DEBUG
+    private var checkoutSubscription: LoomLiveRevisions.Subscription?
+    #endif
+    var onChange: (() -> Void)?
     private let engine: LayoutEngine
     private var slots: [String: NSRect] = [:]
 
-    init?(screenID: String, logFailure: Bool = false) {
-        guard let document = Self.load(screenID: screenID, logFailure: logFailure) else { return nil }
-        runtime = LoomRuntime(document: document, trust: .app)
+    init(document: Document, trust: LoomTrust) {
+        runtime = LoomRuntime(document: document, trust: trust)
         engine = LayoutEngine(measurer: ZeroTextMeasurer())
     }
 
-    private static func load(screenID: String, logFailure: Bool) -> Document? {
-        if let cached = documents[screenID] {
-            return cached
+    convenience init?(screenID: String, environment: LoomUIEnvironment? = nil) {
+        let source = LoomScreenSource.bundled(id: screenID, bundle: .module)
+        let resolver = environment?.resolver
+        func load() throws -> (document: Document, trust: LoomTrust) {
+            let bundled = try source.bundledDocument()
+            guard let resolver else { return (bundled, .app) }
+            let (document, origin) = resolver.resolve(id: screenID, bundled: bundled)
+            if case .override = origin { return (document, resolver.documentTrust) }
+            return (bundled, .app)
         }
-        do {
-            let document = try LoomScreenSource.bundled(id: screenID, bundle: .module).bundledDocument()
-            documents[screenID] = document
-            return document
-        } catch {
-            if logFailure && reportedFailures.insert(screenID).inserted {
-                NSLog("Loom screen %@ failed to load: %@", screenID, String(describing: error))
+        guard let resolved = try? load() else { return nil }
+        self.init(document: resolved.document, trust: resolved.trust)
+        let reload = { [weak self] in
+            guard let self, let resolved = try? load(), resolved.document != runtime.document || resolved.trust != runtime.trust else { return }
+            runtime = LoomRuntime(document: resolved.document, trust: resolved.trust)
+            onChange?()
+        }
+        if let directory = resolver?.directory {
+            overrideSubscription = LoomOverrideWatcher.shared(directory).subscribe(id: screenID) {
+                DispatchQueue.main.async(execute: reload)
             }
-            return nil
         }
+        #if DEBUG
+        checkoutSubscription = LoomScreenSource.liveDocuments?.revisions.subscribe(id: screenID, reload)
+        #endif
     }
 
     func resolve<T>(input: Value, size: CGSize, extract: ([String: NSRect]) -> T?) -> T? {

@@ -34,6 +34,7 @@ final class ChatScreenLoomHost {
     private let images: ChatScreenWallpaperImages
     private var geometry: Geometry
     private var wallpaper: ChatScreenWallpaper
+    var onSlotChange: (() -> Void)?
     private var mode: TableBackgroundMode?
     private var pushed: (layout: Value, wallpaper: Value)?
 
@@ -64,6 +65,16 @@ final class ChatScreenLoomHost {
         view.addSubview(screen.view)
         view.loomView = screen.view
         ensureSlots()
+        var runtime = ObjectIdentifier(screen.view.runtime)
+        screen.view.onUpdate = { [weak self] _ in
+            guard let self else { return }
+            let current = ObjectIdentifier(self.screen.view.runtime)
+            if runtime != current {
+                runtime = current
+                self.ensureSlots()
+                self.onSlotChange?()
+            }
+        }
     }
 
     var headerSlot: View? {

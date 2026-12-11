@@ -269,6 +269,8 @@ final class ChatSearchController {
         from.label = L.voiceOver.chatSearchByMember
 
         if let view = ChatHeaderLoomPanels.makeSearchRow(chatInteraction, document: document) {
+            searchView.frame = view.fieldSlot.bounds
+            searchView.autoresizingMask = [.width, .height]
             view.fieldSlot.addSubview(searchView)
             view.handlers = [
                 .previousSearchResult: { [weak self] in self?.prevAction() },
@@ -355,8 +357,6 @@ final class ChatSearchController {
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition, countAnimation: ChatSearchCountAnimation = .none) {
         width = size.width
         rowLoom?.frame = NSMakeRect(0, 0, size.width, 40)
-        searchView.frame = NSMakeRect(0, 0, searchWidth, 30)
-        searchView.updateLayout(size: searchView.frame.size, transition: transition)
         tagsLoom?.frame = NSMakeRect(12, 35, max(0, size.width - 24), 40)
         tagsLoom?.updateLayout(size: NSMakeSize(max(0, size.width - 24), 40), transition: transition)
         pushRow(countAnimation: countAnimation)
@@ -502,7 +502,6 @@ final class ChatSearchController {
             from.hidden = !fromAbility(chatInteraction.chatLocation)
             calendar.hidden = !calendarAbility
             pushRow()
-            searchView.change(size: NSMakeSize(searchWidth, searchView.frame.height), animated: animated)
             if (peer.isSupergroup || peer.isGroup) && chatInteraction.mode == .history {
                 inputInteraction.update(animated: animated, { state in
                     state.updatedInputQueryResult { previousResult in
@@ -551,7 +550,6 @@ final class ChatSearchController {
             closeCalendarPopover()
             calendar.hidden = true
             pushRow()
-            searchView.change(size: NSMakeSize(searchWidth, searchView.frame.height), animated: animated)
             if complete {
                 inputInteraction.update(animated: animated, { state in
                     state.updatedInputQueryResult { _ in
@@ -592,7 +590,6 @@ final class ChatSearchController {
             closeCalendarPopover()
             calendar.hidden = true
             pushRow()
-            searchView.change(size: NSMakeSize(searchWidth, searchView.frame.height), animated: animated)
             inputInteraction.update(animated: animated, { state in
                 state.updatedInputQueryResult { _ in
                     let result = state.searchState.responder ? state.messages : ([], nil)

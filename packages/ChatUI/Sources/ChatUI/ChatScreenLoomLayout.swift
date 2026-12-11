@@ -1,4 +1,5 @@
 import Cocoa
+import InputDataUI
 import LoomCore
 
 final class ChatScreenLoomLayout {
@@ -85,9 +86,15 @@ final class ChatScreenLoomLayout {
     private let slotLayout: ChatLoomSlotLayout
     private var last: (input: Input, frames: Frames)?
 
-    init?() {
-        guard let slotLayout = ChatLoomSlotLayout(screenID: "chat.screen.layout") else { return nil }
+    var onChange: (() -> Void)?
+
+    init?(environment: LoomUIEnvironment? = nil) {
+        guard let slotLayout = ChatLoomSlotLayout(screenID: "chat.screen.layout", environment: environment) else { return nil }
         self.slotLayout = slotLayout
+        slotLayout.onChange = { [weak self] in
+            self?.last = nil
+            self?.onChange?()
+        }
     }
 
     func frames(_ input: Input) -> Frames? {

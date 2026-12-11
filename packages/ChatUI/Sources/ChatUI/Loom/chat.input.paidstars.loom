@@ -2,6 +2,7 @@ import ui
 import chatPaidStars
 import "./chat.input.paidstars.view.loom"
 
+meta sensitive = true
 meta background = "clear"
 
 meta acceptsFocus = false

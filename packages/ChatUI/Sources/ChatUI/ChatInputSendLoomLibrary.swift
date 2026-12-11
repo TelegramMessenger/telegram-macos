@@ -22,7 +22,7 @@ enum ChatInputSendLoomLibrary {
                 guard provider.state.isSendEnabled else { return }
                 ChatInputSendModel.activateSend(chatInteraction, dictating: provider.isDictating)
             case .paid:
-                ChatInputSendModel.activateSend(chatInteraction, dictating: provider.isDictating)
+                return
             case .voice:
                 provider.suppressDrag = false
                 guard ChatInputSendModel.toggleRecordMode(chatInteraction) else { return }

@@ -173,7 +173,14 @@ extension ChatControllerView {
     }
 
     func bottomInset(forInputHeight inputHeight: CGFloat) -> CGFloat {
-        return ChatHistoryBottomRowItem.bottomInset(showsInput: showsInput, inputOverlayHeight: max(0, inputHeight - ChatInputView.inputBottomInset) + actionChipsHeight)
+        let inputTop: CGFloat
+        if themeSelectorView == nil, let field = inputView.composerField, inputView.superview != nil {
+            let historyBottom = history.view.convert(history.view.bounds, to: self).maxY
+            inputTop = historyBottom - inputView.convert(field, to: self).minY
+        } else {
+            inputTop = max(52, inputHeight)
+        }
+        return ChatHistoryBottomRowItem.bottomInset(showsInput: showsInput, inputTop: inputTop + actionChipsHeight, gap: inputView.historyMessageGap)
     }
 
     var actionChipsHeight: CGFloat {
@@ -297,7 +304,6 @@ extension ChatControllerView {
         self.themeSelectorView = view
         placeSubview(view, in: .overlay)
         updateFrame(self.frame, transition: animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate)
-        self.inputHeightChanged?(view.frame.height)
     }
 
     func hideChatThemeSelector(animated: Bool) {
@@ -305,7 +311,6 @@ extension ChatControllerView {
             self.themeSelectorView = nil
             let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.2, curve: .easeOut) : .immediate
             self.updateFrame(self.frame, transition: transition)
-            self.inputHeightChanged?(inputView.height(for: frame.width))
             if animated {
                 transition.updateFrame(view: view, frame: CGRect(origin: CGPoint(x: 0, y: frame.maxY), size: view.frame.size), completion: { [weak view] _ in
                     view?.removeFromSuperview()
@@ -375,8 +380,9 @@ extension ChatControllerView {
     func updateInputLayout(height: CGFloat, transition: ContainedViewLayoutTransition) {
         if superview != nil {
             updateFrame(frame, transition: transition)
+        } else {
+            inputHeightChanged?(height)
         }
-        inputHeightChanged?(height)
     }
 
     var tableRect: NSRect {
@@ -1420,9 +1426,11 @@ public class ChatControllerView : View, ChatInputDelegate {
         //inputView.autoresizingMask = [.width]
         super.init(frame: frameRect)
         
-        if ChatScreenLoom.isEnabled, let layout = ChatScreenLoomLayout(), let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme), host.chrome != nil {
+        if ChatScreenLoom.isEnabled, let environment = (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomUI, let layout = ChatScreenLoomLayout(environment: environment), let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme), host.chrome != nil {
             screenHost = host
             screenLayout = layout
+            layout.onChange = { [weak self] in self?.needsLayout = true }
+            host.onSlotChange = { [weak self] in self?.needsLayout = true }
             addSubview(host.view)
             host.chrome?.onTap = { [weak self] button in
                 self?.pressScreenNav(button, event: .Click)
@@ -1480,6 +1488,7 @@ public class ChatControllerView : View, ChatInputDelegate {
             self.updateFrame(self.frame, inset: self.currentHeaderInset, transition: transition)
         }
         inputView.delegate = self
+        inputView.onGeometryChange = { [weak self] in self?.needsLayout = true }
         self.autoresizesSubviews = false
         history.view.autoresizingMask = []
         scroller.set(handler:{ [weak chatInteraction] control in
@@ -1772,7 +1781,7 @@ public class ChatControllerView : View, ChatInputDelegate {
             }
         }
 
-        let inputY: CGFloat = themeSelectorView != nil ? frame.height : history.frame.maxY - inputHeight
+        let inputY: CGFloat = themeSelectorView != nil ? frame.height : history.frame.maxY - max(50, inputHeight)
 
         let inputRect = screen?.input ?? NSMakeRect(0, inputY, frame.width, max(50, inputHeight))
         transition.updateFrame(view: inputView, frame: inputRect)
@@ -1891,6 +1900,7 @@ public class ChatControllerView : View, ChatInputDelegate {
             pushScreenChrome(screen, transition: transition)
         }
 
+        inputHeightChanged?(themeSelectorView?.frame.height ?? inputHeight)
         self.textInputSuggestionsView?.updateRect(transition: transition)
         //self.chatInteraction.updateFrame(frame, transition)
     }

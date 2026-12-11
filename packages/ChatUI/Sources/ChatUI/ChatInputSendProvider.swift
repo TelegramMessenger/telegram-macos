@@ -21,7 +21,7 @@ protocol ChatInputSendControlling: AnyObject {
     var aiRewriteSend: ChatAIRewriteSendAnchor? { get }
     var isHidden: Bool { get set }
     @discardableResult func update(state: ChatInputSendModel.State, animated: Bool) -> Bool
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition)
+    func updateLayout(size: NSSize, field: NSSize)
     func updateLocalizationAndTheme(theme: PresentationTheme)
     func prepare(with chatInteraction: ChatInteraction)
     func setDictating(_ value: Bool, animated: Bool)
@@ -54,10 +54,12 @@ final class ChatInputSendProvider: ChatInputSendControlling {
     private(set) var active: Part = .voice
     private var first = true
     private var slotSize = ChatInputSendModel.buttonSize
+    private var fieldSize = ChatInputSendModel.fieldSize
     private var slowWidth: CGFloat = ChatInputSendModel.buttonSize.width
     private var slowText: String?
     private var slowIsBoost = false
     private var paidWidth: CGFloat = ChatInputSendModel.fieldSize.width
+    private var paidButton: ChatInputPaidStarsLoomHost?
     private var paidAmount: Int64?
     private struct Labels: Equatable {
         let language: ObjectIdentifier
@@ -96,7 +98,9 @@ final class ChatInputSendProvider: ChatInputSendControlling {
 
     init?(chatInteraction: ChatInteraction) {
         weak var owner: ChatInputSendProvider?
-        guard let cluster = ChatInputSendClusterLoomHost(context: chatInteraction.context, size: ChatInputSendModel.buttonSize, libraries: ChatInputSendLoomLibrary.make { owner }) else { return nil }
+        guard let cluster = ChatInputSendClusterLoomHost(context: chatInteraction.context, size: ChatInputSendModel.buttonSize, libraries: ChatInputSendLoomLibrary.make { owner }, media: { element, _ in
+            element.style.image == "chatInput:paidStars" ? owner?.paidButton : nil
+        }) else { return nil }
         self.cluster = cluster
         self.chatInteraction = chatInteraction
         cluster.placesView = false
@@ -213,8 +217,16 @@ final class ChatInputSendProvider: ChatInputSendControlling {
         return desiredSize != oldDesired
     }
 
-    func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        slotSize = size
+    func updateLayout(size: NSSize, field: NSSize) {
+        if slotSize != size || fieldSize != field {
+            slotSize = size
+            fieldSize = field
+            syncSend(morph: false)
+            if let paidAmount { applyPaid(paidAmount) }
+            if cluster.isBuilt(.stop) {
+                cluster.icon(.stop, image: ChatInputSendModel.stopIcon(theme: theme), size: frame(.stop).size)
+            }
+        }
         placeAll()
         syncSlow()
         cluster.layout(size: size)
@@ -342,7 +354,7 @@ final class ChatInputSendProvider: ChatInputSendControlling {
     private func buildSendIfNeeded(editing: Bool, shown: Bool) {
         guard sendPart == nil else { return }
         let capsule = ChatInputSendModel.capsule(theme: theme, visible: capsuleVisible)
-        sendPart = cluster.buildSend(editing: editing, hidden: isDictating || aiRewriteIconHidden, sparkles: sparkles, twinkle: ChatInputSendModel.twinkles(chatInteraction.context), theme: theme, size: ChatInputSendModel.fieldSize, capsule: capsule, shown: shown, pressed: false, on: active == .send, frame: frame(.send))
+        sendPart = cluster.buildSend(editing: editing, hidden: isDictating || aiRewriteIconHidden, sparkles: sparkles, twinkle: ChatInputSendModel.twinkles(chatInteraction.context), theme: theme, size: fieldSize, capsule: capsule, shown: shown, pressed: false, on: active == .send, frame: frame(.send))
     }
 
     @discardableResult
@@ -414,7 +426,7 @@ final class ChatInputSendProvider: ChatInputSendControlling {
     }
 
     private func frame(_ part: Part) -> NSRect {
-        ChatInputSendModel.partFrame(part, slot: slotSize, cancelIcon: theme.icons.chatInlineDismiss.backingSize, paidWidth: paidWidth)
+        ChatInputSendModel.partFrame(part, slot: slotSize, cancelIcon: theme.icons.chatInlineDismiss.backingSize, paidWidth: paidWidth, field: fieldSize)
     }
 
     private func placeAll() {
@@ -424,18 +436,26 @@ final class ChatInputSendProvider: ChatInputSendControlling {
     }
 
     private func applyPaid(_ amount: Int64) {
-        let star = theme.icons.chat_input_star
-        cluster.images.star = star
-        let content = ChatInputSendModel.paidRecord(price: amount, theme: theme, starName: ChatInputSendLoomImages.name("star", star))
+        let content = ChatInputSendModel.paidContent(price: amount, theme: theme)
+        let size = NSSize(width: content.width, height: fieldSize.height)
+        let label = L.voiceOver.messageContextSend
+        if let paidButton {
+            paidButton.update(price: amount, theme: theme, text: content.text, size: size, label: label, animated: false)
+        } else {
+            paidButton = ChatInputPaidStarsLoomHost(context: chatInteraction.context, price: amount, theme: theme, text: content.text, size: size, label: label)
+            paidButton?.onSend = { [weak self] in
+                guard let self, active == .paid else { return }
+                ChatInputSendModel.activateSend(chatInteraction, dictating: isDictating)
+            }
+        }
         paidAmount = amount
         paidWidth = content.width
-        cluster.paid(content.record)
     }
 
     private func syncSlow() {
         guard let slowText, cluster.isBuilt(.slow) else { return }
         let color: NSColor = slowIsBoost ? .white : theme.colors.grayIcon
-        cluster.slow(text: slowText, color: color, size: NSMakeSize(frame(.slow).width, ChatInputSendModel.buttonSize.height))
+        cluster.slow(text: slowText, color: color, size: frame(.slow).size)
         cluster.slowBoost(slowIsBoost ? premiumGradient[1] : nil)
     }
 
@@ -445,7 +465,7 @@ final class ChatInputSendProvider: ChatInputSendControlling {
     }
 
     private func syncSend(morph: Bool) {
-        sendPart?.update(editing: state.isEditing, hidden: isDictating || aiRewriteIconHidden, morph: morph, sparkles: sparkles, twinkle: ChatInputSendModel.twinkles(chatInteraction.context), theme: theme, size: ChatInputSendModel.fieldSize)
+        sendPart?.update(editing: state.isEditing, hidden: isDictating || aiRewriteIconHidden, morph: morph, sparkles: sparkles, twinkle: ChatInputSendModel.twinkles(chatInteraction.context), theme: theme, size: fieldSize)
     }
 
     private func syncSparkles() {
@@ -471,7 +491,6 @@ final class ChatInputSendProvider: ChatInputSendControlling {
             "lCancel": .string(L.voiceOver.commonCancel),
             "lProgress": .string(L.voiceOver.commonCancel),
             "vProgress": .string(L.voiceOver.commonLoading),
-            "lPaid": .string(L.voiceOver.messageContextSend),
         ])
     }
 

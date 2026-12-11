@@ -79,7 +79,7 @@ final class ChatScreenFlowTests: XCTestCase {
             var r: [String: CGRect] = [:]
             let table = CGRect(x: 0, y: tolerance, width: w, height: h - tolerance)
             r["history"] = table
-            let inputY = themeSelector ? h : table.maxY - inputHeight
+            let inputY = themeSelector ? h : table.maxY - max(50, inputHeight)
             let input = CGRect(x: 0, y: inputY, width: w, height: max(50, inputHeight))
             r["input"] = input
             r["wallpaper"] = CGRect(x: shadowX, y: -(windowHeight - h), width: shadowWidth, height: windowHeight)

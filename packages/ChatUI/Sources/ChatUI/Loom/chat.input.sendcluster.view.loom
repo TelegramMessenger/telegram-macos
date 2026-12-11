@@ -204,7 +204,7 @@ component ChatInputSendClusterVoiceGlyph(vo, idp) {
             .id(idp + "glyph.video")
     }
         .frame(width: 30, height: 30)
-        .margin(leading: 5, top: 5)
+        .margin(leading: (vo.w - 30) / 2, top: (vo.h - 30) / 2)
 }
 
 component ChatInputSendClusterSlowBody(sl, idp) {
@@ -348,25 +348,16 @@ component ChatInputSendClusterPart(key, st) {
             ChatInputSendClusterSlot(c: c, p: pd, name: idp + "paid") {
                 ZStack(alignment: .topLeading) {
                     ZStack(alignment: .topLeading) {
-                        ZStack(alignment: .topLeading) {
-                            Image(pd.icon).frame(width: pd.iconW, height: pd.iconH).margin(leading: pd.iconX, top: pd.iconY).id(idp + "paid.star")
-                            Text(pd.price).font(size: 13, weight: .medium).color(pd.fg).lineLimit(1).margin(leading: pd.textX, top: pd.textY).id(idp + "paid.price")
-                        }
-                            .frame(width: pd.pw, height: 32)
-                            .background(pd.bg)
-                            .cornerRadius(16, curve: "continuous")
-                            .pressScale(1.03)
-                            .pressOpacity(1)
-                            .accessibility(c.lPaid, role: "button")
-                            .onTap { chatInputSend.tap("paid") }
+                        Media("chatInput:paidStars")
+                            .frame(width: pd.w, height: pd.h)
                             .id(idp + "paid.tap")
                     }
-                        .frame(width: pd.pw, height: 32)
+                        .frame(width: pd.w, height: pd.h)
                         .blur(pd.shown ? 0 : 6)
                         .animation(duration: 0.15, curve: "easeOut")
                         .id(idp + "paid.fieldBlur")
                 }
-                    .frame(width: pd.pw, height: 32)
+                    .frame(width: pd.w, height: pd.h)
                     .scale(pd.shown ? 1 : 0.1)
                     .animation(stiffness: 555.027, damping: 47.118, mass: 1)
                     .id(idp + "paid.field")

@@ -194,6 +194,8 @@ final class ChatInputSendClusterDocumentFlowTests: XCTestCase {
         XCTAssertEqual(progress.style.accessibilityLabel, "Cancel", behaviors[5])
         let paid = try XCTUnwrap(flow.element("paid.tap"), behaviors[5])
         XCTAssertEqual(paid.frame.size, CGSize(width: 64, height: 32), behaviors[5])
-        XCTAssertEqual(paid.style.accessibilityLabel, "Send", behaviors[5])
+        XCTAssertEqual(paid.kind, .media)
+        XCTAssertEqual(paid.style.image, "chatInput:paidStars")
+        XCTAssertNil(paid.style.onTap)
     }
 }

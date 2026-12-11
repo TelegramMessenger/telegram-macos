@@ -103,15 +103,34 @@ final class ChatInputRootLoomLayout {
 
     private let slotLayout: ChatLoomSlotLayout
     private var last: (input: Input, frames: Frames)?
+    private var previous: (input: Input, frames: Frames)?
+    private let defaults: LoomRecord
 
-    init?() {
-        guard let slotLayout = ChatLoomSlotLayout(screenID: "chat.input", logFailure: true) else { return nil }
-        self.slotLayout = slotLayout
+    init(document: Document, trust: LoomTrust) {
+        slotLayout = ChatLoomSlotLayout(document: document, trust: trust)
+        if case let .record(record)? = document.state.first(where: { $0.name == "g" })?.initial {
+            defaults = record
+        } else {
+            defaults = LoomRecord()
+        }
+    }
+
+    func metric(_ key: String, fallback: CGFloat) -> CGFloat {
+        guard let value = defaults[key]?.asFiniteDouble else { return fallback }
+        return max(0, CGFloat(value))
+    }
+
+    convenience init?() {
+        guard let document = ChatInputDocumentKinds.document("chat.input") else { return nil }
+        self.init(document: document, trust: .app)
     }
 
     func frames(_ input: Input) -> Frames? {
         if let last, last.input == input {
             return last.frames
+        }
+        if let previous, previous.input == input {
+            return previous.frames
         }
         guard let frames: Frames = slotLayout.resolve(input: input.value, size: CGSize(width: input.width, height: 4096), extract: { slots in
             guard let keyboardGlass = slots["keyboardGlass"],
@@ -137,6 +156,7 @@ final class ChatInputRootLoomLayout {
                 keyboardGhost: keyboardGhost
             )
         }) else { return nil }
+        previous = last
         last = (input, frames)
         return frames
     }

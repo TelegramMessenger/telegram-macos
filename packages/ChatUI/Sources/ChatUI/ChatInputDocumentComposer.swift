@@ -252,11 +252,9 @@ extension ChatInputDocumentLayout {
             result["botmenu"] = make(container(botMenu.offsetBy(dx: content.minX, dy: content.minY), height: height), hidden: v.contentHidden, opacity: contentOpacity, fade: v.contentFade)
         }
         let attachFrame = root.attach.offsetBy(dx: content.minX, dy: content.minY)
-        let buttons = ChatInputDocumentLayout.attachButtons(attachFrame, height: height, ai: true)
+        let buttons = ChatInputDocumentLayout.attachButtons(attachFrame, height: height, expanded: extras.showAi)
         result["attach"] = make(buttons.attach, hidden: v.contentHidden || v.attachHidden, opacity: contentOpacity, fade: v.contentFade)
-        if let ai = buttons.ai {
-            result["ai"] = make(ai, hidden: v.contentHidden || v.attachHidden, opacity: contentOpacity, fade: v.contentFade)
-        }
+        result["ai"] = make(buttons.ai, hidden: v.contentHidden || v.attachHidden, opacity: contentOpacity, fade: v.contentFade)
         result["field"] = make(fieldRect, clip: fieldRect, radius: 20, hidden: v.fieldHidden)
         var accessory = fieldPart(field.accessory)
         accessory.start = extras.accessoryStart.map(inField)
@@ -403,6 +401,7 @@ final class ChatInputDocumentComposer: ChatInputComposing {
     private let stagedFilesDisposable = MetaDisposable()
     private var expand: ChatInputDocumentExpandButton?
     private var size: NSSize
+    private var rootLayout: ChatInputRootLoomLayout?
     private weak var document: ChatInputDocumentHost?
     private weak var root: NSView?
     private var mount: ((NSView) -> Void)?
@@ -445,6 +444,24 @@ final class ChatInputDocumentComposer: ChatInputComposing {
             visibility.fieldHidden = newValue
             publish(transition: nil)
         }
+    }
+
+    private func metric(_ key: String, _ fallback: CGFloat) -> CGFloat {
+        rootLayout?.metric(key, fallback: fallback) ?? fallback
+    }
+
+    var inputBottomInset: CGFloat {
+        metric("inputBottomInset", ChatInputView.inputBottomInset)
+    }
+
+    var messageGap: CGFloat {
+        metric("messageGap", ChatHistoryBottomRowItem.messageInputGap)
+    }
+
+    private func useGeometry(of screen: LoomEmbeddedScreen) {
+        let layout = ChatInputRootLoomLayout(document: screen.document, trust: screen.trust)
+        rootLayout = layout
+        textView.interactions.min_height = layout.metric("contentHeight", fallback: 40)
     }
 
     var contentOriginY: CGFloat {
@@ -555,6 +572,12 @@ final class ChatInputDocumentComposer: ChatInputComposing {
 
     func bind(document: ChatInputDocumentHost, root: NSView, mount: @escaping (NSView) -> Void) {
         self.document = document
+        useGeometry(of: document.screen)
+        document.onDocumentChange = { [weak self, weak document, weak root] in
+            guard let self, let document else { return }
+            useGeometry(of: document.screen)
+            (root as? ChatInputView)?.onGeometryChange?()
+        }
         self.root = root
         self.mount = mount
         rootGlass?.screen.attach(to: document, role: "glass")
@@ -776,18 +799,8 @@ final class ChatInputDocumentComposer: ChatInputComposing {
     }
 
     private func textViewSize(_ width: CGFloat, countLines: Bool = false) -> (size: NSSize, height: CGFloat, lineCount: Int) {
-        let edge = ChatInputView.inputSideInset
-        let gap: CGFloat = 10
-        var leftInset: CGFloat = hasChips ? -gap : attach.width
-        if let botMenu, botMenu.isVisible {
-            leftInset += botMenu.glassFrame.width + gap
-        }
-        let sendAsInset: CGFloat = sendAs?.isVisible == true ? 34 + 3 : 0
-        let sendSlot = self.sendSlot(gap: gap)
-        let containerWidth = width - edge - leftInset - gap - sendSlot.outside - edge
-        let textLeftInset: CGFloat = 10 + sendAsInset
-        let actionsWidth = hasChips ? 0 : actions.visibleWidth + sendSlot.inField
-        let textWidth = max(0, containerWidth - textLeftInset - actionsWidth)
+        let root = rootFrames(width: width, contentHeight: textView.min_height, showAi: false)
+        let textWidth = textWidth(in: root)
         let height: CGFloat
         let lineCount: Int
         if let input = textView.inputView as? InputView.InputTextView {
@@ -800,14 +813,45 @@ final class ChatInputDocumentComposer: ChatInputComposing {
         return (NSMakeSize(textWidth, max(fitted, aiRewriteHeightFloor)), height, lineCount)
     }
 
-    private func sendSlot(gap: CGFloat) -> (outside: CGFloat, inField: CGFloat) {
-        if hasChips {
-            return (0, 0)
-        }
-        if sendControl.isInField {
-            return (0, ChatInputSendModel.fieldInset + sendControl.desiredSize.width + ChatInputSendModel.fieldTextGap)
-        }
-        return (gap + sendControl.desiredSize.width, 0)
+    private func textWidth(in root: ChatInputRootLoomLayout.Frames) -> CGFloat {
+        let leading: CGFloat = 10 + (sendAs?.isVisible == true ? 37 : 0)
+        return max(0, root.field.width - leading - sendInset(in: root) - (hasChips ? 0 : actions.visibleWidth))
+    }
+
+    private func sendInset(in root: ChatInputRootLoomLayout.Frames) -> CGFloat {
+        guard !hasChips, sendControl.isInField else { return 0 }
+        return max(0, root.field.maxX - root.send.minX) + ChatInputSendModel.fieldTextGap
+    }
+
+    private func rootFrames(width: CGFloat, contentHeight: CGFloat, showAi: Bool) -> ChatInputRootLoomLayout.Frames {
+        let button = ChatInputSendModel.buttonSize
+        let desired = sendControl.desiredSize
+        let attachHeight = metric("attachH", ChatInputAttachMenu.collapsedHeight)
+        let sendWidth = metric("sendW", button.width)
+        let fitsContent = sendProvider.active == .paid || sendProvider.active == .slow
+        let input = ChatInputRootLoomLayout.Input(
+            width: width,
+            keyboardShown: chatInteraction.presentation.isKeyboardShown,
+            bottomHeight: bottomHeight,
+            contentHeight: contentHeight,
+            edge: metric("edge", ChatInputView.inputSideInset),
+            gap: metric("gap", 10),
+            inputBottomInset: inputBottomInset,
+            glassBottomMargin: metric("glassBottomMargin", ChatInputView.keyboardGlassBottomMargin),
+            keyboardInset: metric("keyboardInset", 3),
+            keyboardSide: metric("keyboardSide", 13),
+            botMenu: botMenu.flatMap { $0.isVisible ? ($0.desiredSize, $0.glassFrame) : nil },
+            attachSize: NSSize(width: metric("attachW", button.width) * attach.width / button.width,
+                               height: attachHeight + (showAi ? ChatInputAttachMenu.expandedHeight - ChatInputAttachMenu.collapsedHeight : 0)),
+            hasChips: hasChips,
+            inField: sendControl.isInField,
+            sendSize: NSSize(width: fitsContent ? max(sendWidth, desired.width) : sendWidth,
+                             height: metric("sendH", desired.height)),
+            fieldInset: metric("fieldInset", ChatInputSendModel.fieldInset),
+            fieldHeight: metric("fieldH", ChatInputSendModel.fieldSize.height),
+            chipsHeight: ChatInputChipsView.height
+        )
+        return rootLayout?.frames(input) ?? ChatInputDocumentLayout.root(input)
     }
 
     private func outer(_ rect: NSRect, in field: NSRect) -> NSRect {
@@ -816,18 +860,11 @@ final class ChatInputDocumentComposer: ChatInputComposing {
 
     func updateLayout(transition: ContainedViewLayoutTransition) {
         let presentation = chatInteraction.presentation
-        let edge = ChatInputView.inputSideInset
-        let gap: CGFloat = 10
-        let glassBottomMargin = ChatInputView.keyboardGlassBottomMargin
-        let keyboardGlassHeight = max(0, bottomHeight - glassBottomMargin)
-
-        var botMenuLayout: (size: NSSize, pill: NSRect)?
         if let botMenu, botMenu.isVisible, let menu = presentation.botMenu {
             let compact = isTranscribing || !textView.string().isEmpty
             botMenu.update(menu, compact: compact, animated: transition.isAnimated)
             let desired = botMenu.desiredSize
             botMenu.updateLayout(size: desired, transition: transition)
-            botMenuLayout = (desired, botMenu.glassFrame)
         }
 
         let countLines = (presentation.state == .normal || presentation.state == .editing)
@@ -837,31 +874,12 @@ final class ChatInputDocumentComposer: ChatInputComposing {
         let hasExpandedText = countLines && lineCount >= 4
         let showAi = hasExpandedText && chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat
 
-        let sendSize = sendControl.desiredSize
-        let attachHeight: CGFloat = showAi ? ChatInputAttachMenu.expandedHeight : ChatInputAttachMenu.collapsedHeight
-        let rootInput = ChatInputRootLoomLayout.Input(
-            width: size.width,
-            keyboardShown: presentation.isKeyboardShown,
-            bottomHeight: bottomHeight,
-            contentHeight: contentHeight,
-            edge: edge,
-            gap: gap,
-            inputBottomInset: ChatInputView.inputBottomInset,
-            glassBottomMargin: glassBottomMargin,
-            keyboardInset: 3,
-            keyboardSide: 13,
-            botMenu: botMenuLayout,
-            attachSize: NSMakeSize(attach.width, attachHeight),
-            hasChips: hasChips,
-            inField: sendControl.isInField,
-            sendSize: sendSize,
-            fieldInset: ChatInputSendModel.fieldInset,
-            fieldHeight: ChatInputSendModel.fieldSize.height,
-            chipsHeight: ChatInputChipsView.height
-        )
-        let root = ChatInputDocumentLayout.root(rootInput)
+        let root = rootFrames(width: size.width, contentHeight: contentHeight, showAi: showAi)
         let containerWidth = root.field.width
-        let fieldContentWidth = containerWidth - sendSlot(gap: gap).inField
+        let fieldContentWidth = containerWidth - sendInset(in: root)
+        let sendSize = root.send.size
+        let nativeTextSize = NSSize(width: textWidth(in: root),
+                                    height: max(0, textSize.height + root.field.height - contentHeight))
 
         accessoryPart.measureSize(containerWidth - 20)
 
@@ -882,8 +900,8 @@ final class ChatInputDocumentComposer: ChatInputComposing {
         let field = ChatInputDocumentLayout.field(ChatInputDocumentLayout.Field(
             width: containerWidth,
             contentWidth: fieldContentWidth,
-            contentHeight: contentHeight,
-            textSize: textSize,
+            contentHeight: root.field.height,
+            textSize: nativeTextSize,
             accessorySize: accessoryPart.size,
             accessoryShown: accessoryPart.isVisibility(),
             replyAccessoryHeight: replyAccessoryHeight,
@@ -936,9 +954,12 @@ final class ChatInputDocumentComposer: ChatInputComposing {
         if let view = sendControl as? NSView {
             view.frame = root.send
         }
-        sendControl.updateLayout(size: sendSize, transition: transition)
+        let defaultField = ChatInputSendModel.fieldSize
+        let fieldWidth = sendControl.desiredSize.width == defaultField.width ? sendSize.width : metric("sendW", defaultField.width)
+        let fieldHeight = (sendControl.isInField ? root.voiceGlass?.height : nil) ?? metric("fieldH", defaultField.height)
+        sendControl.updateLayout(size: sendSize, field: NSSize(width: fieldWidth, height: fieldHeight))
 
-        updateGlass(root: root, attachFrame: attachFrame, keyboardGlassHeight: keyboardGlassHeight, transition: transition)
+        updateGlass(root: root, attachFrame: attachFrame, keyboardGlassHeight: root.keyboardGlass.height, transition: transition)
 
         let keyboardStart = ChatInputDocumentLayout.keyboardStart(previous: last?.root.bottom, next: root.bottom, animated: transition.isAnimated, grown: lastLayoutHeight.map { size.height - $0 } ?? 0)
         lastLayoutHeight = size.height
