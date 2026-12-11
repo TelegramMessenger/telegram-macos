@@ -143,7 +143,9 @@ public final class LoomBaselineSources {
     private let verify: LoomUpdateStore.Verify
     private let deliver: (@escaping () -> Void) -> Void
     private let queue = DispatchQueue(label: "org.telegram.loom-sources", qos: .userInitiated)
-    private var fetchedFor: [String: String]?
+    private let queueKey = DispatchSpecificKey<Void>()
+    private var baseline: Catalog?
+    private var revision: Revision?
 
     public init(configuration: LoomUpdateStore.Configuration, directory: URL, channel: LoomUpdateChannel, verify: @escaping LoomUpdateStore.Verify,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
@@ -152,10 +154,39 @@ public final class LoomBaselineSources {
         self.channel = channel
         self.verify = verify
         self.deliver = deliver
+        queue.setSpecific(key: queueKey, value: ())
+        queue.async { configuration.importLegacyCache(into: directory) }
     }
 
     private var buildDirectory: URL {
         directory.appendingPathComponent(configuration.flavour, isDirectory: true).appendingPathComponent(configuration.appBuild, isDirectory: true)
+    }
+
+    public func verifiedSource(id: String, servedHash: String?) -> (url: URL, validate: (URL, Data) throws -> Void)? {
+        let resolve: () -> (url: URL, validate: (URL, Data) throws -> Void)? = { [self] in
+            let url: URL
+            let digests: [String: String]
+            if let servedHash {
+                guard let revision = revision ?? (try? loadRevision()),
+                      let screen = revision.screens.first(where: { $0.id == id && $0.sha256 == servedHash }) else { return nil }
+                url = screen.source
+                digests = revision.digests
+            } else {
+                guard let baseline = baseline ?? (try? loadBaseline()),
+                      let screen = baseline.screens.first(where: { $0.id == id && $0.matchesBuild }) else { return nil }
+                url = screen.source
+                digests = baseline.digests
+            }
+            let folder = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+            return (url, { file, data in
+                let file = file.resolvingSymlinksInPath().standardizedFileURL
+                guard file.deletingLastPathComponent().path == folder, digests[file.path] == LoomUpdateFormat.sha256(data) else {
+                    throw LoomUpdateError("the module does not match the signed sources")
+                }
+            })
+        }
+        if DispatchQueue.getSpecific(key: queueKey) != nil { return resolve() }
+        return queue.sync(execute: resolve)
     }
 
     public func cached(_ completion: @escaping (Catalog?) -> Void) {
@@ -168,18 +199,14 @@ public final class LoomBaselineSources {
     public func sources(served: [String: String], _ completion: @escaping (Result<Catalog, Failure>) -> Void) -> () -> Void {
         let request = Request()
         queue.async { [self] in
-            if let catalog = try? loadCached(), catalog.covers(served: served) || fetchedFor == served {
+            if let catalog = try? loadCached(), catalog.covers(served: served) {
                 if request.finish() {
                     deliver { completion(.success(catalog)) }
                 }
                 return
             }
-            request.set(fetch(progress: { _ in }, completion: { [self] result in
-                guard request.finish() else { return }
-                if case .success = result {
-                    queue.async { [self] in fetchedFor = served }
-                }
-                completion(result)
+            request.set(fetch(progress: { _ in }, completion: { result in
+                if request.finish() { completion(result) }
             }))
         }
         return { _ = request.finish() }
@@ -268,7 +295,7 @@ public final class LoomBaselineSources {
     private func continueWith(_ catalog: Catalog, revision: LoomUpdateIndex.Sources?, _ fetch: Fetch) {
         var catalog = catalog
         catalog.revision = try? loadRevision()
-        guard let revision, keptSignature(LoomBaselineSources.revisionFiles) != revision.signature else {
+        guard let revision, catalog.revision == nil || keptSignature(LoomBaselineSources.revisionFiles) != revision.signature else {
             finish(.success(catalog), fetch)
             return
         }
@@ -304,7 +331,7 @@ public final class LoomBaselineSources {
         try check(archive, size: baseline.size, sha256: baseline.sha256, signature: baseline.signature, what: "sources")
         let catalog = baselineCatalog(try unpack(archive, kind: .baseline, into: LoomBaselineSources.baselineFiles.folder))
         try keep(archive, signature: baseline.signature, revision: nil, LoomBaselineSources.baselineFiles)
-        removeOtherBuilds()
+        self.baseline = catalog
         return catalog
     }
 
@@ -313,6 +340,7 @@ public final class LoomBaselineSources {
         let unpacked = try unpack(archive, kind: .revision, into: LoomBaselineSources.revisionFiles.folder, revision: sources.revision)
         let revision = revisionCatalog(unpacked)
         try keep(archive, signature: sources.signature, revision: sources.revision, LoomBaselineSources.revisionFiles)
+        self.revision = revision
         return revision
     }
 
@@ -324,12 +352,16 @@ public final class LoomBaselineSources {
 
     private func loadBaseline() throws -> Catalog {
         let archive = try keptArchive(LoomBaselineSources.baselineFiles)
-        return baselineCatalog(try unpack(archive.data, kind: .baseline, into: LoomBaselineSources.baselineFiles.folder))
+        let catalog = baselineCatalog(try unpack(archive.data, kind: .baseline, into: LoomBaselineSources.baselineFiles.folder))
+        baseline = catalog
+        return catalog
     }
 
     private func loadRevision() throws -> Revision {
         let archive = try keptArchive(LoomBaselineSources.revisionFiles)
-        return revisionCatalog(try unpack(archive.data, kind: .revision, into: LoomBaselineSources.revisionFiles.folder, revision: archive.revision))
+        let catalog = revisionCatalog(try unpack(archive.data, kind: .revision, into: LoomBaselineSources.revisionFiles.folder, revision: archive.revision))
+        revision = catalog
+        return catalog
     }
 
     private func check(_ archive: Data, size: Int, sha256: String, signature: Data, what: String) throws {
@@ -391,9 +423,6 @@ public final class LoomBaselineSources {
         var documents: [String: [String]] = [:]
         var digests: [String: String] = [:]
         let resolvedTarget = folder.resolvingSymlinksInPath().appendingPathComponent(name, isDirectory: true)
-        for item in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where item.lastPathComponent.hasPrefix(".staging-") {
-            try? manager.removeItem(at: item)
-        }
         do {
             try manager.createDirectory(at: staging, withIntermediateDirectories: true)
             for (name, data) in files where name.hasPrefix(LoomUpdateArchive.sourcesPrefix) {
@@ -410,8 +439,11 @@ public final class LoomBaselineSources {
                     documents[id, default: []].append(path)
                 }
             }
-            try? manager.removeItem(at: target)
-            try manager.moveItem(at: staging, to: target)
+            if manager.fileExists(atPath: target.path) {
+                _ = try manager.replaceItemAt(target, withItemAt: staging)
+            } else {
+                try manager.moveItem(at: staging, to: target)
+            }
         } catch {
             try? manager.removeItem(at: staging)
             throw LoomUpdateError("can't unpack the sources: \(error.localizedDescription)")
@@ -457,18 +489,5 @@ public final class LoomBaselineSources {
         if name.hasSuffix(".loom") { return .document }
         if name.hasSuffix(".mock.json") { return .companion }
         return nil
-    }
-
-    private func removeOtherBuilds() {
-        let manager = FileManager.default
-        for flavour in (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
-            guard flavour.lastPathComponent == configuration.flavour else {
-                try? manager.removeItem(at: flavour)
-                continue
-            }
-            for build in (try? manager.contentsOfDirectory(at: flavour, includingPropertiesForKeys: nil)) ?? [] where build.lastPathComponent != configuration.appBuild {
-                try? manager.removeItem(at: build)
-            }
-        }
     }
 }

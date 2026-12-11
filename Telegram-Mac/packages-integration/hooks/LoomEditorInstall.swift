@@ -31,69 +31,31 @@ enum LoomEditorTools {
         LoomDemoBrowser.install()
         LoomEditorPermissions.install()
         #if DEBUG
-        bundledSourcesQueue.async {
-            let empty = bundledSources.isEmpty
-            DispatchQueue.main.async {
-                if empty {
-                    loomBaselineSources()?.cached { catalog in baseline = catalog }
-                }
-            }
+        DispatchQueue.global(qos: .utility).async {
+            let hasBundledSources = !LoomScreenVersions.bundledSources.isEmpty
+            DispatchQueue.main.async { loadCachedSources(hasBundledSources: hasBundledSources) }
         }
         #else
-        if bundledSources.isEmpty {
-            loomBaselineSources()?.cached { catalog in baseline = catalog }
-        }
+        loadCachedSources(hasBundledSources: !LoomScreenVersions.bundledSources.isEmpty)
         #endif
+    }
+
+    private static func loadCachedSources(hasBundledSources: Bool) {
+        guard !hasBundledSources || LoomUpdater.shared?.store.servedScreens.isEmpty == false else { return }
+        loomBaselineSources()?.cached { catalog in
+            if let catalog { LoomScreenVersions.catalog = catalog }
+        }
     }
 
     static var imageNames: [String] {
         (["next"] + Array(loomNamedImages(check: nil, icons: theme.icons, upright: { $0 }).keys)).sorted()
     }
 
-    private static var baseline: LoomBaselineSources.Catalog?
-
-    private static let bundledSourcesQueue = DispatchQueue(label: "loom-editor-catalog", qos: .utility)
-    private static let bundledSourcesLock = NSLock()
-    private static var scannedSources: [String: URL]?
-
-    private static var bundledSources: [String: URL] {
-        bundledSourcesLock.lock()
-        defer { bundledSourcesLock.unlock() }
-        if let scannedSources {
-            return scannedSources
-        }
-        let found = Dictionary(LoomScreenCatalog.bundledScreens().filter { $0.url.pathExtension == "loom" }.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
-        scannedSources = found
-        return found
-    }
-
     static var screenSources: [String: URL] {
-        guard bundledSources.isEmpty else {
-            #if DEBUG
-            if let registry = LoomLiveRegistry.shared {
-                return bundledSources.reduce(into: [:]) { out, entry in out[entry.key] = registry.sourceURL(for: entry.key) ?? entry.value }
-            }
-            #endif
-            return bundledSources
-        }
-        return Dictionary((baseline?.screens ?? []).map { ($0.id, $0.source) }, uniquingKeysWith: { first, _ in first })
+        LoomScreenVersions.activeSources()
     }
 
-    private static var screenNotes: [String: String] {
-        guard let baseline else { return [:] }
-        let updated = Set(LoomUpdater.shared?.store.servedScreens ?? [])
-        var notes: [String: String] = [:]
-        for screen in baseline.screens {
-            if !screen.matchesBuild {
-                notes[screen.id] = "source differs from this build" //TODOLANG
-            } else if updated.contains(screen.id) {
-                notes[screen.id] = "updated since this build, showing the build's source" //TODOLANG
-            }
-        }
-        return notes
-    }
-
-    private static let screenHost = LoomDeveloperResolverScreens(resolver: { telegramLoomUI.resolver }, bundled: { screenSources }, notes: { screenNotes })
+    private static let screenHost = LoomDeveloperResolverScreens(resolver: { telegramLoomUI.resolver }, bundled: { screenSources })
 
     private static func previewConfiguration(_ target: LoomDeveloperPreviewTarget) -> LoomEditorConfiguration? {
         switch target {
@@ -104,16 +66,22 @@ enum LoomEditorTools {
             let account = appDelegate?.activeContext(for: nil)
             guard let url = screenSources[id], var config = LoomScreenCatalog.editorConfiguration(id: id, bundledURL: url, environment: telegramLoomUI, completion: completion, themes: themes, account: account) else { return nil }
             if let account { attachAccountMedia(&config, account: account) }
+            let resolver = telegramLoomUI.resolver
+            if resolver.activeOverrideSource(id: id) == nil {
+                config.moduleResolver = resolver.baselineModules(for: id, bundledURL: url)
+                config.sourceID = url.standardizedFileURL.resolvingSymlinksInPath().path
+            }
             config.source = source
             return config
         }
     }
 
     private static func fetchScreens(_ done: @escaping () -> Void) {
-        guard bundledSources.isEmpty, let sources = loomBaselineSources() else { return done() }
+        let served = LoomUpdater.shared?.store.servedHashes ?? [:]
+        guard LoomScreenVersions.bundledSources.isEmpty || !served.isEmpty, let sources = loomBaselineSources() else { return done() }
         sources.cached { catalog in
-            if let catalog {
-                baseline = catalog
+            if let catalog, catalog.covers(served: served) {
+                LoomScreenVersions.catalog = catalog
                 done()
             } else {
                 presentSourcesDownload(sources, done: done)
@@ -150,7 +118,8 @@ enum LoomEditorTools {
                 case let .success(catalog):
                     guard let modal = presented else { return }
                     modal.close()
-                    baseline = catalog
+                    LoomScreenVersions.catalog = catalog
+                    LoomScreenVersions.reconcile()
                     done()
                 case let .failure(failure):
                     fail(sourcesFailureText(failure, build: build))

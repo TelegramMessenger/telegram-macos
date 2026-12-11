@@ -3133,21 +3133,14 @@ enum LocalAgentWidgetHooks {
 }
 
 enum LoomAgentScreens {
-    private static var baseline: [String: URL] = [:]
-    private static var preparedFor: [String: String]?
     private static var waiting: [(String?) -> Void]?
-
-    private static let bundledSources: [String: URL] = {
-        let screens = LoomScreenCatalog.bundledScreens().filter { $0.url.pathExtension == "loom" }
-        return Dictionary(screens.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
-    }()
 
     static let sources = LoomSourceCatalog()
 
     static func screens() -> [String: URL] {
-        let all = bundledSources.isEmpty ? baseline : bundledSources
+        let all = LoomScreenVersions.activeSources()
         var listed = all.filter { !LocalAgentActionDispatcher.isLockedScreen($0.key) }
-        for id in sources.moduleIDs where sources.lockReason(of: id) == nil {
+        for id in sources.moduleIDs where !LoomScreenVersions.isBundledScreen(id) && sources.lockReason(of: id) == nil {
             listed[id] = sources.url(of: id)
         }
         return listed
@@ -3161,20 +3154,11 @@ enum LoomAgentScreens {
         DispatchQueue.global(qos: .utility).async {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
             let changed = Set(names.filter { $0.hasSuffix(".loom") && !LoomOverrideWatcher.isTemplate($0) && $0 != "components.loom" }.map { String($0.dropLast(".loom".count)) })
-            guard bundledSources.isEmpty else {
-                sources.update(screens: bundledSources)
-                let parts = changed.filter { sources.isModule($0) }
-                if !parts.isEmpty {
-                    LoomOverrideWatcher.shared(directory).notify(parts)
-                }
-                return
-            }
-            let screens = Set(LoomScreenCatalog.bundledScreens().map { $0.id })
-            let parts = changed.filter { !screens.contains($0) }
-            guard !parts.isEmpty else {
-                return
-            }
+            let hasBundledSources = !LoomScreenVersions.bundledSources.isEmpty
+            let parts = changed.filter { !LoomScreenVersions.isBundledScreen($0) }
             DispatchQueue.main.async {
+                if hasBundledSources { LoomScreenVersions.refreshModuleSources() }
+                guard !parts.isEmpty else { return }
                 prepare { problem in
                     guard problem == nil else {
                         return
@@ -3225,7 +3209,7 @@ enum LoomAgentScreens {
         if changes.contains(name), let id = params["id"] as? String, LocalAgentActionDispatcher.isLockedScreen(id) {
             return ["ok": false, "error": "\(id) is a locked screen: sign-in, passcode, proxy, recovery, payments and privacy screens can't be changed"]
         }
-        if ["loom_write_screen", "loom_edit_screen", "loom_undo", "loom_redo", "loom_goto"].contains(name), let id = params["id"] as? String, LoomScreenResolver.versioning?.screen(id).isEmpty == false {
+        if ["loom_write_screen", "loom_edit_screen", "loom_undo", "loom_redo", "loom_goto"].contains(name), let id = params["id"] as? String, LoomScreenResolver.versioning?.screen(id).isEmpty == false, LoomScreenVersions.activeSources()[id] == nil {
             return ["ok": false, "error": "Telegram received a newer version of \(id) without its source, so it can't be changed until the next Telegram update."]
         }
         let result = tools.call(name, params)
@@ -3350,7 +3334,7 @@ enum LoomAgentScreens {
 
     static func prepare(_ completion: @escaping (String?) -> Void) {
         let served = LoomUpdater.shared?.store.servedHashes ?? [:]
-        guard bundledSources.isEmpty, baseline.isEmpty || preparedFor != served else {
+        guard (LoomScreenVersions.bundledSources.isEmpty || !served.isEmpty), LoomScreenVersions.catalog?.covers(served: served) != true else {
             completion(nil)
             return
         }
@@ -3366,27 +3350,19 @@ enum LoomAgentScreens {
         _ = sources.sources(served: served) { result in
             switch result {
             case let .success(catalog):
-                finish(catalog, served: served, problem: nil)
+                finish(catalog, problem: nil)
             case let .failure(failure):
-                finish(nil, served: served, problem: describe(failure))
+                finish(nil, problem: describe(failure))
             }
         }
     }
 
-    private static func finish(_ catalog: LoomBaselineSources.Catalog?, served: [String: String], problem: String?) {
+    private static func finish(_ catalog: LoomBaselineSources.Catalog?, problem: String?) {
         if let catalog {
-            baseline = catalog.sources(served: served)
-            preparedFor = served
-            sources.update(screens: baseline) { url, data in
-                if catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
-                    throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
-                }
-            }
-        } else {
-            let previous = preparedFor ?? [:]
-            baseline = baseline.filter { served[$0.key] == previous[$0.key] }
+            LoomScreenVersions.catalog = catalog
+            LoomScreenVersions.reconcile()
         }
-        let outcome = baseline.isEmpty ? problem : nil
+        let outcome = screens().isEmpty ? problem : nil
         let completions = waiting ?? []
         waiting = nil
         for completion in completions {

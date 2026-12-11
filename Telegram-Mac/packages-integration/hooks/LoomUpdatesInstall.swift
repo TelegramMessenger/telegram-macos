@@ -127,11 +127,12 @@ private func loomUpdatesConfiguration() -> (configuration: LoomUpdateStore.Confi
     }
     #endif
     guard let flavour, let abi, let build, let key,
-          let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
-          let configuration = LoomUpdateStore.Configuration(flavour: flavour, appBuild: build, abi: abi, publicKey: key, directory: support.appendingPathComponent(folder, isDirectory: true), bundles: Bundle.main.resourceURL) else {
+          let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+    let root = support.appendingPathComponent("Telegram Loom", isDirectory: true)
+    guard let configuration = LoomUpdateStore.Configuration(flavour: flavour, appBuild: build, abi: abi, publicKey: key, directory: root.appendingPathComponent(folder, isDirectory: true), bundles: Bundle.main.resourceURL, legacyCacheRoot: support) else {
         return nil
     }
-    return (configuration, channel, support.appendingPathComponent(sourcesFolder, isDirectory: true))
+    return (configuration, channel, root.appendingPathComponent(sourcesFolder, isDirectory: true))
 }
 
 private var loomBaselineSourcesInstance: LoomBaselineSources?
@@ -157,6 +158,7 @@ func installLoomUpdates() {
     store.onProblem = { NSLog("%@", $0) }
     store.onChange = { ids in
         DispatchQueue.main.async {
+            LoomScreenVersions.refreshModuleSources()
             LoomDownloadedScreens.didChange(ids)
             LoomScreenVersions.reconcile(ids)
             LoomUserPreludeScreens.revisionChanged()
@@ -178,8 +180,66 @@ func loomUpdatesAccountReady() {
 enum LoomScreenVersions {
     private struct Inputs {
         let sources: [String: URL]
-        let binaries: [String: URL]
         let served: [String: String]
+    }
+
+    static var catalog: LoomBaselineSources.Catalog? {
+        didSet { refreshModuleSources() }
+    }
+    private static let bundledScreens = LoomScreenCatalog.bundledScreens()
+    private static let binaries = Dictionary(bundledScreens.map { ($0.id, $0.url.deletingPathExtension().appendingPathExtension("loomb")) }, uniquingKeysWith: { first, _ in first })
+    static let bundledSources = Dictionary(bundledScreens.filter { $0.url.pathExtension == "loom" }.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
+
+    static func isBundledScreen(_ id: String) -> Bool {
+        binaries[id] != nil
+    }
+
+    private static func bundledSource(_ url: URL, id: String) -> URL {
+        #if DEBUG
+        if let checkout = LoomLiveRegistry.shared?.sourceURL(for: id) { return checkout }
+        #endif
+        return url
+    }
+
+    static func sources(_ catalog: LoomBaselineSources.Catalog?, served: [String: String]) -> [String: URL] {
+        var sources = catalog?.sources(served: served) ?? [:]
+        for (id, url) in bundledSources where served[id] == nil {
+            sources[id] = bundledSource(url, id: id)
+        }
+        return sources
+    }
+
+    static func activeSources() -> [String: URL] {
+        sources(catalog, served: store?.servedHashes ?? [:])
+    }
+
+    static func refreshModuleSources() {
+        guard let modules = LoomScreenResolver.sources else { return }
+        let catalog = self.catalog
+        let served = store?.servedHashes ?? [:]
+        let active = sources(catalog, served: served)
+        let trustedFolders = Set(bundledSources.keys.compactMap { id -> String? in
+            guard served[id] == nil, let url = active[id] else { return nil }
+            return url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        })
+        modules.update(screens: active) { url, data in
+            let file = url.resolvingSymlinksInPath().standardizedFileURL
+            guard !trustedFolders.contains(file.deletingLastPathComponent().path) else { return }
+            guard catalog?.digest(of: file) == LoomUpdateFormat.sha256(data) else {
+                throw LoomOverrideError("\(url.lastPathComponent) is not the signed source of this build")
+            }
+        }
+    }
+
+    private static func document(_ id: String) -> Document? {
+        if let downloaded = LoomDownloadedScreens.provider?(id) {
+            if let document = try? Document(data: downloaded, limits: .bundled) { return document }
+            LoomDownloadedScreens.report?(id, "the downloaded screen could not be decoded")
+        }
+        #if DEBUG
+        if let document = LoomScreenSource.liveDocuments?.revisions.snapshot(for: id)?.document { return document }
+        #endif
+        return binaries[id].flatMap { try? Document(data: Data(contentsOf: $0), limits: .bundled) }
     }
 
     private static let queue = DispatchQueue(label: "org.telegram.loom-versions", qos: .utility)
@@ -195,11 +255,25 @@ enum LoomScreenVersions {
         let flavour = store?.configuration.flavour ?? stampedFlavour ?? "app"
         let build = store?.configuration.appBuild ?? stampedBuild ?? "0"
         let abi = store?.configuration.abi ?? stampedABI ?? "unstamped"
-        LoomScreenResolver.versioning = LoomOverrideVersioning(flavour: flavour, build: build, abi: abi, revision: {
+        var versioning = LoomOverrideVersioning(flavour: flavour, build: build, abi: abi, revision: {
             store?.activeRevision ?? 0
         }, screen: { id in
             store?.servedHash(id: id) ?? ""
         })
+        let baseline = loomBaselineSources()
+        versioning.baselineDocument = document
+        versioning.baselineModules = { id in
+            let served = store?.servedHash(id: id)
+            if served == nil, let url = bundledSources[id] {
+                return LoomModules.fileResolver(root: bundledSource(url, id: id).deletingLastPathComponent())
+            }
+            if !isBundledScreen(id), let modules = LoomScreenResolver.sources, let url = modules.url(of: id) {
+                return LoomModules.fileResolver(root: url.deletingLastPathComponent(), validate: modules.validate)
+            }
+            guard let source = baseline?.verifiedSource(id: id, servedHash: served) else { return nil }
+            return LoomModules.fileResolver(root: source.url.deletingLastPathComponent(), validate: source.validate)
+        }
+        LoomScreenResolver.versioning = versioning
     }
 
     static func reconcile(_ ids: Set<String>? = nil) {
@@ -227,25 +301,16 @@ enum LoomScreenVersions {
 
     private static func inputs(_ completion: @escaping (Inputs) -> Void) {
         let served = store?.servedHashes ?? [:]
-        var sources: [String: URL] = [:]
-        var binaries: [String: URL] = [:]
-        var bundledSources = false
-        for screen in LoomScreenCatalog.bundledScreens() {
-            binaries[screen.id] = screen.url.deletingPathExtension().appendingPathExtension("loomb")
-            guard screen.url.pathExtension == "loom" else { continue }
-            bundledSources = true
-            if served[screen.id] == nil { sources[screen.id] = screen.url }
+        let finish: (LoomBaselineSources.Catalog?) -> Void = { catalog in
+            completion(Inputs(sources: sources(catalog, served: served), served: served))
         }
-        guard !bundledSources, let baseline = loomBaselineSources() else {
-            completion(Inputs(sources: sources, binaries: binaries, served: served))
+        guard bundledSources.isEmpty || !served.isEmpty, let baseline = loomBaselineSources() else {
+            finish(nil)
             return
         }
         _ = baseline.sources(served: served) { result in
-            guard case let .success(catalog) = result else {
-                completion(Inputs(sources: [:], binaries: binaries, served: served))
-                return
-            }
-            completion(Inputs(sources: catalog.sources(served: served), binaries: binaries, served: served))
+            if case let .success(loaded) = result { catalog = loaded }
+            finish(catalog)
         }
     }
 
@@ -253,15 +318,10 @@ enum LoomScreenVersions {
         let versioning = LoomScreenResolver.versioning
         let reconciler = LoomOverrideReconciler(resolver: resolver, baseSource: { id in
             let served = versioning?.screen(id) ?? ""
-            guard served == (inputs.served[id] ?? ""), let url = inputs.sources[id] else { return nil }
-            return try? String(contentsOf: url, encoding: .utf8)
-        }, bundledDocument: { id in
-            if let downloaded = LoomDownloadedScreens.provider?(id), let document = try? Document(data: downloaded, limits: .bundled) {
-                return document
-            }
-            guard let url = inputs.binaries[id], let data = try? Data(contentsOf: url) else { return nil }
-            return try? Document(data: data, limits: .bundled)
-        })
+            guard served == (inputs.served[id] ?? "") else { return nil }
+            if let url = inputs.sources[id] { return try? resolver.baselineText(for: id, bundledURL: url) }
+            return isBundledScreen(id) ? nil : LoomScreenResolver.sources?.source(of: id)?.text
+        }, bundledDocument: document)
         let outcomes = reconciler.reconcile(ids: Set(stale))
         for (id, outcome) in outcomes.sorted(by: { $0.key < $1.key }) {
             NSLog("Loom screen %@ keeps the user's change: %@", id, "\(outcome)")

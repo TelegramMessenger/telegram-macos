@@ -11,10 +11,11 @@ public final class LoomUpdateStore {
         public let publicKey: Data
         public let directory: URL
         public let bundles: URL?
+        private let legacyCacheRoot: URL?
 
-        public init?(flavour: String, appBuild: String, abi: String, publicKey: String, directory: URL, bundles: URL?) {
+        public init?(flavour: String, appBuild: String, abi: String, publicKey: String, directory: URL, bundles: URL?, legacyCacheRoot: URL? = nil) {
             guard !flavour.isEmpty, !appBuild.isEmpty, abi.count == 64,
-                  [flavour, appBuild].allSatisfy({ $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") } && $0.count <= 32 }),
+                  [flavour, appBuild].allSatisfy({ $0 != "." && $0 != ".." && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") } && $0.count <= 32 }),
                   let key = Data(base64Encoded: publicKey), key.count == 32 else { return nil }
             self.flavour = flavour
             self.appBuild = appBuild
@@ -22,6 +23,28 @@ public final class LoomUpdateStore {
             self.publicKey = key
             self.directory = directory
             self.bundles = bundles
+            self.legacyCacheRoot = legacyCacheRoot
+        }
+
+        func importLegacyCache(into root: URL) {
+            guard let legacyCacheRoot else { return }
+            let manager = FileManager.default
+            let parent = root.appendingPathComponent(flavour, isDirectory: true)
+            let target = parent.appendingPathComponent(appBuild, isDirectory: true)
+            let old = legacyCacheRoot.appendingPathComponent(root.lastPathComponent, isDirectory: true)
+                .appendingPathComponent(flavour, isDirectory: true).appendingPathComponent(appBuild, isDirectory: true)
+            guard !manager.fileExists(atPath: target.path), manager.fileExists(atPath: old.path) else { return }
+            let staging = parent.appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: true)
+            defer { try? manager.removeItem(at: staging) }
+            do {
+                try manager.createDirectory(at: parent, withIntermediateDirectories: true)
+                try manager.copyItem(at: old, to: staging)
+                try manager.moveItem(at: staging, to: target)
+            } catch {
+                if !manager.fileExists(atPath: target.path) {
+                    NSLog("Loom could not import %@: %@", old.path, error.localizedDescription)
+                }
+            }
         }
 
         var buildDirectory: URL {
@@ -138,6 +161,7 @@ public final class LoomUpdateStore {
         lock.lock()
         activationStarted = true
         lock.unlock()
+        configuration.importLegacyCache(into: configuration.directory)
         let loaded = loadActive()
         lock.lock()
         served = loaded.served
@@ -148,13 +172,13 @@ public final class LoomUpdateStore {
         let missed = servedBeforeActivation
         servedBeforeActivation = false
         lock.unlock()
+        removeOldRevisions(keeping: loaded.revision, keepStaging: true)
         if first {
             activated.signal()
         }
         if missed && !loaded.served.isEmpty {
             onChange?(Set(loaded.served.keys))
         }
-        removeOtherBuilds()
     }
 
     private func waitForActivation() {
@@ -379,23 +403,5 @@ public final class LoomUpdateStore {
             if name == "active.json" || name == LoomUpdateStore.indexRecord || name == String(revision) || (keepStaging && name.hasPrefix(".staging-")) { continue }
             try? manager.removeItem(at: item)
         }
-    }
-
-    private func removeOtherBuilds() {
-        let manager = FileManager.default
-        let root = configuration.directory
-        for flavour in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
-            if flavour.lastPathComponent != configuration.flavour {
-                try? manager.removeItem(at: flavour)
-                continue
-            }
-            for build in (try? manager.contentsOfDirectory(at: flavour, includingPropertiesForKeys: nil)) ?? [] where build.lastPathComponent != configuration.appBuild {
-                try? manager.removeItem(at: build)
-            }
-        }
-        lock.lock()
-        let current = revision
-        lock.unlock()
-        removeOldRevisions(keeping: current, keepStaging: true)
     }
 }
