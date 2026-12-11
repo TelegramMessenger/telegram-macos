@@ -2,6 +2,16 @@ import Cocoa
 
 open class BarView: Control {
     
+    var buttonMetrics = NavigationBarButtonMetrics.standard
+
+    func updateButtonCorners(_ button: ImageButton) {
+        let radius = buttonMetrics.cornerRadius ?? buttonMetrics.height / 2
+        if button.layer?.cornerRadius != radius {
+            button.layer?.cornerRadius = radius
+        }
+        (button.interactiveGlassView as? LiquidGlassView)?.cornerRadius = buttonMetrics.cornerRadius ?? 999
+    }
+
     public var minWidth:CGFloat = 20
     public private(set) weak var controller: ViewController?
     

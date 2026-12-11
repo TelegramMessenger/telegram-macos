@@ -30,6 +30,7 @@ open class MajorNavigationController: NavigationViewController {
         for listener in listeners {
             listener.value?.navigationWillChangeController()
         }
+        super.currentControllerDidChange()
     }
 
     open override func viewClass() ->AnyClass {

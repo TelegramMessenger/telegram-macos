@@ -503,7 +503,7 @@ public final class PeerInfoView<Context: AccountContextProtocol> : View {
     static var navigationHeight: CGFloat { NavigationBarStyle.defaultHeight }
     static var profileSectionSpacing: CGFloat { 16 }
     let list: PeerInfoLoomPage
-    let navigationBarView = NavigationBarView(frame: .zero)
+    let navigationBarView = NavigationBarView(frame: .zero, buttonLayout: "profileButtons")
     private weak var profileIdentityItem: PeerInfoProfileHeader<Context>?
     weak var profileMediaPane: PeerMediaBlockRowItem<Context>?
     private var profileSubtitleTransition = ProfileSubtitleTransition()
@@ -740,12 +740,12 @@ public final class PeerInfoView<Context: AccountContextProtocol> : View {
     func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
         let layout = PeerInfoCardAppearance.viewportLayout(size: size, cardInset: cardInset, headerHeight: navigationHeaderHeight, navigationOverflow: navigationOverflow, navigationHeight: Self.navigationHeight)
         let reservedWidth = PeerInfoUIHooks.shared.detachedWindowReservedWidth(window)
-        let leading = max(0, reservedWidth - PeerInfoUIHooks.shared.detachedWindowSideInset - layout.navigation.minX)
+        let leading = max(0, reservedWidth - navigationBarView.buttonMetrics.leadingInset - layout.navigation.minX)
         let navigationFrame = CGRect(x: layout.navigation.minX + leading, y: layout.navigation.minY,
                                      width: max(0, layout.navigation.width - leading), height: layout.navigation.height)
         let navigationResized = navigationBarView.frame.size != navigationFrame.size
         transition.updateFrame(view: navigationBarView, frame: navigationFrame)
-        if navigationResized {
+        if navigationResized || navigationBarView.needsLayout {
             navigationBarView.needsLayout = true
             navigationBarView.layoutSubtreeIfNeeded()
         }
@@ -1337,6 +1337,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        genericView.list.setProfileVisible(true)
         mediaController?.setProfileActive(true)
         isAnalyticsVisible = true
         window?.set(handler: { [weak self] _ -> KeyHandlerResult in
@@ -1478,6 +1479,7 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     }
     
     public override func viewDidDisappear(_ animated: Bool) {
+        genericView.list.setProfileVisible(false)
         super.viewDidDisappear(animated)
         isAnalyticsVisible = false
     }
@@ -1600,11 +1602,11 @@ public class PeerInfoController<Context: AccountContextProtocol>: EditableViewCo
     func botProfileWidgetPillLimits() -> (minX: CGFloat, maxX: CGFloat) {
         let bar = genericView.navigationBarView
         let spacing = BotProfileWidgetTitleBar.backSpacing
-        var minX: CGFloat = 12
+        var minX = bar.buttonMetrics.leadingInset
         if let back = (_leftBar as? BackNavigationBar)?.button, back.superview != nil, !back.isHidden {
             minX = bar.convert(back.bounds, from: back).maxX + spacing
         }
-        var maxX = bar.frame.width - 12
+        var maxX = bar.frame.width - bar.buttonMetrics.trailingInset
         if let right = _rightBar, right.superview === bar, right.frame.width > 0 {
             maxX = right.frame.minX - spacing
         }

@@ -3,7 +3,6 @@ import Cocoa
 open class TextButtonBarView: BarView {
 
     public static let pillHeight: CGFloat = 40
-    private static let horizontalPad: CGFloat = 20
 
     public let button: TextButton
     private var progressIndicator: ProgressIndicator?
@@ -96,8 +95,8 @@ open class TextButtonBarView: BarView {
     }
 
     open override func fit(to maxWidth: CGFloat, transition: ContainedViewLayoutTransition = .immediate) -> CGFloat {
-        let pad = TextButtonBarView.horizontalPad
-        let pillHeight = TextButtonBarView.pillHeight
+        let pad = buttonMetrics.horizontalPadding * 2
+        let pillHeight = buttonMetrics.height
         if (currentTexts[.Normal] ?? "").isEmpty, button.imageView.image != nil {
             let width = min(maxWidth, pillHeight)
             _ = button.sizeToFit(NSZeroSize, NSMakeSize(width, pillHeight), thatFit: true, transition: transition)
@@ -161,7 +160,8 @@ open class TextButtonBarView: BarView {
     }
 
     open override func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
-        let pillHeight = TextButtonBarView.pillHeight
+        let pillHeight = buttonMetrics.height
+        updateButtonCorners(button)
         let w = max(button.frame.width, isLoading ? pillHeight : 0)
         let btnSize = NSMakeSize(w, pillHeight)
         let x = floorToScreenPixels(backingScaleFactor, (size.width - w) / 2)

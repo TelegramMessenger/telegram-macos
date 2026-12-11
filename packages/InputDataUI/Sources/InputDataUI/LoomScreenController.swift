@@ -89,6 +89,7 @@ public enum LoomDownloadedScreens {
         LoomScreenSource.forgetDecodedScreens()
         LoomScreenController.reloadDownloadedScreens(ids)
         LoomEmbeddedScreen.reloadDownloadedScreens(ids)
+        LoomNavigationBarLayout.reloadDownloadedScreens(ids)
     }
 }
 
