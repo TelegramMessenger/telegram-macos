@@ -288,6 +288,21 @@ final class SettingsRootFlowTests: XCTestCase {
         XCTAssertEqual(list.style.animation, 0)
     }
 
+    func testHeaderTitleOffsetAndEditButtonPaddingFollowLayoutEdits() throws {
+        let runtime = try make(data())
+        runtime.set("titleOffsetX", 7)
+        runtime.set("titleOffsetY", 4)
+        runtime.set("editButtonPadding", 10)
+        runtime.set("editButtonGlass", true)
+        _ = runtime.flush()
+        let title = try XCTUnwrap(elements(runtime.root).first { $0.style.id == "title" })
+        XCTAssertEqual(title.style.offsetX, 7)
+        XCTAssertEqual(title.style.offsetY, 4)
+        let edit = try XCTUnwrap(element(runtime, "account-edit"))
+        XCTAssertEqual(edit.style.padding.leading, 10)
+        XCTAssertNotEqual(edit.style.backdrop, .null)
+    }
+
     func testHeaderButtonsOpenThroughTheLibrary() throws {
         var log: [String] = []
         let runtime = try make(data()) { name, args in

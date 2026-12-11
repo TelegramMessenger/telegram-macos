@@ -5,6 +5,7 @@ import Postbox
 import TelegramCore
 import TelegramContext
 import InputDataUI
+import LoomUI
 
 open class ContactsController<Context: AccountContextProtocol>: PeersListController<Context> {
 
@@ -31,6 +32,9 @@ open class ContactsController<Context: AccountContextProtocol>: PeersListControl
         list.isEmbeddedPage = true
         list.navigationController = navigationController
         list.loadViewIfNeeded()
+        storyRevealBody = ContactsScroll(list)
+        list.pageExternalScroll = { [weak self] event in self?.processScroll(event) ?? false }
+        list.onScroll = { [weak self] _, _ in self?.processScroll() }
         ContactsListLoomLibrary.installDropTargets(on: list)
         let opensOnPress = stateUpdater |> map { $0.splitState != .single } |> distinctUntilChanged |> deliverOnMainQueue
         contactsLayoutDisposable.set(opensOnPress.start(next: { [weak list] opensOnPress in
@@ -43,12 +47,10 @@ open class ContactsController<Context: AccountContextProtocol>: PeersListControl
         list.updateContainerContentInsets(containerContentInsets, transition: .immediate)
         ready.set(list.ready.get())
 
-        let resizeSearch = genericView.customHandler.size
-        genericView.customHandler.size = { [weak list] size in
-            resizeSearch?(size)
-            list?.frame = CGRect(x: 0, y: 90, width: size.width, height: max(0, size.height - 90))
+        genericView.layoutList = { [weak list] frame in
+            list?.frame = frame
         }
-        genericView.customHandler.size?(genericView.bounds.size)
+        list.frame = genericView.searchViewRect
         genericView.searchView.externalScroll = { [weak list] event in
             list?.pageScrollWheel(with: event)
         }
@@ -96,5 +98,24 @@ open class ContactsController<Context: AccountContextProtocol>: PeersListControl
     }
 
     open override func changeSelection(_ location: ChatLocation?, globalForumId: PeerId?) {
+    }
+}
+
+private final class ContactsScroll: StoryRevealBody {
+    private weak var list: LoomScreenController?
+
+    init(_ list: LoomScreenController) {
+        self.list = list
+    }
+
+    var hasStorySpace: Bool { false }
+    var revealOffset: CGFloat { list?.pageOffset.y ?? 0 }
+    var revealLimit: CGFloat {
+        guard let scroll = list?.loomView?.firstScroll() else { return 0 }
+        return max(0, scroll.contentSize.height - scroll.frame.height)
+    }
+
+    func revealScroll(to y: CGFloat) {
+        list?.pageScroll(toY: y)
     }
 }

@@ -40,6 +40,14 @@ state hideProgress = -1
 state hideAnimated = false
 state litFill = "highlight"
 state hideFlip = false
+state separatorTrailing = 1
+state rowPaddingTop = 8
+state rowPaddingTrailing = 7
+state selectionRadius = 14
+state selectionInsetLeading = 3
+state selectionInsetTrailing = 4
+state selectionInsetVertical = 3
+state showsStateBorder = true
 
 on select(id) { selected = id }
 on highlight(id) { highlighted = id }
@@ -61,8 +69,7 @@ on createTopic(id) { chatListChrome.createTopic(id) }
 on disableForum(id) { chatListChrome.disableForum(id) }
 on bannerOpen(id) { chatListChrome.bannerOpen(id) }
 on bannerClose(id) { chatListChrome.bannerClose(id) }
-on sessionAccept(id) { chatListChrome.sessionAccept(id) }
-on sessionRevoke(id) { chatListChrome.sessionRevoke(id) }
+on reviewSession(id) { chatListChrome.reviewSession(id) }
 func moved(items, from, to) = from < to
     ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items))
     : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
@@ -340,11 +347,16 @@ component ChatFocusPulse(height, width = nil, radius = 0) {
         .value(focusPulse.start).id("chatlist-focus-pulse").zIndex(2).accessibility(role: "none")
 }
 
+component SidebarSelection(fill) {
+    HStack(spacing: 0) { Spacer() }.frame(height: max(0, 70 - 2 * selectionInsetVertical)).fillWidth().background(fill)
+        .cornerRadius(selectionRadius, curve: "continuous").margin(leading: selectionInsetLeading, top: selectionInsetVertical, trailing: selectionInsetTrailing).transition("none")
+}
+
 component ChatCompact(chat, active, lit, selectedRow = false, lottie = "", ring = chat.ring, badge = chat.badge) {
     HStack(spacing: 0) {
         if !chat.hidden { Spacer() }
         ZStack(alignment: .topLeading) {
-            if active || lit || menuHighlighted(chat) { HStack(spacing: 0) { Spacer() }.frame(width: 64, height: 64).background(rowPlateFill(active, lit)).cornerRadius(14, curve: "continuous").transition("none") }
+            if active || lit || menuHighlighted(chat) { HStack(spacing: 0) { Spacer() }.frame(width: 64, height: 64).background(rowPlateFill(active, lit)).cornerRadius(selectionRadius, curve: "continuous").transition("none") }
             if chat.stack { Media("chatlist-stack").frame(width: 50, height: 50).margin(leading: 7, top: 7).disabled(true) }
             if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: 30).margin(leading: 17, top: 17) }
             else if ring != "" { ChatRingAvatar(chat: chat, lottie: lottie, ring: ring).margin(leading: 7, top: 7) }
@@ -413,8 +425,8 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     ZStack(alignment: .topLeading) {
         if chat.card { HStack(spacing: 0) { Spacer() }.frame(height: 66).fillWidth().background("card@0.4").border(.separator, 1).cornerRadius(10, curve: "continuous").margin(leading: 5, top: 2, trailing: 5).accessibility(role: "none") }
         if !shown { ChatCompact(chat: chat, active: active, lit: lit, selectedRow: selectedRow) }
-        else if !full { if active || lit || menuHighlighted(chat) { HStack(spacing: 0) { Spacer() }.frame(width: 64, height: 64).background(rowPlateFill(active, lit)).cornerRadius(14, curve: "continuous").margin(leading: 3, top: 3).transition("none") } }
-        else if active || lit || menuHighlighted(chat) { ChatListRowHighlight(fill: rowPlateFill(active, lit)) }
+        else if !full { if active || lit || menuHighlighted(chat) { HStack(spacing: 0) { Spacer() }.frame(width: 64, height: 64).background(rowPlateFill(active, lit)).cornerRadius(selectionRadius, curve: "continuous").margin(leading: 3, top: 3).transition("none") } }
+        else if active || lit || menuHighlighted(chat) { SidebarSelection(fill: rowPlateFill(active, lit)) }
         if chat.forumOpen { HStack(spacing: 0) { Spacer() }.frame(width: 10, height: 50).background("accent").cornerRadius(4).margin(leading: -5, top: 10).accessibility(role: "none") }
         if chat.topicIcon != "" {
             if shown { TopicIcon(chat: chat, active: active, size: chat.hidden ? 30 : chat.iconSize).margin(leading: chat.hidden ? 20 : 12, top: chat.hidden ? 20 : chat.iconY) }
@@ -451,7 +463,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                         }.padding(trailing: 3).frame(minWidth: basePreview || miniApp != nil ? previewReserve(chat) : nil).fillHeight()
                     }
                 }.frame(height: 32).fillWidth()
-            }.padding(leading: chat.inset, top: 8, trailing: 7).fillWidth().opacity(fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+            }.padding(leading: chat.inset, top: rowPaddingTop, trailing: rowPaddingTrailing).fillWidth().opacity(fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
             if chat.monoforum {
                 ZStack(alignment: .topTrailing) {
                     Text(chat.dateContext == nil ? chat.date : rowFields.dateOverride(chat.dateContext, chat.date)).font(.chatListSearchDate).smoothFonts(smoothText)
@@ -483,13 +495,13 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                     }.margin(leading: 70, bottom: 7)
                 }.fillWidth().fillHeight().opacity(fade)
             }
-            if !active && !lit && !edge && !selectedRow && chat.id != revealing { VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: chat.inset, trailing: 1).fillWidth().fillHeight().opacity(fade).transition("none") }
+            if !active && !lit && !edge && !selectedRow && chat.id != revealing { VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: chat.inset, trailing: separatorTrailing).fillWidth().fillHeight().opacity(fade).transition("none") }
         }
         if shown && focusPulse.id == chat.id {
             ChatFocusPulse(height: 70).fillWidth()
         }
     }.frame(height: 70).fillWidth()
-        .reveal(leading: chat.swipeLeading, trailing: chat.swipeTrailing, trailingInset: 1, surface: litFill, surfaceRadius: 14, surfaceInset: 3) { chatListChrome.swipe(chat.id, action) }
+        .reveal(leading: chat.swipeLeading, trailing: chat.swipeTrailing, trailingInset: 1, surface: litFill, surfaceRadius: selectionRadius, surfaceInset: selectionInsetVertical) { chatListChrome.swipe(chat.id, action) }
         .pressOpacity(1).tapOnPress(press).onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id)
         .dropKinds("files,image").onDropHover { emit("dropHover", chat.id, hovering && chat.canDrop) }.onDrop { emit("drop", chat.id, files, pasteboard) }
         .accessibility(chat.label != nil ? chat.label : rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless), role: "button")
@@ -593,7 +605,7 @@ component ChatListEmpty(row, height) {
                 ChatListEmptyForumButton(title: l10n("ChatList.Empty.DisableForum"), label: emptyForumActions.disable, color: "accent", background: "card", radius: 0, padH: 20, padV: 10, available: emptyForumActions.available, exposed: !hidden).onTap { emit("disableForum", row.id) }.id(row.id + "-disable-forum")
             }.justify(.start).pixelCenter("round").frame(height: 80).fillWidth().clip().margin(leading: 30, trailing: 30, bottom: 40).alignSelf(.bottom)
         }
-        ChatListStateBorder()
+        if showsStateBorder { ChatListStateBorder() }
     }.frame(height: height).fillWidth().id(row.id).accessibility(label, role: caption != nil && !caption.hasLinks ? "groupWithChildren" : "")
 }
 
@@ -844,9 +856,9 @@ component ChatListSession(row) {
                 SessionCaption(label: sessionCard.title, id: row.id + "-title").margin(leading: sessionCard.title.x, top: 10)
                 SessionCaption(label: sessionCard.info, id: row.id + "-info").margin(leading: sessionCard.info.x, top: 14 + sessionCard.title.height)
                 SessionButton(label: sessionCard.accept, id: row.id + "-accept")
-                    .margin(leading: sessionCard.accept.x, top: sessionCard.buttonsY).onTap { emit("sessionAccept", row.id) }
+                    .margin(leading: sessionCard.accept.x, top: sessionCard.buttonsY).onTap { emit("reviewSession", row.id) }
                 SessionButton(label: sessionCard.revoke, id: row.id + "-revoke")
-                    .margin(leading: sessionCard.revoke.x, top: sessionCard.buttonsY).onTap { emit("sessionRevoke", row.id) }
+                    .margin(leading: sessionCard.revoke.x, top: sessionCard.buttonsY).onTap { emit("reviewSession", row.id) }
             }.frame(width: sessionCard.cardWidth, height: sessionCard.height - 10)
                 .background(row.fill).border(row.stroke, 1).cornerRadius(10, curve: "continuous").clip().hardEdges()
                 .margin(leading: 5, top: 5).id(row.id + "-card")
@@ -863,8 +875,8 @@ component ChatListSessionFallback(row) {
             Text(l10n("NewSessionReview.Item.Title")).font(size: 14, weight: .medium).color("text").textAlign(.center).fillWidth().padding(h: 10).margin(top: 10)
             Text(l10n("NewSessionReview.Item.Text", row.device, row.location)).font(size: 13).color("secondary").textAlign(.center).fillWidth().padding(h: 10).margin(top: 4)
             HStack(spacing: 0) {
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.ItsMe"), size: 13, weight: "medium", color: row.acceptColor, scale: 0.95).onTap { emit("sessionAccept", row.id) } }.justify(.center).pixelCenter("floor").fillWidth()
-                HStack(spacing: 0) { TextButton(title: l10n("NewSession.IsntMe"), size: 13, weight: "medium", color: row.revokeColor, scale: 0.95).onTap { emit("sessionRevoke", row.id) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: l10n("NewSession.ItsMe"), size: 13, weight: "medium", color: row.acceptColor, scale: 0.95).onTap { emit("reviewSession", row.id) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: l10n("NewSession.IsntMe"), size: 13, weight: "medium", color: row.revokeColor, scale: 0.95).onTap { emit("reviewSession", row.id) } }.justify(.center).pixelCenter("floor").fillWidth()
             }.fillWidth().margin(top: 10)
             Spacer()
         }.fillWidth()
@@ -884,7 +896,7 @@ component ChatListLoading(row, height) {
         } else {
             Spinner().frame(width: 30, height: 30).id(row.id + "-spinner")
         }
-        ChatListStateBorder()
+        if showsStateBorder { ChatListStateBorder() }
     }.pixelCenter("round").frame(height: height).fillWidth().id(row.id).accessibility(label, role: "group")
 }
 
@@ -916,7 +928,7 @@ component ArchiveRow(row, highlighted = false, edge = false) {
         } else if row.compact && !peek {
             ChatCompact(chat: row, active: false, lit: highlighted, lottie: lottie, ring: ring, badge: badge)
         } else {
-            if highlighted || menuHighlighted(row) { HStack(spacing: 0) { Spacer() }.frame(height: 64).fillWidth().background(rowPlateFill(false, highlighted)).cornerRadius(14, curve: "continuous").margin(leading: 3, top: 3, trailing: 4).transition("none") }
+            if highlighted || menuHighlighted(row) { SidebarSelection(fill: rowPlateFill(false, highlighted)) }
             if ring != "" { ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !row.compact) }
             else { Media(lottie).value(row.animate ? 1 : 0).frame(width: 50, height: 50).margin(leading: 10, top: 10).disabled(true).accessibility(role: "none") }
             if (peek || unhiding) && badge != "" {
@@ -937,14 +949,14 @@ component ArchiveRow(row, highlighted = false, edge = false) {
                         if badge != "" { CountBadge(text: badge, fill: "chatBadgeMuted").margin(bottom: -1) }
                     }.padding(trailing: 3).fillHeight()
                 }.frame(height: 32).fillWidth()
-            }.padding(leading: 70, top: 8, trailing: 7).fillWidth().opacity(fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
-            if !highlighted && !edge && row.id != revealing { VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: 70, trailing: 1).fillWidth().fillHeight().opacity(fade).transition("none") }
+            }.padding(leading: 70, top: rowPaddingTop, trailing: rowPaddingTrailing).fillWidth().opacity(fade).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
+            if !highlighted && !edge && row.id != revealing { VStack(spacing: 0) { Spacer(); Divider() }.padding(leading: 70, trailing: separatorTrailing).fillWidth().fillHeight().opacity(fade).transition("none") }
         }
         if (row.collapsed || !row.compact || row.hidden || peek) && focusPulse.id == row.id {
             ChatFocusPulse(height: row.height).fillWidth()
         }
     }.frame(height: row.height).fillWidth()
-        .reveal(leading: row.swipeLeading, trailing: row.swipeTrailing, trailingInset: 1, surface: litFill, surfaceRadius: 14, surfaceInset: 3) { chatListChrome.swipe(row.id, action) }
+        .reveal(leading: row.swipeLeading, trailing: row.swipeTrailing, trailingInset: 1, surface: litFill, surfaceRadius: selectionRadius, surfaceInset: selectionInsetVertical) { chatListChrome.swipe(row.id, action) }
         .pressOpacity(1).tapOnPress().onTap { emit("open", row.id) }.onMenu { emit("menu", row.id) }.id(row.id)
         .accessibility(row.label ?? rowFields.label(title, badge, false), role: "button")
 }

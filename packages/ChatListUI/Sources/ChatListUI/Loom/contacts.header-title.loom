@@ -2,6 +2,7 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+state title = ""
 state content = []
 
-Text(spans: content).accessibility(role: "none")
+Text(title).font(size: 14, weight: .medium).color(.text).lineLimit(1).accessibility(role: "none")

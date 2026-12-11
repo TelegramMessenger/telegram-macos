@@ -3,6 +3,25 @@ meta foldersSide = "leading"
 meta foldersWidth = 90
 meta foldersCollapsedWidth = 90
 meta foldersUnderWindowButtons = true
+meta sidebarInsetTop = "auto"
+meta sidebarInsetBottom = "auto"
+meta sidebarInsetLeading = "auto"
+meta sidebarInsetTrailing = "auto"
+meta sidebarContentInsetTop = 50
+meta searchMode = "visible"
+meta searchInsetLeading = 10
+meta searchInsetTrailing = 10
+meta searchInsetTop = 0
+meta searchInsetBottom = 10
+meta searchWidth = "auto"
+meta searchMinWidth = 0
+meta searchHeight = 30
+meta searchCornerRadius = 15
+meta titleAlignment = "auto"
+meta titleOffsetX = 0
+meta titleOffsetY = 0
+meta headerButtonSize = 30
+meta headerButtonTrailing = 14
 
 func splitSide(side) = side == "trailing" ? "trailing" : "leading"
 

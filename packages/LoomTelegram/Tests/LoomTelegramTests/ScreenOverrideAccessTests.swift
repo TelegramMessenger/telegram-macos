@@ -2,6 +2,8 @@ import Foundation
 import LoomCompiler
 @testable import LoomCore
 import LoomTelegram
+import LoomUI
+import LoomTools
 import XCTest
 
 final class ScreenOverrideAccessTests: XCTestCase {
@@ -19,6 +21,44 @@ final class ScreenOverrideAccessTests: XCTestCase {
         XCTAssertNoThrow(try LoomCompiler.compile(player, prelude: LoomPrelude.telegram, libraries: overrides, trust: .app, modules: modules, sourceID: file.path))
         XCTAssertThrowsError(try LoomCompiler.compile(player, prelude: LoomPrelude.telegram, libraries: overrides, trust: .user, modules: modules, sourceID: file.path)) { error in
             XCTAssertTrue("\(error)".contains("needs app access"), "\(error)")
+        }
+    }
+
+    func testSidebarLayoutCanBeEditedWhileSessionDecisionsRemainProtected() throws {
+        let previous = LoomCompilation.compile
+        let previousModules = LoomCompilation.compileWithModules
+        defer {
+            LoomCompilation.compile = previous
+            LoomCompilation.compileWithModules = previousModules
+        }
+        LoomCompilation.useInProcessCompiler()
+        let listURL = packages.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/chatlist.list.loom")
+        let list = try String(contentsOf: listURL, encoding: .utf8)
+        let registry = LoomTelegramLibraries.registry()
+        let bundled = try LoomCompiler.compile(list, prelude: LoomPrelude.telegram, libraries: registry, trust: .app,
+                                               modules: LoomScreenBuild.moduleFiles(root: listURL.deletingLastPathComponent()), sourceID: listURL.path)
+        var resolver = LoomScreenResolver(directory: nil, prelude: LoomPrelude.telegram)
+        resolver.baselineSource = { $0 == "chatlist.list" ? listURL : nil }
+        resolver.libraries = registry
+        resolver.grantsAppAccess = true
+        let edited = list.replacingOccurrences(of: "state separatorTrailing = 1", with: "state separatorTrailing = 12")
+        XCTAssertNotEqual(edited, list)
+        XCTAssertNil(resolver.validate(id: "chatlist.list", source: edited, bundled: bundled))
+        let review = try String(contentsOf: listURL.deletingLastPathComponent().appendingPathComponent("auth.session-review.loom"), encoding: .utf8)
+        let protected = try LoomCompiler.compile(review, prelude: LoomPrelude.telegram, libraries: registry, trust: .app)
+        XCTAssertNotNil(resolver.changeRefusal(id: "auth.session-review", bundled: protected))
+        for (action, accept) in [("sessionAccept", true), ("sessionRevoke", false)] {
+            var decisions: [String] = []
+            for name in ["sessionAccept", "sessionRevoke"] {
+                registry.implementAction("chatListChrome." + name) { _, _ in decisions.append(name) }
+            }
+            let runtime = LoomRuntime(document: protected, libraries: registry, trust: .app)
+            XCTAssertTrue(runtime.handle("decide", [.bool(accept)]))
+            XCTAssertTrue(runtime.handle("decide", [.bool(!accept)]))
+            XCTAssertEqual(decisions, [action])
+            let code = edited + "\non unsafe(id) { chatListChrome.\(action)(id) }"
+            let refusal = try XCTUnwrap(resolver.validate(id: "chatlist.list", source: code, bundled: bundled))
+            XCTAssertTrue(refusal.contains("chatListChrome.\(action)"), refusal)
         }
     }
 

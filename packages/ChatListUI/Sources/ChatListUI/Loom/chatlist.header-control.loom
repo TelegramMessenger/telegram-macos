@@ -3,18 +3,25 @@ import "./chatlist.header-button.view.loom"
 
 meta background = "clear"
 meta acceptsFocus = false
+meta widthState = "buttonSize"
 
 state presentsMenu = false
 state presentation = ["image": "", "label": "", "spinning": false]
 state retina = false
+state buttonSize = 30
+state buttonGlass = false
 
 on composeMenuItems(items) { ui.menu("composeMenuPick", items) }
 on composeMenuPick(id) { emit("composeMenuSelection", id) }
 
-if presentsMenu {
-    ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina)
-        .onTap { emit("menu") }.onMenu { emit("menu") }.onLongPress { emit("menu") }
-} else {
-    ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina)
-        .onTap { emit("activate") }
+component HeaderControl() {
+    if presentsMenu {
+        ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina, size: buttonSize)
+            .onTap { emit("menu") }.onMenu { emit("menu") }.onLongPress { emit("menu") }
+    } else {
+        ChatListHeaderButton(image: presentation.image, label: presentation.label, id: "header-control", spinning: presentation.spinning, retina: retina, size: buttonSize).onTap { emit("activate") }
+    }
 }
+
+if buttonGlass { HeaderControl().glass(radius: buttonSize / 2, interactive: true) }
+else { HeaderControl() }

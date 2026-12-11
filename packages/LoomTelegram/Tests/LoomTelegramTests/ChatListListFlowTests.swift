@@ -157,8 +157,7 @@ final class ChatListListFlowTests: XCTestCase {
         libraries.implementAction("chatList.openTopic") { args, _ in calls.topics += args }
         libraries.implementAction("chatListChrome.bannerOpen") { args, _ in calls.banners += [.string("open")] + args }
         libraries.implementAction("chatListChrome.bannerClose") { args, _ in calls.banners += [.string("close")] + args }
-        libraries.implementAction("chatListChrome.sessionAccept") { args, _ in calls.banners += [.string("accept")] + args }
-        libraries.implementAction("chatListChrome.sessionRevoke") { args, _ in calls.banners += [.string("revoke")] + args }
+        libraries.implementAction("chatListChrome.reviewSession") { args, _ in calls.banners += [.string("review")] + args }
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app,
                                                      modules: LoomScreenBuild.moduleFiles(root: url.deletingLastPathComponent())).encoded())
         let runtime = LoomRuntime(document: document, environment: english ? try EnglishFlowEnvironment() : nil, libraries: libraries, trust: .app)
@@ -584,7 +583,7 @@ final class ChatListListFlowTests: XCTestCase {
             XCTAssertEqual(button.style.pressScale, 1.03)
             runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
         }
-        XCTAssertEqual(calls.banners, ["accept", "suspicious", "revoke", "suspicious"])
+        XCTAssertEqual(calls.banners, ["review", "suspicious", "review", "suspicious"])
         calls.update?(rows())
         runtime.set("sessionCard", .null)
         XCTAssertFalse(elements(runtime).contains { $0.style.id.hasPrefix("suspicious") })
@@ -686,7 +685,7 @@ final class ChatListListFlowTests: XCTestCase {
             let button = try XCTUnwrap(all.first { $0.style.onTap != nil && $0.children.contains { $0.style.text == title } })
             runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button)
         }
-        XCTAssertEqual(calls.banners, [.string("open"), .string("n1"), .string("close"), .string("n1"), .string("open"), .string("n3"), .string("accept"), .string("s1"), .string("revoke"), .string("s1")])
+        XCTAssertEqual(calls.banners, [.string("open"), .string("n1"), .string("close"), .string("n1"), .string("open"), .string("n3"), .string("review"), .string("s1"), .string("review"), .string("s1")])
         XCTAssertEqual(try element(runtime, "s1").style.accessibilityLabel, "Someone just got access to your messages!")
         XCTAssertTrue(all.contains { $0.style.text == "We detected a new login to your account from Mac, دبي. Is it you?" })
         XCTAssertEqual(try element(runtime, "s1").style.height, 100)
@@ -1603,6 +1602,27 @@ final class ChatListListFlowTests: XCTestCase {
             XCTAssertNil(row.style.hoverColor, id)
         }
     }
+    func testSidebarRowStyleAppliesToSelectionContentAndDivider() throws {
+        let calls = Calls()
+        let runtime = try makeRuntime(calls)
+        calls.update?(rows(rest: [chat("a", title: "Alice"), chat("b", title: "Bob")]))
+        runtime.set("selectionRadius", 9)
+        runtime.set("selectionInsetVertical", 5)
+        runtime.set("selectionInsetLeading", 7)
+        runtime.set("selectionInsetTrailing", 11)
+        runtime.set("rowPaddingTop", 6)
+        runtime.set("rowPaddingTrailing", 12)
+        runtime.set("separatorTrailing", 17)
+        XCTAssertTrue(runtime.handle("select", ["a"]))
+        let all = elements(runtime)
+        let plate = try XCTUnwrap(all.first { $0.style.background == .token("listSelection") })
+        XCTAssertEqual(plate.style.corners, .record(["all": 9, "curve": "continuous"]))
+        XCTAssertEqual(plate.style.height, 60)
+        XCTAssertEqual(plate.style.margin, Insets(top: 5, leading: 7, trailing: 11))
+        XCTAssertTrue(all.contains { $0.style.padding.top == 6 && $0.style.padding.trailing == 12 })
+        XCTAssertTrue(all.contains { $0.style.padding.trailing == 17 })
+    }
+
     func testKeyboardHighlightUsesTheHostsLegacyColour() throws {
         let calls = Calls()
         let runtime = try makeRuntime(calls)

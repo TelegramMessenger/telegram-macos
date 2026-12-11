@@ -4,6 +4,19 @@ import XCTest
 import LoomTelegram
 
 final class ChatListHeaderTitleFlowTests: XCTestCase {
+    func testContactsTitleRendersDirectLoomTextEdits() throws {
+        var packages = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { packages.deleteLastPathComponent() }
+        let url = packages.appendingPathComponent("ChatListUI/Sources/ChatListUI/Loom/contacts.header-title.loom")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let edited = source.replacingOccurrences(of: "Text(title)", with: "Text(\"My Contacts\")")
+        let runtime = LoomRuntime(document: try LoomCompiler.compile(edited, prelude: LoomPrelude.telegram, trust: .app), trust: .app)
+        runtime.set("title", "Contacts")
+        _ = runtime.flush()
+        XCTAssertEqual(runtime.root.kind, .text)
+        XCTAssertEqual(runtime.root.style.text, "My Contacts")
+    }
+
     func testHeaderCaptionPublishesHostedSpansAndStaysPassive() throws {
         var packages = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { packages.deleteLastPathComponent() }

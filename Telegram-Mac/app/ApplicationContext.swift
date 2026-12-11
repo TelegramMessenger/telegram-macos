@@ -1186,10 +1186,8 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
     private func updateSplitChrome(for state: SplitViewState, animated: Bool = false) {
         let hasFolders = hasFoldersSidebar
         let chatListOnRight = isChatListOnRight(in: state)
-        if state == .single {
-            leftController.insets = hasFolders ? NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8) : NSEdgeInsets()
-        } else {
-            leftController.insets = NSEdgeInsets()
+        if let layout = view.splitLayout {
+            leftController.insets = layout.sidebarInsets(single: state == .single, folders: hasFolders, rtl: view.userInterfaceLayoutDirection == .rightToLeft)
         }
 
         let folderAtWindowEdge = hasFolders && !chatListOnRight && !foldersOnRight

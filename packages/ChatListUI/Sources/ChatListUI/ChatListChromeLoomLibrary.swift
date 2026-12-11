@@ -368,11 +368,15 @@ enum ChatListChromeLoomLibrary {
             default: break
             }
         }
-        libraries.implementAction("chatListChrome.sessionAccept") { args, _ in
-            (args.first.flatMap({ item($0.text) }) as? SuspiciousAuthRowItem)?._accept()
-        }
-        libraries.implementAction("chatListChrome.sessionRevoke") { args, _ in
-            (args.first.flatMap({ item($0.text) }) as? SuspiciousAuthRowItem)?._revoke()
+        weak var activeReview: LoomModalController?
+        libraries.implementAction("chatListChrome.reviewSession") { args, _ in
+            guard activeReview == nil, let key = args.first?.asString,
+                  let row = item(key) as? SuspiciousAuthRowItem, let window = window() else { return }
+            let sessionId = row.sessionId
+            let review = row.review { (item(key) as? SuspiciousAuthRowItem)?.sessionId == sessionId }
+            guard let review else { return }
+            activeReview = review
+            showModal(with: review, for: window)
         }
         libraries.implementAction("chatListChrome.disableForum") { args, _ in
             guard let row = args.first.flatMap({ item($0.text) }) as? ChatListEmptyRowItem else { return }

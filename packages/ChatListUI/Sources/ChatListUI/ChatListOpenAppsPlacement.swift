@@ -1,32 +1,25 @@
 import CoreGraphics
 
 struct ChatListOpenAppsPlacement: Equatable {
-    static let side: CGFloat = 30
-    static let titleRowLeadingEdge: CGFloat = 10
-    static let titleRowTrailingEdge: CGFloat = 14
-    static let searchRowGap: CGFloat = 10
-    static let titleLeadingReserve: CGFloat = titleRowLeadingEdge + side + 8
-
     let inTitleRow: Bool
     let frame: CGRect
     let titleLeadingReserve: CGFloat
     let searchTrailingReserve: CGFloat?
 
-    init(containerWidth: CGFloat, windowButtonsInset: CGFloat, titleRowHeight: CGFloat, searchRowY: CGFloat, searchHeight: CGFloat) {
-        let side = ChatListOpenAppsPlacement.side
+    init(containerWidth: CGFloat, windowButtonsInset: CGFloat, titleRowHeight: CGFloat, searchRowY: CGFloat, searchHeight: CGFloat, side: CGFloat = 30, trailing: CGFloat = 14) {
         if windowButtonsInset > 0 {
             inTitleRow = false
-            frame = CGRect(x: containerWidth - ChatListOpenAppsPlacement.titleRowTrailingEdge - side,
+            frame = CGRect(x: containerWidth - trailing - side,
                            y: searchRowY + (searchHeight - side) / 2,
                            width: side, height: side)
             titleLeadingReserve = 0
-            searchTrailingReserve = ChatListOpenAppsPlacement.titleRowTrailingEdge + side + ChatListOpenAppsPlacement.searchRowGap
+            searchTrailingReserve = trailing + side + 10
         } else {
             inTitleRow = true
-            frame = CGRect(x: ChatListOpenAppsPlacement.titleRowLeadingEdge,
+            frame = CGRect(x: 10,
                            y: (titleRowHeight - side) / 2,
                            width: side, height: side)
-            titleLeadingReserve = ChatListOpenAppsPlacement.titleLeadingReserve
+            titleLeadingReserve = 10 + side + 8
             searchTrailingReserve = nil
         }
     }

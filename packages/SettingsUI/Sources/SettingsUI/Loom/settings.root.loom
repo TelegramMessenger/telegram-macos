@@ -20,6 +20,14 @@ state hasResponder = false
 state folders = nil
 state backingScale = 0
 state bottomInset = 0
+state titleAlignment = "top"
+state titleOffsetX = 0
+state titleOffsetY = 0
+state editButtonPadding = 5
+state editButtonVerticalPadding = 7
+state editButtonGlass = false
+state showsRightBorder = false
+state editButtonTrailing = 10
 state searchInput = nil from settingsSearch.results()
 state results = nil
 state recentOrder = []
@@ -271,7 +279,7 @@ component AccountHeader(header) {
 component EditButton() {
     Button {
         Text(l10n("Navigation.Edit")).font(size: 14, weight: .medium).color("accent").lineLimit(1).accessibility(role: "none")
-    }.spacing(0).padding(h: 5, v: 7).pressScale(1.03).pressOpacity(1)
+    }.spacing(0).padding(h: editButtonPadding, v: editButtonVerticalPadding).pressScale(1.03).pressOpacity(1)
         .accessibility(l10n("EditAccount.Title"), role: "button")
         .onTap { settingsRoot.open("headerEdit") }.onLongPress { }.id("account-edit")
 }
@@ -288,10 +296,12 @@ component SettingsHeader() {
         if sidebar {
             ZStack(alignment: .bottomLeading) { QrButton() }.padding(leading: 10, bottom: 1).frame(height: 40).fillWidth()
         }
-        ZStack(alignment: .top) {
-            Text(l10n("AccountViewController.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1).smoothFonts(backingScale == 1).margin(top: 14).id("title")
+        ZStack(alignment: titleAlignment) {
+            Text(l10n("AccountViewController.Title")).font(size: 14, weight: .medium).color(.text).lineLimit(1).smoothFonts(backingScale == 1).margin(top: 14).offset(x: titleOffsetX, y: titleOffsetY).id("title")
         }.frame(height: 40).fillWidth()
-        ZStack(alignment: .bottomTrailing) { EditButton() }.padding(trailing: 10).frame(height: 40).fillWidth()
+        ZStack(alignment: .bottomTrailing) {
+            if editButtonGlass { EditButton().glass(radius: 999, interactive: true) } else { EditButton() }
+        }.padding(trailing: editButtonTrailing).frame(height: 40).fillWidth()
         HStack(spacing: 0) {
             if !sidebar { QrButton().margin(leading: 10) }
             ZStack {
@@ -488,4 +498,4 @@ if searching {
         .animation(duration: searchAnimated && searchFade ? 0.25 : 0, curve: "easeOut").id("search-results")
 }
 }.fillWidth().fillHeight()
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().border(.separator, trailing: showsRightBorder ? 1 : 0)

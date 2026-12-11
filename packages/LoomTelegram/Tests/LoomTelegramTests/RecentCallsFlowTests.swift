@@ -147,6 +147,23 @@ final class RecentCallsFlowTests: XCTestCase {
         XCTAssertNotNil(element(runtime, "b"))
     }
 
+    func testHeaderTitleAndSidebarBorderFollowLayoutEdits() throws {
+        let (runtime, update) = try screen(Calls())
+        update(.record(["ready": true, "calls": []]))
+        runtime.set("titleAlignment", "leading")
+        runtime.set("titleOffsetX", 12)
+        runtime.set("titleOffsetY", 3)
+        _ = runtime.flush()
+        let title = element(runtime, "calls-title")
+        XCTAssertEqual(title?.style.textAlign, .start)
+        XCTAssertEqual(title?.style.offsetX, 12)
+        XCTAssertEqual(title?.style.offsetY, 3)
+        XCTAssertNotNil(element(runtime, "sidebar-right-border"))
+        runtime.set("showsRightBorder", false)
+        _ = runtime.flush()
+        XCTAssertNil(element(runtime, "sidebar-right-border"))
+    }
+
     func testLegacyRowMetricsAndEmptyPlacement() throws {
         let (runtime, update) = try screen(Calls())
         update(.record(["ready": .bool(true), "calls": .list([])]))

@@ -24,6 +24,12 @@ final class ChatListOpenAppsPlacementTests: XCTestCase {
         XCTAssertEqual(result.searchTrailingReserve, 54)
     }
 
+    func testCustomSizeAndTrailingInsetReserveSpaceForSearch() {
+        let result = ChatListOpenAppsPlacement(containerWidth: 320, windowButtonsInset: 72, titleRowHeight: 50, searchRowY: 60, searchHeight: 32, side: 24, trailing: 5)
+        XCTAssertEqual(result.frame, CGRect(x: 291, y: 64, width: 24, height: 24))
+        XCTAssertEqual(result.searchTrailingReserve, 39)
+    }
+
     func testButtonCentreFollowsContainerWidth() {
         XCTAssertEqual(placement(width: 400, inset: 72).frame.midX, 400 - 29)
     }
