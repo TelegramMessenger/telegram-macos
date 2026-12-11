@@ -146,10 +146,28 @@ on queryChanged(text) {
     if searchFocused != active {
         searchFocused = active
         searchFieldFocused = false
-        emojies.setSearchFocused(active)
+        if active {
+            emojies.setSearchFocused(true)
+        }
         ui.focus("searchField")
     }
     emojies.search(text, selectedCategory)
+}
+
+on searchFocusChanged(focused, responder) {
+    let wasFocused = searchFieldFocused
+    let next = focused && !inSearch()
+    searchFieldFocused = next
+    if next {
+        if !wasFocused {
+            emojies.setSearchFocused(true)
+        }
+        if !responder {
+            ui.focus("searchField")
+        }
+    } else if wasFocused && !focused && !inSearch() {
+        emojies.setSearchFocused(false)
+    }
 }
 
 on selectCategory(id) {
@@ -383,10 +401,11 @@ on key(name) {
         emojies.setSearchFocused(true)
         ui.focus("searchField")
     } else if name == "escape" {
-        if selectedCategory != "" || query != "" || searchFocused {
+        if selectedCategory != "" || query != "" || searchFocused || searchFieldFocused {
             selectedCategory = ""
             query = ""
             searchFocused = false
+            searchFieldFocused = false
             emojies.setSearchFocused(false)
             emojies.search("", "")
         } else {
@@ -493,7 +512,7 @@ component SearchBar() {
                     SearchField(l10n("SearchField.Search"), text: $query)
                         .id("searchField").frame(width: 0).fillWidth().fillHeight().background("#00000000")
                         .onChange { emit("queryChanged", newValue) }
-                        .onFocus { searchFieldFocused = focused && !inSearch() }
+                        .onFocus { emit("searchFocusChanged", focused, responder) }
                 }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1).frame(height: 30)
             }
             if showCategories {
