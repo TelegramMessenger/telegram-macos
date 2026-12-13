@@ -1,5 +1,5 @@
 [binaries]
-c = ['clang', '-arch', 'arm64', '-isysroot', '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk']
+c = ['xcrun', '--sdk', 'macosx', 'clang', '-arch', 'arm64']
 ar = 'ar'
 strip = 'strip'
 

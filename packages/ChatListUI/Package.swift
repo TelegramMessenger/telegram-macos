@@ -10,6 +10,7 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("InlineStickers", "../InlineStickers"),
     ("TelegramUtils", "../TelegramUtils"),
+    ("FocusFilterCore", "../FocusFilterCore"),
     ("HiddenChats", "../HiddenChats"),
     ("LottiePlayer", "../LottiePlayer"),
     ("SoundEffects", "../SoundEffects"),

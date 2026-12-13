@@ -27,6 +27,16 @@ test "all chats and custom folders render their original empty captions" {
     expectCall("chatListChrome.emptyLink", args: ["empty", "filter"])
 }
 
+test "Focus empty folders retain their explanation and hide it with the content" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "hiddenByFocus": true,
+                         "spokenText": "All chats in this folder are hidden by Focus settings."]], "pinned": [], "rest": []])
+    expect(element("empty-text").text == "All chats in this folder are hidden by Focus settings.")
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "hiddenByFocus": true, "hideContent": true]], "pinned": [], "rest": []])
+    expect(!element("empty-text").exists && !element("empty-sticker").exists)
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isFolder": true, "hiddenByFocus": true, "compactLayout": true]], "pinned": [], "rest": []])
+    expect(!element("empty-text").exists && !element("empty-sticker").exists)
+}
+
 test "only forum creators get the actions and compact layout suppresses them" {
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false,
                          "spokenText": "No Topics here yet"]], "pinned": [], "rest": []])

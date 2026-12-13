@@ -14,6 +14,8 @@ SKIP = 10
 REFUSED = 2
 
 BUNDLE_PLISTS = ("Telegram-Mac/Info.plist", "TelegramShare/Info.plist")
+TELEGRAM_VERSION_CONFIG = "Telegram-Mac/common.xcconfig"
+BUILD_SETTING = re.compile(rb"^[ \t]*CURRENT_PROJECT_VERSION[ \t]*=[ \t]*([0-9]+)[ \t]*(?://[^\n]*)?$", re.M)
 TELEGRAM_VERSION_PLIST = "Telegram-Mac/Info.plist"
 TELEGRAM_IGNORED = re.compile(r"""^(?:
       tools/(?:agent-harness|perflab|mascot-lab|duck-lab|duck-sprites|networklab|robustness|tests|voxel-clash|widget-serverless-demo)/
@@ -145,6 +147,8 @@ def only_build_number_changed(repository, base, head, path):
     new = show(repository, head, path)
     if old is None or new is None:
         return False
+    if path == TELEGRAM_VERSION_CONFIG:
+        return len(BUILD_SETTING.findall(old)) == len(BUILD_SETTING.findall(new)) == 1 and BUILD_SETTING.sub(b"", old) == BUILD_SETTING.sub(b"", new)
     old_values = plist_without_build(old)
     return old_values is not None and old_values == plist_without_build(new)
 
@@ -231,7 +235,7 @@ def telegram_reasons(repository, base, head, changes):
     reasons = []
     for change in changes:
         path = change["path"]
-        if path in BUNDLE_PLISTS:
+        if path in (*BUNDLE_PLISTS, TELEGRAM_VERSION_CONFIG):
             if not only_build_number_changed(repository, base, head, path):
                 reasons.append(path)
         elif path == DICTATOR_ROOT and is_gitlink(change):
@@ -288,7 +292,11 @@ def loom_only(repository, base, head, changes):
 def bundle_build(repository, revision):
     data = show(repository, revision, TELEGRAM_VERSION_PLIST)
     try:
-        return int(str(plistlib.loads(data).get("CFBundleVersion")).split(".")[0])
+        version = plistlib.loads(data).get("CFBundleVersion")
+        if version == "$(CURRENT_PROJECT_VERSION)":
+            settings = BUILD_SETTING.findall(show(repository, revision, TELEGRAM_VERSION_CONFIG) or b"")
+            return int(settings[0]) if len(settings) == 1 else None
+        return int(str(version).split(".")[0])
     except Exception:
         return None
 

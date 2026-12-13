@@ -18,10 +18,14 @@ def get_file_list(dir):
     return set(result_dirs), set(result_files)
 
 
+extension_signature = re.compile(r'Contents/(?:PlugIns|Extensions)/[^/]+\.appex/Contents/_CodeSignature(?:/|$)')
+extension_profile = re.compile(r'Contents/(?:PlugIns|Extensions)/[^/]+\.appex/(?:Contents/)?embedded\.provisionprofile$')
+
+
 def remove_codesign_dirs(dirs):
     result = set()
     for dir in dirs:
-        if dir == '_CodeSignature':
+        if dir in ('_CodeSignature', 'Contents/_CodeSignature') or extension_signature.match(dir):
             continue
         if re.match('PlugIns/.*\\.appex/SC_Info', dir):
             continue
@@ -34,7 +38,7 @@ def remove_codesign_dirs(dirs):
 def remove_codesign_files(files):
     result = set()
     for f in files:
-        if f == 'Contents/embedded.provisionprofile':
+        if f == 'Contents/embedded.provisionprofile' or extension_profile.match(f):
             continue
         if re.match('Contents/.*/.*\\.appex/embedded.provisionprofile', f):
             continue
@@ -42,7 +46,7 @@ def remove_codesign_files(files):
             continue
         if f == 'Contents/CodeResources':
             continue
-        if re.match('Contents/PlugIns/.*\\.appex/Contents/_CodeSignature', f):
+        if extension_signature.match(f):
             continue
         if re.match('Contents/Frameworks/.*\\.framework/Versions/A/_CodeSignature', f):
             continue
@@ -100,10 +104,8 @@ def diff_dirs(app1, dir1, app2, dir2):
 
 
 def is_binary(file):
-    out = os.popen('file "' + file + '"').read()
-    if out.find('Mach-O') == -1:
-        return False
-    return True
+    description = subprocess.check_output(['file', '-b', '--', file], text=True)
+    return 'Mach-O' in description
 
 
 def is_xcconfig(file):
@@ -119,12 +121,10 @@ def diff_binaries(tempdir, self_base_path, file1, file2):
         if not os.path.isfile(self_base_path + '/main.cpp'):
             print('Could not find ' + self_base_path + '/main.cpp')
             sys.exit(1)
-        subprocess.call(['clang', self_base_path + '/main.cpp', '-lc++', '-o', diff_app])
-        if not os.path.isfile(diff_app):
-            print('Could not compile ' + self_base_path + '/main.cpp')
-            sys.exit(1)
+        subprocess.run(['clang++', '-std=c++11', self_base_path + '/main.cpp', '-o', diff_app], check=True)
 
-    result = os.popen(diff_app + ' ' + file1 + ' ' + file2).read().strip()
+    comparison = subprocess.run([diff_app, file1, file2], stdout=subprocess.PIPE, text=True)
+    result = comparison.stdout.strip()
     if result == 'Encrypted':
         return 'binary_encrypted'
     elif result == 'Equal':
@@ -208,14 +208,12 @@ def diff_file(tempdir, self_base_path, path1, path2):
     elif is_xcconfig(path1):
         return diff_xcconfigs(path1, path2)
     else:
-        if filecmp.cmp(path1, path2):
+        if filecmp.cmp(path1, path2, shallow=False):
             return 'equal'
     return 'not_equal'
 
 
-def appdiff(self_base_path, app1, app2):
-    tempdir = tempfile.mkdtemp()
-
+def appdiff(self_base_path, app1, app2, tempdir):
     app1_dir = app1
     app2_dir = app2
 
@@ -255,6 +253,7 @@ def appdiff(self_base_path, app1, app2):
         print('Different files in ' + app1 + ' and ' + app2)
         for relative_file_path in different_files:
             print('    ' + relative_file_path)
+        sys.exit(1)
     else:
         if len(encrypted_files) != 0:
             print('    Excluded files that couldn\'t be checked due to being encrypted:')
@@ -272,4 +271,5 @@ if len(sys.argv) != 3:
     print('Usage: appdiff app1 app2')
     sys.exit(1)
 
-appdiff(os.path.dirname(sys.argv[0]), sys.argv[1], sys.argv[2])
+with tempfile.TemporaryDirectory() as tempdir:
+    appdiff(os.path.dirname(sys.argv[0]), sys.argv[1], sys.argv[2], tempdir)

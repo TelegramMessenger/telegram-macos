@@ -27,7 +27,7 @@ public final class ApiEnvironment {
         return nil
     }
     
-    public static func migrate() {
+    public static func migrate(preserving groupDirectories: Set<String> = []) {
         if isolatedTestProfile != nil {
             return
         }
@@ -38,7 +38,9 @@ public final class ApiEnvironment {
             }
             for value in sequence {
                 if let value = value as? String {
-                    if !prefixList.contains(value) && !value.hasPrefix("debug-") {
+                    if groupDirectories.contains(value) {
+                        sequence.skipDescendants()
+                    } else if !prefixList.contains(value) && !value.hasPrefix("debug-") {
                         try? FileManager.default.moveItem(at: legacy.appendingPathComponent(value), to: containerURL.appendingPathComponent(value))
                     }
                 }
