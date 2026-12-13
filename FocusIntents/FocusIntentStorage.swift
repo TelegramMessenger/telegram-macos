@@ -31,39 +31,50 @@ enum FocusIntentStorage {
     }
 
     static var catalogAccessState: FocusCatalogAccessState {
-        (try? catalogAccess.get()()) ?? .unavailable
+        let state = (try? catalogAccess.get()()) ?? .unavailable
+        if state != .accessible {
+            pickerCatalog.discard()
+        }
+        return state
     }
 
     static var isCatalogAccessible: Bool {
         catalogAccessState == .accessible
     }
 
-    private static let repository = FocusIntentResource<any FocusFilterRepository> {
-        FocusFilterStore(location: try resolveLocation(), onReadFailure: logReadFailure)
+    private static let configurationWriter = FocusIntentResource<FocusIntentConfigurationWriter> {
+        let location = try resolveLocation()
+        return FocusIntentConfigurationWriter(
+            save: FocusFilterFilePersistence(directory: location.directory).saveConfiguration,
+            postChange: DistributedFocusFilterChanges(name: location.notificationName).postChange
+        )
     }
 
-    static func store() throws -> any FocusFilterRepository {
-        try repository.get()
+    static func saveConfiguration(_ configuration: FocusFilterConfiguration) throws {
+        try configurationWriter.get().write(configuration)
     }
 
     private static let pickerCatalog = FocusIntentResource<FocusPickerCatalogReader> {
-        FocusPickerCatalogReader(persistence: FocusFilterFilePersistence(directory: try resolveLocation().directory))
+        let location = try resolveLocation()
+        let reader = FocusPickerCatalogReader(persistence: FocusFilterFilePersistence(directory: location.directory))
+        #if canImport(Darwin)
+        reader.observeRevocations(location.catalogRevocations.observe)
+        #endif
+        return reader
     }
 
     static func loadCatalog() -> FocusFilterCatalog {
-        currentPickerCatalog()?.catalog ?? FocusFilterCatalog()
+        withPickerCatalog { $0.catalog } ?? FocusFilterCatalog()
     }
 
-    static func isChatVisible(_ id: String) -> Bool {
-        guard let identifier = FocusChatIdentifier(rawValue: id) else { return false }
-        return currentPickerCatalog()?.chatIds.contains(identifier) == true
-    }
-
-    private static func currentPickerCatalog() -> FocusPickerCatalogReader.Snapshot? {
+    static func withPickerCatalog<Result>(_ project: (FocusCatalogIndex) -> Result) -> Result? {
         guard isCatalogAccessible else { return nil }
         do {
-            let snapshot = try pickerCatalog.get().read()
-            return isCatalogAccessible ? snapshot : nil
+            let reader = try pickerCatalog.get()
+            let snapshot = try reader.read()
+            let result = project(snapshot)
+            guard reader.isCurrent(snapshot), isCatalogAccessible else { return nil }
+            return result
         } catch {
             logReadFailure(error)
             return nil
@@ -75,21 +86,48 @@ enum FocusIntentStorage {
     }
 }
 
-final class FocusPickerCatalogReader {
-    struct Snapshot {
-        let catalog: FocusFilterCatalog
-        let chatIds: Set<FocusChatIdentifier>
+final class FocusIntentConfigurationWriter {
+    private let lock = NSLock()
+    private let save: (FocusFilterConfiguration) throws -> Void
+    private let postChange: () -> Void
+
+    init(save: @escaping (FocusFilterConfiguration) throws -> Void, postChange: @escaping () -> Void) {
+        self.save = save
+        self.postChange = postChange
     }
 
+    func write(_ configuration: FocusFilterConfiguration) throws {
+        try lock.withLock { try save(configuration) }
+        postChange()
+    }
+}
+
+final class FocusPickerCatalogReader {
     private let lock = NSLock()
     private let persistence: FocusFilterFilePersistence
-    private var cached: (file: FileHandle, identity: stat, snapshot: Snapshot)?
+    private var cached: (file: FileHandle, identity: stat, snapshot: FocusCatalogIndex)?
 
     init(persistence: FocusFilterFilePersistence) {
         self.persistence = persistence
     }
 
-    func read() throws -> Snapshot {
+    private var observation: (any FocusFilterObservation)?
+
+    func observeRevocations(_ observe: (@escaping () -> Void) -> any FocusFilterObservation) {
+        observation = observe { [weak self] in
+            guard let self else { return }
+            self.lock.withLock { self.cached = nil }
+        }
+    }
+
+    func isCurrent(_ snapshot: FocusCatalogIndex) -> Bool {
+        lock.withLock {
+            guard let cached, cached.snapshot === snapshot else { return false }
+            return isCurrent(cached.identity, at: persistence.catalogURL)
+        }
+    }
+
+    func read() throws -> FocusCatalogIndex {
         lock.lock()
         defer { lock.unlock() }
         let url = persistence.catalogURL
@@ -99,7 +137,7 @@ final class FocusPickerCatalogReader {
         var identity = stat()
         guard fstat(file.fileDescriptor, &identity) == 0 else { throw FocusStorageError.verificationUnavailable }
         let catalog = try persistence.loadCatalog()
-        let snapshot = Snapshot(catalog: catalog, chatIds: Set(catalog.chats.map(\.id)))
+        let snapshot = FocusCatalogIndex(catalog)
         guard isCurrent(identity, at: url) else { throw FocusStorageError.verificationUnavailable }
         cached = (file, identity, snapshot)
         return snapshot
@@ -141,6 +179,10 @@ final class FocusIntentResource<Value> {
 
     init(_ create: @escaping () throws -> Value) {
         self.create = create
+    }
+
+    func discard() {
+        lock.withLock { cached = nil }
     }
 
     func get() throws -> Value {

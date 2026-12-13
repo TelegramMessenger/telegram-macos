@@ -16,23 +16,29 @@ enum FocusStorageError: Error {
 enum FocusIntentStorage {
     static var catalogAccessState = FocusCatalogAccessState.accessible
     static var repository: (any FocusFilterRepository)?
+    static var displayCatalog = FocusFilterCatalog()
+    static var displayReads = 0
 
     static func withRequest<Result>(_ work: () throws -> Result) rethrows -> Result {
         try work()
     }
 
-    static func store() throws -> any FocusFilterRepository {
+    static func saveConfiguration(_ configuration: FocusFilterConfiguration) throws {
         guard let repository else {
             throw TestFailure.unexpectedStorageAccess
         }
-        return repository
+        try repository.updateConfiguration(configuration)
     }
 
     static func loadCatalog() -> FocusFilterCatalog {
         preconditionFailure("Tests must inject a catalog provider")
     }
 
-    static func isChatVisible(_ id: String) -> Bool { true }
+    static func withPickerCatalog<Result>(_ project: (FocusCatalogIndex) -> Result) -> Result? {
+        guard catalogAccessState == .accessible else { return nil }
+        displayReads += 1
+        return project(FocusCatalogIndex(displayCatalog))
+    }
 }
 
 private final class TestObservation: FocusFilterObservation {
@@ -129,6 +135,7 @@ private enum FocusIntentTests {
                 .init(id: .init(accountId: 73, folderId: 7), title: "Work", peerIds: [])
             ]
         )
+        FocusIntentStorage.displayCatalog = catalog
         let query = FocusFolderQuery(catalogProvider: { catalog })
         let suggested = try await query.suggestedEntities()
         let restored = try await query.entities(for: suggested.map(\.id))
@@ -146,13 +153,12 @@ private enum FocusIntentTests {
         precondition(matchingInternal.isEmpty)
         let unavailable = try await query.entities(for: ["-71:99", "74:7"])
         precondition(String(localized: unavailable[0].displayRepresentation.title) == String(localized: "Unavailable folder"))
-        precondition(String(localized: unavailable[0].displayRepresentation.subtitle!) == "Account (6123456789)")
+        precondition(unavailable.allSatisfy { $0.displayRepresentation.subtitle == nil })
         precondition(String(localized: unavailable[1].displayRepresentation.title) == String(localized: "Unavailable folder"))
         let intent = TelegramFocusFilter()
         intent.folders = Set(restored)
         precondition(intent.configuration.folderIds == Set(catalog.folders.map(\.id)))
-        let renamed = FocusFolderEntity(id: "-71:7", title: "Renamed", accountTitle: "Account", telegramAccountId: 6_123_456_789)
-        precondition(!intent.folders!.insert(renamed).inserted)
+        precondition(!intent.folders!.insert(FocusFolderEntity(id: "-71:7")).inserted)
     }
 
     private static func testTelegramChatIdentifiers() async throws {
@@ -167,6 +173,7 @@ private enum FocusIntentTests {
             ],
             folders: [.init(id: .init(accountId: -71, folderId: 7), title: "Folder", peerIds: [])]
         )
+        FocusIntentStorage.displayCatalog = catalog
         let query = FocusChatQuery(catalogProvider: { catalog })
         let suggested = try await query.suggestedEntities()
         let restored = try await query.entities(for: suggested.map(\.id))
@@ -189,6 +196,7 @@ private enum FocusIntentTests {
         let localId: Int64 = -8_000_000_000_000_000_001
         let telegramId: Int64 = 6_123_456_789
         let catalog = try JSONDecoder().decode(FocusFilterCatalog.self, from: Data(#"{"accounts":[{"id":-8000000000000000001,"title":"Same","telegramUserId":6123456789},{"id":8000000000000000001,"title":"Same","telegramUserId":7123456789}],"chats":[],"folders":[]}"#.utf8))
+        FocusIntentStorage.displayCatalog = catalog
         let query = FocusAccountQuery(catalogProvider: { catalog })
         let restored = try await query.entities(for: [String(localId)])
         let suggested = try await query.suggestedEntities()
@@ -202,7 +210,10 @@ private enum FocusIntentTests {
         let intent = TelegramFocusFilter()
         intent.accounts = Set(restored)
         precondition(intent.configuration.accountIds == [localId])
-        precondition(String(localized: intent.displayRepresentation.subtitle!) == "Same (6123456789)")
+        let reads = FocusIntentStorage.displayReads
+        precondition(String(localized: intent.displayRepresentation.title) == String(localized: "Filter Telegram"))
+        precondition(String(localized: intent.displayRepresentation.subtitle!) == String(localized: "Allow Selected"))
+        precondition(FocusIntentStorage.displayReads == reads)
         let policy = FocusFilterPolicy(configuration: intent.configuration, catalog: catalog)
         precondition(!policy.includes(accountId: localId, peerId: 42, effect: .notifications))
         precondition(policy.includes(accountId: telegramId, peerId: 42, effect: .notifications))
@@ -210,6 +221,7 @@ private enum FocusIntentTests {
 
     private static func testLegacyAccountIdentifiers() async throws {
         let legacy = try JSONDecoder().decode(FocusFilterCatalog.self, from: Data(#"{"accounts":[{"id":-123,"title":"Same"},{"id":456,"title":"Same"}],"chats":[],"folders":[]}"#.utf8))
+        FocusIntentStorage.displayCatalog = legacy
         let query = FocusAccountQuery(catalogProvider: { legacy })
         let suggested = try await query.suggestedEntities()
         precondition(suggested.map { String(localized: $0.displayRepresentation.title) } == ["Same", "Same"])
@@ -217,7 +229,7 @@ private enum FocusIntentTests {
         precondition(restored.map(\.id) == ["-123", "456", "-789"])
         precondition(String(localized: restored[2].displayRepresentation.title) == String(localized: "Unavailable account"))
         precondition(!String(localized: restored[2].displayRepresentation.title).contains("Telegram ID"))
-        let refreshed = FocusAccountEntity(id: "-123", title: "Renamed", telegramUserId: 6_123_456_789)
+        let refreshed = FocusAccountEntity(id: "-123")
         precondition(Set([suggested[0], refreshed]).count == 1)
         let intent = TelegramFocusFilter()
         intent.accounts = Set(restored)
@@ -225,36 +237,45 @@ private enum FocusIntentTests {
     }
 
     private static func testUniqueSelections() async throws {
-        let account = FocusAccountEntity(id: "1", title: "Same", telegramUserId: 101)
-        let renamedAccount = FocusAccountEntity(id: "1", title: "Renamed", telegramUserId: 101)
-        let otherAccount = FocusAccountEntity(id: "2", title: "Same", telegramUserId: 202)
-        let folder = FocusFolderEntity(id: "1:7", title: "Same", accountTitle: "Same", telegramAccountId: 101)
-        let renamedFolder = FocusFolderEntity(id: "1:7", title: "Renamed", accountTitle: "Renamed", telegramAccountId: 101)
-        let otherFolder = FocusFolderEntity(id: "1:8", title: "Same", accountTitle: "Same", telegramAccountId: 101)
-        let crossAccountFolder = FocusFolderEntity(id: "2:7", title: "Same", accountTitle: "Same", telegramAccountId: 202)
-        let chat = FocusChatEntity(id: "1:42", title: "Same", accountTitle: "Same", telegramChatId: 42)
-        let renamedChat = FocusChatEntity(id: "1:42", title: "Renamed", accountTitle: "Renamed", telegramChatId: 42)
-        let otherChat = FocusChatEntity(id: "1:43", title: "Same", accountTitle: "Same", telegramChatId: 43)
-        let crossAccountChat = FocusChatEntity(id: "2:42", title: "Same", accountTitle: "Same", telegramChatId: 42)
-        let secretChat = FocusChatEntity(id: "1:4294967338", title: "Same", accountTitle: "Same", telegramChatId: -42)
+        FocusIntentStorage.displayCatalog = FocusFilterCatalog(
+            accounts: [.init(id: 1, title: "Same", telegramUserId: 101), .init(id: 2, title: "Same", telegramUserId: 202)],
+            chats: [
+                .init(id: .init(accountId: 1, peerId: 42), title: "Same", telegramChatId: 42),
+                .init(id: .init(accountId: 1, peerId: 43), title: "Same", telegramChatId: 43),
+                .init(id: .init(accountId: 2, peerId: 42), title: "Same", telegramChatId: 42),
+                .init(id: .init(accountId: 1, peerId: 4_294_967_338), title: "Same", telegramChatId: -42)
+            ],
+            folders: [
+                .init(id: .init(accountId: 1, folderId: 7), title: "Same", peerIds: []),
+                .init(id: .init(accountId: 1, folderId: 8), title: "Same", peerIds: []),
+                .init(id: .init(accountId: 2, folderId: 7), title: "Same", peerIds: [])
+            ]
+        )
+        let account = FocusAccountEntity(id: "1")
+        let otherAccount = FocusAccountEntity(id: "2")
+        let folder = FocusFolderEntity(id: "1:7")
+        let otherFolder = FocusFolderEntity(id: "1:8")
+        let crossAccountFolder = FocusFolderEntity(id: "2:7")
+        let chat = FocusChatEntity(id: "1:42")
+        let otherChat = FocusChatEntity(id: "1:43")
+        let crossAccountChat = FocusChatEntity(id: "2:42")
+        let secretChat = FocusChatEntity(id: "1:4294967338")
         let intent = TelegramFocusFilter()
-        intent.accounts = [account, account, renamedAccount, otherAccount]
-        intent.folders = [folder, folder, renamedFolder, otherFolder, crossAccountFolder]
-        intent.chats = [chat, chat, renamedChat, otherChat, crossAccountChat, secretChat]
-        precondition(intent.accounts?.count == 2, "Account selection must be unique by ID, including renamed entities")
+        intent.accounts = [account, account, otherAccount]
+        intent.folders = [folder, folder, otherFolder, crossAccountFolder]
+        intent.chats = [chat, chat, otherChat, crossAccountChat, secretChat]
+        precondition(intent.accounts?.count == 2, "Account selection must be unique by ID")
         precondition(intent.folders?.count == 3, "Folder selection must be unique by account and folder ID")
         precondition(intent.chats?.count == 4, "Chat selection must preserve different accounts and peer namespaces")
-        precondition(String(localized: intent.displayRepresentation.subtitle!).contains("101"))
-        intent.accounts?.remove(renamedAccount)
-        intent.folders?.remove(renamedFolder)
-        intent.chats?.remove(renamedChat)
+        intent.accounts?.remove(FocusAccountEntity(id: "1"))
+        intent.folders?.remove(FocusFolderEntity(id: "1:7"))
+        intent.chats?.remove(FocusChatEntity(id: "1:42"))
         precondition(intent.accounts?.count == 1)
         precondition(intent.folders?.count == 2)
         precondition(intent.chats?.count == 3)
         intent.accounts?.insert(account)
         intent.folders?.insert(folder)
         intent.chats?.insert(chat)
-        precondition(String(localized: intent.displayRepresentation.subtitle!) == "Same (101), Same (202)")
         precondition(intent.configuration.accountIds == [1, 2])
         precondition(intent.configuration.folderIds.count == 3)
         precondition(intent.configuration.chatIds.count == 4)
@@ -278,12 +299,15 @@ private enum FocusIntentTests {
                 .init(id: .init(accountId: 2, folderId: 7), title: "Same", peerIds: [])
             ]
         )
+        FocusIntentStorage.displayCatalog = catalog
         let accountQuery = FocusAccountQuery(catalogProvider: { catalog })
         let folderQuery = FocusFolderQuery(catalogProvider: { catalog })
         let chatQuery = FocusChatQuery(catalogProvider: { catalog })
+        let reads = FocusIntentStorage.displayReads
         let accounts = try await accountQuery.entities(for: ["1", "01", "2", "3", "3"])
         let folders = try await folderQuery.entities(for: ["1:7", "01:007", "2:7", "3:7", "3:7"])
         let chats = try await chatQuery.entities(for: ["1:42", "01:042", "2:42", "3:42", "3:42"])
+        precondition(FocusIntentStorage.displayReads == reads)
         precondition(accounts.map(\.id) == ["1", "2", "3"])
         precondition(folders.map(\.id) == ["1:7", "2:7", "3:7"])
         precondition(chats.map(\.id) == ["1:42", "2:42", "3:42"])
@@ -317,9 +341,12 @@ private enum FocusIntentTests {
                 .init(id: .init(accountId: 7, peerId: 8), title: "Orphan")
             ]
         )
+        FocusIntentStorage.displayCatalog = catalog
         let query = FocusChatQuery(catalogProvider: { catalog })
         let all = try await query.suggestedEntities()
         precondition(all.map(\.id) == ["2:9", "1:1", "2:3", "7:8"])
+        precondition(String(localized: all[0].displayRepresentation.title) == "Café (-4209)")
+        precondition(String(localized: all[0].displayRepresentation.subtitle!) == "Équipe (7102)")
         for (search, expected) in [
             ("  CaFe  ", ["2:9", "1:1"]), ("420", ["2:9", "1:1"]),
             ("equipe", ["2:9", "2:3"]), ("7102", ["2:9", "2:3"]), ("ново", ["2:3"]),
@@ -328,11 +355,6 @@ private enum FocusIntentTests {
         ] {
             let matches = try await query.entities(matching: search)
             precondition(matches.map(\.id) == expected, "Unexpected ordered results for \(search)")
-            for chat in matches {
-                let suggested = all.first { $0.id == chat.id }!
-                precondition(chat.title == suggested.title && chat.accountTitle == suggested.accountTitle
-                             && chat.telegramChatId == suggested.telegramChatId)
-            }
         }
     }
 
@@ -381,6 +403,12 @@ private enum FocusIntentTests {
         }
     }
 
+    private static func expectRedacted(_ label: DisplayRepresentation?, title: LocalizedStringResource) {
+        guard let label else { preconditionFailure("Missing placeholder for a saved selection") }
+        precondition(String(localized: label.title) == String(localized: title))
+        precondition(label.subtitle == nil)
+    }
+
     private static func testDeniedQueriesDoNotReadCatalog() async throws {
         let source = TestCatalogSource(catalog: privateCatalog)
         let provider: @Sendable () -> FocusFilterCatalog = { source.loadCatalog() }
@@ -401,14 +429,6 @@ private enum FocusIntentTests {
         precondition(restoredAccounts.map(\.id) == ["-71"])
         precondition(restoredFolders.map(\.id) == ["-71:7"])
         precondition(restoredChats.map(\.id) == ["-71:42"])
-        precondition(restoredAccounts[0].title == String(localized: "Unavailable account"))
-        precondition(restoredFolders[0].title == String(localized: "Unavailable folder"))
-        precondition(restoredChats[0].title == String(localized: "Unavailable chat"))
-        precondition(restoredAccounts[0].telegramUserId == nil)
-        precondition(restoredFolders[0].telegramAccountId == nil)
-        precondition(restoredChats[0].telegramChatId == nil)
-        precondition(restoredFolders[0].accountTitle == String(localized: "Unavailable account"))
-        precondition(restoredChats[0].accountTitle == String(localized: "Unavailable account"))
         precondition(source.reads == 0)
     }
 
@@ -436,22 +456,10 @@ private enum FocusIntentTests {
                 permission.allow(true, checks: allowedChecks)
                 try await expectLocked(query)
             }
-            permission.allow(true, checks: allowedChecks)
-            let restoredAccounts = try await accounts.entities(for: ["-71"])
-            permission.allow(true, checks: allowedChecks)
-            let restoredFolders = try await folders.entities(for: ["-71:7"])
-            permission.allow(true, checks: allowedChecks)
-            let restoredChats = try await chats.entities(for: ["-71:42"])
-            precondition(restoredAccounts[0].title == String(localized: "Unavailable account"))
-            precondition(restoredFolders[0].title == String(localized: "Unavailable folder"))
-            precondition(restoredChats[0].title == String(localized: "Unavailable chat"))
-            precondition(restoredAccounts[0].telegramUserId == nil)
-            precondition(restoredFolders[0].telegramAccountId == nil)
-            precondition(restoredChats[0].telegramChatId == nil)
-            precondition(source.reads == 12)
+            precondition(source.reads == browse.count)
             permission.allow(true)
             let visible = try await chats.suggestedEntities()
-            precondition(visible[0].title == "Private chat")
+            precondition(visible.map(\.id) == ["-71:42"])
         }
     }
 
@@ -461,6 +469,7 @@ private enum FocusIntentTests {
             FocusIntentStorage.repository = nil
         }
         let catalog = privateCatalog
+        FocusIntentStorage.displayCatalog = catalog
         let accountQuery = FocusAccountQuery(catalogProvider: { catalog })
         let folderQuery = FocusFolderQuery(catalogProvider: { catalog })
         let chatQuery = FocusChatQuery(catalogProvider: { catalog })
@@ -476,16 +485,20 @@ private enum FocusIntentTests {
         let configuration = intent.configuration
         let predicate = intent.appContext.notificationFilterPredicate
         FocusIntentStorage.catalogAccessState = state
-        let hiddenAccount = String(localized: state == .locked ? "Locked account" : "Unavailable account")
-        let hiddenFolder = String(localized: state == .locked ? "Locked folder" : "Unavailable folder")
-        let hiddenChat = String(localized: state == .locked ? "Locked chat" : "Unavailable chat")
-        precondition(String(localized: accounts[0].displayRepresentation.title) == hiddenAccount)
-        precondition(String(localized: folders[0].displayRepresentation.title) == hiddenFolder)
-        precondition(String(localized: chats[0].displayRepresentation.title) == hiddenChat)
-        precondition(accounts[0].displayRepresentation.subtitle == nil)
-        precondition(folders[0].displayRepresentation.subtitle == nil)
-        precondition(chats[0].displayRepresentation.subtitle == nil)
-        precondition(String(localized: intent.displayRepresentation.subtitle!) == hiddenAccount)
+        let hiddenAccount: LocalizedStringResource = state == .locked ? "Locked account" : "Unavailable account"
+        let hiddenFolder: LocalizedStringResource = state == .locked ? "Locked folder" : "Unavailable folder"
+        let hiddenChat: LocalizedStringResource = state == .locked ? "Locked chat" : "Unavailable chat"
+        expectRedacted(accounts[0].displayRepresentation, title: hiddenAccount)
+        expectRedacted(folders[0].displayRepresentation, title: hiddenFolder)
+        expectRedacted(chats[0].displayRepresentation, title: hiddenChat)
+        let accountLabels = try await accountQuery.displayRepresentations(for: accounts.map(\.id))
+        let folderLabels = try await folderQuery.displayRepresentations(for: folders.map(\.id))
+        let chatLabels = try await chatQuery.displayRepresentations(for: chats.map(\.id))
+        expectRedacted(accountLabels["-71"], title: hiddenAccount)
+        expectRedacted(folderLabels["-71:7"], title: hiddenFolder)
+        expectRedacted(chatLabels["-71:42"], title: hiddenChat)
+        precondition(String(localized: intent.displayRepresentation.title) == String(localized: "Filter Telegram"))
+        precondition(String(localized: intent.displayRepresentation.subtitle!) == String(localized: "Exclude Selected"))
         precondition(intent.configuration == configuration)
         precondition(intent.appContext.notificationFilterPredicate == predicate)
         let restoredAccounts = try await accountQuery.entities(for: accounts.map(\.id))
@@ -504,9 +517,45 @@ private enum FocusIntentTests {
         precondition(Set(folders + restoredFolders).count == 1)
         precondition(Set(chats + restoredChats).count == 1)
         FocusIntentStorage.catalogAccessState = .accessible
-        let available = try await chatQuery.suggestedEntities()
-        precondition(available[0].title == "Private chat")
+        precondition(String(localized: restoredAccounts[0].displayRepresentation.title) == "Private account (6123456789)")
+        precondition(String(localized: restoredFolders[0].displayRepresentation.title) == "Private folder")
+        precondition(String(localized: restoredChats[0].displayRepresentation.title) == "Private chat (42)")
         precondition(String(localized: chats[0].displayRepresentation.title) == "Private chat (42)")
+    }
+
+    private static func testSavedChatRedisplay() async throws {
+        FocusIntentStorage.displayCatalog = privateCatalog
+        let query = FocusChatQuery(catalogProvider: { privateCatalog })
+        let selected = try await query.suggestedEntities()
+        let savedIds = selected.map(\.id)
+        FocusIntentStorage.displayCatalog = FocusFilterCatalog()
+        let reopened = FocusChatQuery()
+        let restored = try await reopened.entities(for: savedIds)
+        precondition(restored == selected)
+        expectRedacted(restored[0].displayRepresentation, title: "Unavailable chat")
+
+        FocusIntentStorage.displayCatalog = privateCatalog
+        let labels = try await reopened.displayRepresentations(for: savedIds)
+        precondition(String(localized: labels["-71:42"]!.title) == "Private chat (42)")
+        precondition(String(localized: labels["-71:42"]!.subtitle!) == "Private account (6123456789)")
+        precondition(String(localized: restored[0].displayRepresentation.title) == "Private chat (42)")
+
+        FocusIntentStorage.displayCatalog = FocusFilterCatalog(
+            accounts: [.init(id: -71, title: "Updated account", telegramUserId: 6_123_456_789)],
+            chats: [.init(id: .init(accountId: -71, peerId: 42), title: "Renamed", telegramChatId: 42)]
+        )
+        let updated = try await reopened.displayRepresentations(for: savedIds)
+        precondition(String(localized: updated["-71:42"]!.title) == "Renamed (42)")
+        precondition(String(localized: restored[0].displayRepresentation.title) == "Renamed (42)")
+        precondition(String(localized: restored[0].displayRepresentation.subtitle!) == "Updated account (6123456789)")
+
+        FocusIntentStorage.displayCatalog = FocusFilterCatalog(accounts: privateCatalog.accounts)
+        let removed = try await reopened.displayRepresentations(for: savedIds)
+        expectRedacted(removed["-71:42"], title: "Unavailable chat")
+        expectRedacted(restored[0].displayRepresentation, title: "Unavailable chat")
+        let intent = TelegramFocusFilter()
+        intent.chats = Set(restored)
+        precondition(intent.configuration.chatIds == [.init(accountId: -71, peerId: 42)])
     }
 
     static func main() async throws {
@@ -514,6 +563,7 @@ private enum FocusIntentTests {
         try await testRevocationDuringQueries()
         try await testExistingDisplaysAndRulesWhileDenied(.locked)
         try await testExistingDisplaysAndRulesWhileDenied(.unavailable)
+        try await testSavedChatRedisplay()
         try await testFolderAccountIdentifiers()
         try await testTelegramChatIdentifiers()
         try await testTelegramAccountIdentifiers()
@@ -533,6 +583,7 @@ private enum FocusIntentTests {
                 .init(id: .init(accountId: 2, folderId: 7), title: "Personal Folder", peerIds: [42])
             ]
         )
+        FocusIntentStorage.displayCatalog = catalog
         let catalogSource = TestCatalogSource(catalog: catalog)
         let provider: @Sendable () -> FocusFilterCatalog = { catalogSource.loadCatalog() }
         let accountQuery = FocusAccountQuery(catalogProvider: provider)
@@ -540,17 +591,16 @@ private enum FocusIntentTests {
         let chatQuery = FocusChatQuery(catalogProvider: provider)
         let accounts = try await accountQuery.entities(for: ["1", "2", "3", "invalid"])
         precondition(accounts.map(\.id) == ["1", "2", "3"])
-        precondition(accounts.map(\.title) == ["Work", "Personal", String(localized: "Unavailable account")])
-        precondition(catalogSource.reads == 1)
+        precondition(accounts.map { String(localized: $0.displayRepresentation.title) } == ["Work", "Personal", String(localized: "Unavailable account")])
         let folders = try await folderQuery.entities(for: ["1:7", "2:7", "1:999", "3:7", "invalid", "1:2:3"])
         precondition(folders.map(\.id) == ["1:7", "2:7", "1:999", "3:7"])
-        precondition(folders.map(\.title) == ["Work Folder", "Personal Folder", String(localized: "Unavailable folder"), String(localized: "Unavailable folder")])
-        precondition(folders.map(\.accountTitle) == ["Work", "Personal", "Work", String(localized: "Unavailable account")])
+        precondition(folders.map { String(localized: $0.displayRepresentation.title) } == ["Work Folder", "Personal Folder", String(localized: "Unavailable folder"), String(localized: "Unavailable folder")])
+        precondition(folders.map { $0.displayRepresentation.subtitle.map { String(localized: $0) } } == ["Work", "Personal", nil, nil])
         let chats = try await chatQuery.entities(for: ["1:42", "2:42", "1:4294967338", "1:999", "3:42", "invalid", "1:2:3"])
         precondition(chats.map(\.id) == ["1:42", "2:42", "1:4294967338", "1:999", "3:42"])
-        precondition(chats.map(\.title) == ["Work Chat", "Personal Chat", "Secret Chat", String(localized: "Unavailable chat"), String(localized: "Unavailable chat")])
-        precondition(chats.map(\.accountTitle) == ["Work", "Personal", "Work", "Work", String(localized: "Unavailable account")])
-        precondition(catalogSource.reads == 3)
+        precondition(chats.map { String(localized: $0.displayRepresentation.title) } == ["Work Chat", "Personal Chat", "Secret Chat", String(localized: "Unavailable chat"), String(localized: "Unavailable chat")])
+        precondition(chats.map { $0.displayRepresentation.subtitle.map { String(localized: $0) } } == ["Work", "Personal", "Work", nil, nil])
+        precondition(catalogSource.reads == 0)
         let suggestedAccounts = try await accountQuery.suggestedEntities()
         let suggestedFolders = try await folderQuery.suggestedEntities()
         let suggestedChats = try await chatQuery.suggestedEntities()
@@ -563,7 +613,7 @@ private enum FocusIntentTests {
         precondition(matchingAccounts.map(\.id) == ["1"])
         precondition(matchingFolders.map(\.id) == ["2:7"])
         precondition(matchingChats.map(\.id) == ["1:42", "1:4294967338"])
-        precondition(catalogSource.reads == 9)
+        precondition(catalogSource.reads == 6)
 
         precondition(FocusEffectParameter.notifications.filterEffect == .notifications)
         precondition(FocusEffectParameter.chatList.filterEffect == .chatList)
@@ -572,9 +622,9 @@ private enum FocusIntentTests {
         precondition(FocusModeParameter.excludeSelected.filterMode == .excludeSelected)
         let intent = TelegramFocusFilter()
         precondition(intent.configuration == FocusFilterConfiguration())
-        intent.accounts = Set(accounts + [FocusAccountEntity(id: "invalid", title: "Invalid")])
-        intent.folders = Set(folders + [FocusFolderEntity(id: "invalid", title: "Invalid", accountTitle: "Invalid")])
-        intent.chats = Set(chats + [FocusChatEntity(id: "invalid", title: "Invalid", accountTitle: "Invalid")])
+        intent.accounts = Set(accounts + [FocusAccountEntity(id: "invalid")])
+        intent.folders = Set(folders + [FocusFolderEntity(id: "invalid")])
+        intent.chats = Set(chats + [FocusChatEntity(id: "invalid")])
         intent.mode = .excludeSelected
         intent.effect = .both
         let configuration = intent.configuration

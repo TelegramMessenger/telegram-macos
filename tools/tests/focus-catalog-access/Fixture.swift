@@ -45,7 +45,11 @@ private enum Fixture {
             }
             return
         }
-        let session = try FocusCatalogAccessSession(storageDirectory: directory, applicationBundleURL: application)
+        let session = try FocusCatalogAccessSession(storageDirectory: directory, applicationBundleURL: application) {
+            if arguments[1] == "observe-revocations" {
+                FileHandle.standardError.write(Data("revoked\n".utf8))
+            }
+        }
         print("ready")
         fflush(stdout)
         while let command = readLine() {

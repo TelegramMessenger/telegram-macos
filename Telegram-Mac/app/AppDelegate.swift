@@ -502,7 +502,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         do {
             if focusCatalogAccessSession == nil {
                 let location = try FocusFilterStorageLocation.resolve(appGroupIdentifier: ApiEnvironment.group, buildSource: Configuration.value(for: .source))
-                focusCatalogAccessSession = try FocusCatalogAccessSession(storageDirectory: location.catalogAccessDirectory, applicationBundleURL: Bundle.main.bundleURL)
+                focusCatalogAccessSession = try FocusCatalogAccessSession(location: location, applicationBundleURL: Bundle.main.bundleURL)
             }
             guard try focusCatalogAccessSession?.update(isUnlocked: focusCatalogUnlocked) == true else {
                 scheduleFocusCatalogAccessRetry()

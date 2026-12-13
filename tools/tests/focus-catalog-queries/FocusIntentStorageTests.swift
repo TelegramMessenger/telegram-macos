@@ -12,6 +12,7 @@ extension String {
 struct FocusFilterStorageLocation {
     var directory: URL { URL(fileURLWithPath: "/unavailable") }
     var catalogAccessDirectory: URL { directory }
+    var notificationName: String { "test" }
 
     static func resolve(appGroupIdentifier: String, buildSource: String?) throws -> Self {
         throw FocusCatalogAccessError.unavailable
@@ -33,19 +34,29 @@ extension FocusCatalogAccessReader {
     }
 }
 
-final class FocusFilterStore: FocusFilterRepository {
-    var policy = FocusFilterPolicy()
-
-    init(location: FocusFilterStorageLocation, onReadFailure: @escaping (Error) -> Void) {}
-    func reload() {}
-    func updateConfiguration(_ configuration: FocusFilterConfiguration) throws {}
-    func updateCatalog(_ catalog: FocusFilterCatalog) throws {}
-    func observe(_ observer: @escaping (FocusFilterPolicy) -> Void) -> any FocusFilterObservation {
-        fatalError("Unexpected repository observation")
-    }
+struct DistributedFocusFilterChanges {
+    init(name: String) {}
+    func postChange() { preconditionFailure("Unexpected distributed notification") }
 }
 
 #endif
+
+private final class CatalogRevocation: FocusFilterObservation {
+    private var revoke: (() -> Void)?
+
+    func observe(_ revoke: @escaping () -> Void) -> any FocusFilterObservation {
+        self.revoke = revoke
+        return self
+    }
+
+    func post() {
+        revoke?()
+    }
+
+    func invalidate() {
+        revoke = nil
+    }
+}
 
 private final class Probe: @unchecked Sendable {
     private let lock = NSLock()
@@ -96,16 +107,30 @@ private enum FocusIntentStorageTests {
         let original = FocusFilterCatalog(chats: [chat])
         precondition((try? reader.read()) == nil)
         try persistence.saveCatalog(original)
-        for _ in 0..<2 {
+        let revocations = CatalogRevocation()
+        reader.observeRevocations(revocations.observe)
+        weak var cached: FocusCatalogIndex?
+        do {
             let visible = try reader.read()
-            precondition(visible.catalog == original && visible.chatIds == [chat.id])
+            precondition(visible.catalog == original && visible.chat(chat.id) == chat)
+            precondition(reader.isCurrent(visible))
+            cached = visible
         }
+        precondition(cached != nil)
+        revocations.post()
+        precondition(cached == nil)
+        let beforeLock = try reader.read()
+        revocations.post()
+        precondition(!reader.isCurrent(beforeLock))
+        let afterUnlock = try reader.read()
+        precondition(reader.isCurrent(afterUnlock) && !reader.isCurrent(beforeLock))
         try persistence.saveCatalog(FocusFilterCatalog())
+        precondition(!reader.isCurrent(afterUnlock))
         let hidden = try reader.read()
-        precondition(hidden.chatIds.isEmpty && hidden.catalog.chats.isEmpty)
+        precondition(hidden.chat(chat.id) == nil && hidden.catalog.chats.isEmpty)
         try persistence.saveCatalog(original)
         let restored = try reader.read()
-        precondition(restored.chatIds == [chat.id])
+        precondition(restored.chat(chat.id) == chat)
         try Data("corrupt".utf8).write(to: persistence.catalogURL, options: .atomic)
         precondition((try? reader.read()) == nil)
         try FileManager.default.removeItem(at: persistence.catalogURL)
@@ -115,8 +140,55 @@ private enum FocusIntentStorageTests {
         precondition(recovered.catalog == original)
     }
 
+    static func testConfigurationWriter() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let persistence = FocusFilterFilePersistence(directory: directory)
+        var delivered: [FocusFilterConfiguration] = []
+        var attempts = 0
+        let writer = FocusIntentResource<FocusIntentConfigurationWriter> {
+            attempts += 1
+            if attempts == 1 { throw FocusStorageError.unavailable }
+            return FocusIntentConfigurationWriter(save: persistence.saveConfiguration) {
+                guard let saved = try? persistence.loadConfiguration() else {
+                    preconditionFailure("Change posted before the rule was saved")
+                }
+                delivered.append(saved)
+            }
+        }
+        precondition((try? writer.get()) == nil)
+        let first = try writer.get()
+        let second = try writer.get()
+        precondition(first === second && attempts == 2)
+        let configuration = FocusFilterConfiguration(
+            accountIds: [71],
+            chatIds: [.init(accountId: 71, peerId: 21)],
+            folderIds: [.init(accountId: 71, folderId: 4)],
+            effect: .both
+        )
+        try first.write(configuration)
+        precondition(delivered == [configuration])
+        precondition(!FileManager.default.fileExists(atPath: persistence.catalogURL.path))
+        let marker = directory.appendingPathComponent("configuration.saved")
+        try FileManager.default.removeItem(at: marker)
+        try FileManager.default.createDirectory(at: marker, withIntermediateDirectories: false)
+        do {
+            try second.write(FocusFilterConfiguration())
+            preconditionFailure("A failed write must propagate to the intent")
+        } catch let error as CocoaError where error.code == .fileWriteFileExists {
+            precondition(delivered == [configuration])
+        }
+        try FileManager.default.removeItem(at: marker)
+        let retained = try persistence.loadConfiguration()
+        precondition(retained == configuration)
+        try Data("unreadable".utf8).write(to: persistence.catalogURL)
+        try second.write(FocusFilterConfiguration())
+        precondition(delivered == [configuration, FocusFilterConfiguration()])
+    }
+
     static func main() throws {
         try testPickerCatalogReplacement()
+        try testConfigurationWriter()
         let probe = Probe()
         let resource = FocusIntentResource(probe.makeReader)
         func accessState() -> FocusCatalogAccessState { (try? resource.get()()) ?? .unavailable }
@@ -151,33 +223,8 @@ private enum FocusIntentStorageTests {
         precondition(unavailable == 2 && accessible == 98)
         precondition(concurrentProbe.counts.attempts == 3)
         precondition(concurrentProbe.counts.reads == 98)
-        #if os(Linux)
-        let location = FocusFilterStorageLocation()
-        #else
-        let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: container) }
-        let location = FocusFilterStorageLocation(container: container, appGroupIdentifier: UUID().uuidString, buildChannel: "debug")
-        #endif
-        var storeAttempts = 0
-        let storage = FocusIntentResource<any FocusFilterRepository> {
-            storeAttempts += 1
-            if storeAttempts == 1 { throw FocusStorageError.unavailable }
-            return FocusFilterStore(location: location, onReadFailure: { _ in })
-        }
-        precondition((try? storage.get()) == nil)
-        guard let first = try? storage.get(), let second = try? storage.get() else { preconditionFailure("Store recovery") }
-        precondition(first === second && storeAttempts == 2)
-        #if !os(Linux)
-        let configuration = FocusFilterConfiguration(accountIds: [71], chatIds: [.init(accountId: 71, peerId: 21)])
-        do {
-            try first.updateConfiguration(configuration)
-        } catch {
-            preconditionFailure("Unable to save a rule after storage recovery: \(error)")
-        }
-        second.reload()
-        precondition(second.policy.configuration == configuration)
-        #endif
-        print("PASS: repository retries initial failure and reuses a successful connection")
+        print("PASS: revocation releases the cached index and invalidates outstanding snapshots even across unlock")
+        print("PASS: write-only rule storage retries initialization and posts changes only after successful saves without a usable catalog")
         print("PASS: production admission cache retries failed initialization, serializes concurrent requests and observes live lock/error recovery")
     }
 }

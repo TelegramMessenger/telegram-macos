@@ -135,10 +135,10 @@ def main():
     print(json.dumps(summary, indent=2))
     if result is None or result.returncode:
         raise SystemExit(result.returncode if result else 1)
-    expected = {'totalTestCount': 8, 'passedTests': 8, 'failedTests': 0, 'skippedTests': 0, 'expectedFailures': 0}
+    expected = {'totalTestCount': 9, 'passedTests': 9, 'failedTests': 0, 'skippedTests': 0, 'expectedFailures': 0}
     if any(summary.get(key) != value for key, value in expected.items()):
-        raise RuntimeError(f'Expected eight executed passing UI tests: {summary}')
-    print('PASS: all eight real System Settings Focus editor integration tests completed.')
+        raise RuntimeError(f'Expected nine executed passing UI tests: {summary}')
+    print('PASS: all nine real System Settings Focus editor integration tests completed.')
 
 
 if __name__ == '__main__':

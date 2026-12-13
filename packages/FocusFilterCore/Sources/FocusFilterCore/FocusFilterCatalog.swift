@@ -47,3 +47,21 @@ public struct FocusFilterCatalog: Equatable, Codable, Sendable {
         self.folders = folders
     }
 }
+
+public final class FocusCatalogIndex: Sendable {
+    public let catalog: FocusFilterCatalog
+    private let chatPositions: [FocusChatIdentifier: Int]
+
+    public init(_ catalog: FocusFilterCatalog) {
+        self.catalog = catalog
+        var positions = [FocusChatIdentifier: Int](minimumCapacity: catalog.chats.count)
+        for (index, chat) in catalog.chats.enumerated() where positions[chat.id] == nil {
+            positions[chat.id] = index
+        }
+        chatPositions = positions
+    }
+
+    public func chat(_ id: FocusChatIdentifier) -> FocusCatalogChat? {
+        chatPositions[id].map { catalog.chats[$0] }
+    }
+}

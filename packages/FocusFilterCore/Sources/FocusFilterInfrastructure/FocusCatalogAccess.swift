@@ -160,19 +160,26 @@ public final class FocusCatalogAccessSession {
 
     private let location: FocusCatalogAccessLocation
     private let applicationIdentity: FocusCatalogBundleIdentity
+    private let onRevocation: () -> Void
+    private var permitted = false
     private var descriptor: Int32 = -1
     private var registered = false
     private var initialization = Initialization.pending
 
-    public init(storageDirectory: URL, applicationBundleURL: URL) throws {
+    public init(storageDirectory: URL, applicationBundleURL: URL, onRevocation: @escaping () -> Void = {}) throws {
+        self.onRevocation = onRevocation
         location = try FocusCatalogAccessLocation(storageDirectory: storageDirectory, applicationBundleURL: applicationBundleURL)
         guard let applicationURL = FocusApplicationLocation.applicationURL(containing: applicationBundleURL) else {
             throw FocusCatalogAccessError.invalidInstallation
         }
         applicationIdentity = try FocusCatalogBundleIdentity(bundleURL: applicationURL)
         guard applicationIdentity.matchesLoadedExecutable else { throw FocusCatalogAccessError.invalidInstallation }
+        var revokesExistingPermit = false
         FocusCatalogAccessFiles.lock.lock()
-        defer { FocusCatalogAccessFiles.lock.unlock() }
+        defer {
+            FocusCatalogAccessFiles.lock.unlock()
+            if revokesExistingPermit { onRevocation() }
+        }
         guard !FocusCatalogAccessFiles.ownedPaths.contains(location.fileURL.path) else {
             throw FocusCatalogAccessError.duplicateSession
         }
@@ -180,7 +187,9 @@ public final class FocusCatalogAccessSession {
         let descriptor = try FocusCatalogAccessFiles.openFile(location.fileURL, create: true)
         do {
             try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_RDLCK), at: .denial)
+            revokesExistingPermit = (try? FocusCatalogAccessFiles.lockOwner(descriptor, at: .presence)) != nil
         } catch {
+            revokesExistingPermit = true
             do {
                 try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_RDLCK), at: .presence)
                 try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(F_RDLCK), at: .emergencyDenial)
@@ -234,14 +243,20 @@ public final class FocusCatalogAccessSession {
     @discardableResult
     public func update(isUnlocked: Bool) throws -> Bool {
         FocusCatalogAccessFiles.lock.lock()
-        defer { FocusCatalogAccessFiles.lock.unlock() }
+        let previouslyPermitted = permitted
+        defer {
+            let revoked = previouslyPermitted && !permitted
+            FocusCatalogAccessFiles.lock.unlock()
+            if revoked { onRevocation() }
+        }
         guard descriptor >= 0 else { throw FocusCatalogAccessError.unavailable }
         do {
             try initializeIfPossible()
-            let permitted = initialization == .ready && isUnlocked && location.isCurrent && applicationIdentity.isCurrent && applicationIdentity.matchesLoadedExecutable && FocusCatalogAccessFiles.isHealthy(descriptor)
+            permitted = initialization == .ready && isUnlocked && location.isCurrent && applicationIdentity.isCurrent && applicationIdentity.matchesLoadedExecutable && FocusCatalogAccessFiles.isHealthy(descriptor)
             try FocusCatalogAccessFiles.changeLock(descriptor, type: Int16(permitted ? F_UNLCK : F_RDLCK), at: .denial)
             return initialization == .ready
         } catch {
+            permitted = false
             initialization = .failed
             FocusCatalogAccessFiles.recordFailure(descriptor)
             throw error
@@ -250,9 +265,10 @@ public final class FocusCatalogAccessSession {
 
     deinit {
         FocusCatalogAccessFiles.lock.lock()
-        defer { FocusCatalogAccessFiles.lock.unlock() }
         if descriptor >= 0 { close(descriptor) }
         if registered { FocusCatalogAccessFiles.ownedPaths.remove(location.fileURL.path) }
+        FocusCatalogAccessFiles.lock.unlock()
+        if permitted { onRevocation() }
     }
 }
 

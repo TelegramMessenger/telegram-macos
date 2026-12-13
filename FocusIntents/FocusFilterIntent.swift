@@ -72,10 +72,7 @@ struct TelegramFocusFilter: SetFocusFilterIntent {
     }
 
     var displayRepresentation: DisplayRepresentation {
-        let accountTitles = (accounts ?? []).sorted { $0.id < $1.id }.map {
-            String(localized: $0.displayRepresentation.title)
-        }
-        return DisplayRepresentation(title: "Filter Telegram", subtitle: "\(accountTitles.joined(separator: ", "))")
+        DisplayRepresentation(title: "Filter Telegram", subtitle: FocusModeParameter.caseDisplayRepresentations[mode]?.title)
     }
 
     var appContext: FocusFilterAppContext {
@@ -86,7 +83,7 @@ struct TelegramFocusFilter: SetFocusFilterIntent {
 
     func perform() async throws -> some IntentResult {
         try FocusIntentStorage.withRequest {
-            try FocusIntentStorage.store().updateConfiguration(configuration)
+            try FocusIntentStorage.saveConfiguration(configuration)
         }
         return .result()
     }

@@ -1,16 +1,34 @@
 import argparse
+from dataclasses import dataclass
 import importlib.util
 import json
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import xml.etree.ElementTree as XML
 
 
-GROUP = 'group.org.telegram.FocusSettingsCI'
-HOST_IDENTIFIER = 'org.telegram.FocusSettingsCI'
 HOST_NAME = 'Telegram Focus CI'
 SCHEME = 'FocusSystemSettings'
+
+
+@dataclass(frozen=True)
+class FixtureSigning:
+    team: str = ''
+    host_id: str = 'org.telegram.FocusSettingsCI'
+
+    @property
+    def group(self):
+        return f'{self.team or "group"}.{self.host_id}'
+
+    @property
+    def settings(self):
+        return {
+            'CODE_SIGNING_ALLOWED': 'YES', 'DEVELOPMENT_TEAM': self.team,
+            'CODE_SIGN_STYLE': 'Automatic' if self.team else 'Manual',
+            'CODE_SIGN_IDENTITY': 'Apple Development' if self.team else '-',
+        }
 
 
 def load_extension_builder(root):
@@ -62,43 +80,41 @@ def add_dependency(objects, suffix, target):
     return add_object(objects, suffix, {'isa': 'PBXTargetDependency', 'target': target})
 
 
-def signed_settings(identifier, name, info):
+def signed_settings(signing, identifier, name, info):
     return {
         'PRODUCT_BUNDLE_IDENTIFIER': identifier, 'PRODUCT_NAME': name,
-        'INFOPLIST_FILE': info, 'CODE_SIGN_STYLE': 'Manual', 'CODE_SIGN_IDENTITY': '-',
-        'CODE_SIGNING_ALLOWED': 'YES', 'DEVELOPMENT_TEAM': '',
+        'INFOPLIST_FILE': info, **signing.settings,
         'MACOSX_DEPLOYMENT_TARGET': '13.0', 'SDKROOT': 'macosx',
         'SWIFT_VERSION': '5.0', 'ONLY_ACTIVE_ARCH': 'YES',
         'GENERATE_INFOPLIST_FILE': 'NO', 'ENABLE_HARDENED_RUNTIME': 'NO',
     }
 
 
-def configure_extension(objects, target, output):
+def configure_extension(objects, target, output, signing):
     entitlements = write_plist(output / 'Extension.entitlements', {
         'com.apple.security.app-sandbox': True,
-        'com.apple.security.application-groups': [GROUP],
+        'com.apple.security.application-groups': [signing.group],
     })
     for key in objects[target['buildConfigurationList']]['buildConfigurations']:
         settings = objects[key]['buildSettings']
         settings.update({
-            'PRODUCT_BUNDLE_IDENTIFIER': HOST_IDENTIFIER + '.FocusIntents',
-            'FOCUS_APP_GROUP': GROUP, 'CODE_SIGN_ENTITLEMENTS': entitlements,
-            'CODE_SIGN_STYLE': 'Manual', 'CODE_SIGN_IDENTITY': '-',
-            'CODE_SIGNING_ALLOWED': 'YES', 'DEVELOPMENT_TEAM': '',
+            'PRODUCT_BUNDLE_IDENTIFIER': signing.host_id + '.FocusIntents',
+            'FOCUS_APP_GROUP': signing.group, 'CODE_SIGN_ENTITLEMENTS': entitlements,
+            **signing.settings,
         })
 
 
-def add_host(objects, extension_id, extension, fixtures, output):
+def add_host(objects, extension_id, extension, fixtures, output, signing):
     info = write_plist(output / 'Host-Info.plist', {
-        'CFBundleIdentifier': HOST_IDENTIFIER, 'CFBundleExecutable': HOST_NAME,
+        'CFBundleIdentifier': signing.host_id, 'CFBundleExecutable': HOST_NAME,
         'CFBundleName': HOST_NAME, 'CFBundleDisplayName': HOST_NAME,
         'CFBundleVersion': '$(CURRENT_PROJECT_VERSION)', 'CFBundleShortVersionString': '$(MARKETING_VERSION)',
         'CFBundlePackageType': 'APPL', 'NSPrincipalClass': 'NSApplication',
         'LSMinimumSystemVersion': '13.0', 'NSHighResolutionCapable': True,
-        'FocusAppGroup': GROUP, 'SOURCE': 'DEBUG',
+        'FocusAppGroup': signing.group, 'SOURCE': 'DEBUG',
     })
-    entitlements = write_plist(output / 'Host.entitlements', {'com.apple.security.application-groups': [GROUP]})
-    settings = signed_settings(HOST_IDENTIFIER, HOST_NAME, info)
+    entitlements = write_plist(output / 'Host.entitlements', {'com.apple.security.application-groups': [signing.group]})
+    settings = signed_settings(signing, signing.host_id, HOST_NAME, info)
     settings.update({'CODE_SIGN_ENTITLEMENTS': entitlements, 'PRODUCT_MODULE_NAME': 'FocusSettingsHost'})
     debug = next(objects[key] for key in objects[extension['buildConfigurationList']]['buildConfigurations']
                  if objects[key]['name'] == 'Debug')
@@ -134,13 +150,14 @@ def add_host(objects, extension_id, extension, fixtures, output):
     })
 
 
-def add_ui_tests(objects, host_id, fixtures, output):
+def add_ui_tests(objects, host_id, fixtures, output, signing):
+    identifier = signing.host_id + '.UITests'
     info = write_plist(output / 'Tests-Info.plist', {
-        'CFBundleIdentifier': HOST_IDENTIFIER + '.UITests',
+        'CFBundleIdentifier': identifier,
         'CFBundleExecutable': 'FocusSystemSettingsTests', 'CFBundleName': 'FocusSystemSettingsTests',
         'CFBundleVersion': '1', 'CFBundlePackageType': 'BNDL',
     })
-    settings = signed_settings(HOST_IDENTIFIER + '.UITests', 'FocusSystemSettingsTests', info)
+    settings = signed_settings(signing, identifier, 'FocusSystemSettingsTests', info)
     settings.update({
         'TEST_TARGET_NAME': 'FocusSettingsHost', 'ENABLE_APP_SANDBOX': 'NO',
         'LD_RUNPATH_SEARCH_PATHS': ['$(inherited)', '@executable_path/../Frameworks', '@loader_path/../Frameworks'],
@@ -172,15 +189,24 @@ def write_scheme(project, host_id, tests_id):
     scheme = XML.Element('Scheme', {'LastUpgradeVersion': '1600', 'version': '1.3'})
     build = XML.SubElement(scheme, 'BuildAction', {'parallelizeBuildables': 'YES', 'buildImplicitDependencies': 'YES'})
     entries = XML.SubElement(build, 'BuildActionEntries')
-    for identifier, name, product in [
-        (host_id, 'FocusSettingsHost', HOST_NAME + '.app'),
-        (tests_id, 'FocusSystemSettingsTests', 'FocusSystemSettingsTests.xctest'),
-    ]:
+    targets = [(host_id, 'FocusSettingsHost', HOST_NAME + '.app')]
+    if tests_id:
+        targets.append((tests_id, 'FocusSystemSettingsTests', 'FocusSystemSettingsTests.xctest'))
+    for identifier, name, product in targets:
         entry = XML.SubElement(entries, 'BuildActionEntry', {
-            'buildForTesting': 'YES', 'buildForRunning': 'NO', 'buildForProfiling': 'NO',
+            'buildForTesting': 'YES', 'buildForRunning': 'NO' if tests_id else 'YES', 'buildForProfiling': 'NO',
             'buildForArchiving': 'NO', 'buildForAnalyzing': 'YES',
         })
         buildable(entry, identifier, name, product)
+    if tests_id:
+        add_test_action(scheme, tests_id)
+    path = project / 'xcshareddata/xcschemes' / (SCHEME + '.xcscheme')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    XML.indent(scheme)
+    XML.ElementTree(scheme).write(path, encoding='utf-8', xml_declaration=True)
+
+
+def add_test_action(scheme, tests_id):
     test = XML.SubElement(scheme, 'TestAction', {
         'buildConfiguration': 'Debug', 'selectedDebuggerIdentifier': 'Xcode.DebuggerFoundation.Debugger.LLDB',
         'selectedLauncherIdentifier': 'Xcode.IDEFoundation.Launcher.LLDB', 'shouldUseLaunchSchemeArgsEnv': 'YES',
@@ -190,24 +216,23 @@ def write_scheme(project, host_id, tests_id):
     XML.SubElement(environment, 'EnvironmentVariable', {'key': 'FOCUS_SETTINGS_CI', 'value': '1', 'isEnabled': 'YES'})
     testable = XML.SubElement(XML.SubElement(test, 'Testables'), 'TestableReference', {'skipped': 'NO'})
     buildable(testable, tests_id, 'FocusSystemSettingsTests', 'FocusSystemSettingsTests.xctest')
-    path = project / 'xcshareddata/xcschemes' / (SCHEME + '.xcscheme')
-    path.parent.mkdir(parents=True, exist_ok=True)
-    XML.indent(scheme)
-    XML.ElementTree(scheme).write(path, encoding='utf-8', xml_declaration=True)
 
 
-def create_project(root, output):
+def create_project(root, output, signing):
     builder = load_extension_builder(root)
     project = builder.extract_extension_project(builder.read_production_project(root), root)
     objects = project['objects']
     project_object = objects[project['rootObject']]
     extension_id, extension = builder.find_extension_target(objects)
-    configure_extension(objects, extension, output)
+    configure_extension(objects, extension, output, signing)
     fixtures = root / 'tools/tests/focus-system-settings'
-    host_id = add_host(objects, extension_id, extension, fixtures, output)
-    tests_id = add_ui_tests(objects, host_id, fixtures, output)
-    project_object['targets'].extend([host_id, tests_id])
-    project_object['attributes']['TargetAttributes'] = {tests_id: {'TestTargetID': host_id}}
+    host_id = add_host(objects, extension_id, extension, fixtures, output, signing)
+    project_object['targets'].append(host_id)
+    tests_id = None
+    if not signing.team:
+        tests_id = add_ui_tests(objects, host_id, fixtures, output, signing)
+        project_object['targets'].append(tests_id)
+        project_object['attributes']['TargetAttributes'] = {tests_id: {'TestTargetID': host_id}}
     path = output / 'FocusSystemSettings.xcodeproj'
     path.mkdir(exist_ok=True)
     (path / 'project.pbxproj').write_text(builder.openstep(project))
@@ -215,22 +240,30 @@ def create_project(root, output):
     return path
 
 
-def build(project, output):
+def verify_team_signature(product, signing):
+    signature = subprocess.run(['codesign', '-d', '--verbose=4', str(product)],
+                               check=True, capture_output=True, text=True)
+    if f'TeamIdentifier={signing.team}' not in signature.stderr.splitlines():
+        raise RuntimeError(f'{product.name} is not signed by team {signing.team}')
+    entitlements = plistlib.loads(subprocess.check_output(['codesign', '-d', '--entitlements', '-', '--xml', str(product)]))
+    info = plistlib.loads((product / 'Contents/Info.plist').read_bytes())
+    if info.get('FocusAppGroup') != signing.group or entitlements.get('com.apple.security.application-groups') != [signing.group]:
+        raise RuntimeError(f'{product.name} does not use the isolated fixture group {signing.group}')
+
+
+def build(project, output, signing):
     log = output / 'build.log'
     with log.open('w') as stream:
         result = subprocess.run([
             'xcodebuild', '-project', str(project), '-scheme', SCHEME, '-configuration', 'Debug',
             '-destination', 'platform=macOS', '-derivedDataPath', str(output / 'DerivedData'),
             '-packageCachePath', str(output / 'PackageCache'),
-            'build-for-testing',
+            'build' if signing.team else 'build-for-testing',
         ], stdout=stream, stderr=subprocess.STDOUT)
     if result.returncode:
         print('\n'.join(log.read_text().splitlines()[-100:]))
         raise SystemExit(result.returncode)
     products = output / 'DerivedData/Build/Products'
-    runs = list(products.glob('*.xctestrun'))
-    if len(runs) != 1:
-        raise RuntimeError(f'Expected one test run description, found {runs}')
     app = products / 'Debug' / (HOST_NAME + '.app')
     extension = app / 'Contents/Extensions/FocusIntents.appex'
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
@@ -239,7 +272,16 @@ def build(project, output):
     builder.validate_bundle_versions(root, app, extension)
     builder.validate_intent_metadata(extension)
     manifest = {'project': str(project), 'scheme': SCHEME, 'app': str(app), 'extension': str(extension),
-                'xctestrun': str(runs[0]), 'bundle_id': HOST_IDENTIFIER, 'app_group': GROUP}
+                'bundle_id': signing.host_id, 'app_group': signing.group}
+    if signing.team:
+        for product in (app, extension):
+            verify_team_signature(product, signing)
+        manifest['team_id'] = signing.team
+    else:
+        runs = list(products.glob('*.xctestrun'))
+        if len(runs) != 1:
+            raise RuntimeError(f'Expected one test run description, found {runs}')
+        manifest['xctestrun'] = str(runs[0])
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(json.dumps(manifest, indent=2))
 
@@ -247,11 +289,20 @@ def build(project, output):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--team-id', help='Build only the manual fixture with an existing Apple Development identity')
+    parser.add_argument('--bundle-prefix', help='Reverse DNS prefix for the team-signed test app')
     args = parser.parse_args()
+    signing = FixtureSigning()
+    if args.team_id is not None or args.bundle_prefix is not None:
+        if not re.fullmatch(r'[A-Z0-9]{10}', args.team_id or ''):
+            parser.error('Provide a 10-character Apple development team ID with --team-id')
+        if not re.fullmatch(r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', args.bundle_prefix or ''):
+            parser.error('Provide a unique reverse DNS test prefix with --bundle-prefix')
+        signing = FixtureSigning(args.team_id, args.bundle_prefix + '.FocusSettingsCI')
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     root = Path(__file__).resolve().parents[3]
-    build(create_project(root, output), output)
+    build(create_project(root, output, signing), output, signing)
 
 
 if __name__ == '__main__':

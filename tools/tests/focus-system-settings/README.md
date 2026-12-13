@@ -8,12 +8,16 @@ Each picker is tested independently with its results visible while the host lock
 A separate case locks the host while all three selected values are present in
 the editor. A retained fixture name or ID fails the corresponding test.
 
-Two cases each create a uniquely named custom Focus and save all three selections.
+Three cases each create a uniquely named custom Focus and save all three selections.
 One quits System Settings, locks and unlocks the fixture, then reopens the same
-Focus and verifies its selected values. The other keeps the saved summary open
-while the fixture locks. After ten seconds it checks the window's accessibility
-snapshot for the filter row and for disclosed names or IDs. The custom Focuses
-are discarded with the runner. Other cases dismiss their editors without saving.
+Focus and verifies its selected values. Another reopens the saved filter while
+locked and checks that each parameter retains one selection without showing
+names or IDs. It quits System Settings again, unlocks the fixture and checks
+that all three names return without reselecting anything. The third keeps the
+saved summary open while the fixture locks. After ten seconds it checks the
+window's accessibility snapshot for the filter row and for disclosed names or
+IDs. The custom Focuses are discarded with the runner. Other cases dismiss
+their editors without saving.
 
 Telegram can refuse new queries and redact display representations it supplies
 after locking. System Settings owns any labels it has already rendered.
@@ -43,7 +47,7 @@ production target. Its storage, admission, queries, entity displays and intent
 implementation are unchanged. The host seeds synthetic data and controls the
 production live permit through two test buttons; it does not log in to Telegram.
 
-The generated project uses separate bundle IDs and the real test App Group
+The default project uses separate bundle IDs and the real test App Group
 `group.org.telegram.FocusSettingsCI`. Both targets are ad-hoc signed. The tests
 handle only fixture-specific App Group access consent prompts. No production
 signing credentials or real Telegram data are used. This verifies consent-based
@@ -66,3 +70,35 @@ collects linkd and sandbox messages from two seconds before the click through
 25 seconds after it. Entries must identify the synthetic app by bundle ID,
 host name or a process ID observed for the fixture during that interval.
 macOS may redact or omit daemon messages.
+
+## Reopen a filter with a development signature
+
+On a test Mac with an existing Apple Development identity, supply your team ID
+and a unique test bundle prefix. Use a fresh output directory and a separate
+macOS test account with Focus syncing disabled.
+
+```sh
+python3 tools/tests/focus-system-settings/build.py --output /tmp/focus-signed \
+  --team-id ABCDE12345 --bundle-prefix com.example.sandbox
+```
+
+This builds the host and extension only. It checks both signatures for the
+requested team and verifies that both products use the isolated App Group
+`ABCDE12345.com.example.sandbox.FocusSettingsCI`. The app ID ends in
+`.FocusSettingsCI` and the extension adds `.FocusIntents`. The command does
+not install the fixture, run XCTest, or request provisioning updates. PR
+checks continue to use ad-hoc signing.
+
+1. Move the app printed in `manifest.json` to the test account's Applications
+   folder and open it. Click **Unlock**.
+2. In System Settings → Focus, create a temporary Focus and add **Telegram Focus
+   CI**. Select the sample account, folder and chat, then save the filter.
+3. Quit System Settings. Click **Lock**, then **Unlock** in the fixture. Reopen
+   the same filter. Check that all three selected names appear, including
+   **Focus CI Chat**. A count of one with a blank label is a failure.
+4. Quit System Settings again, lock the fixture and reopen the saved filter.
+   Check for hidden names and IDs, then unlock and reopen without reselecting
+   anything. Verify all three names return. Remove the temporary Focus.
+
+This isolates the effect of a missing team identifier on query registration.
+It does not verify Telegram's distribution signature or provisioning.

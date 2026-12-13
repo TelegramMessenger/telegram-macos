@@ -81,8 +81,12 @@ enum FocusIntentStorage {
 
     static func loadCatalog() -> FocusFilterCatalog { probe.read() }
 
-    static func isChatVisible(_ id: String) -> Bool {
-        probe.read().chats.contains { $0.id.rawValue == id }
+    static func withPickerCatalog<Result>(_ project: (FocusCatalogIndex) -> Result) -> Result? {
+        guard catalogAccessState == .accessible else { return nil }
+        let index = FocusCatalogIndex(probe.read())
+        let result = project(index)
+        guard catalogAccessState == .accessible, probe.read() == index.catalog else { return nil }
+        return result
     }
 
     static func withRequest<Result>(_ body: () throws -> Result) rethrows -> Result {
@@ -90,41 +94,14 @@ enum FocusIntentStorage {
     }
 }
 
-private struct Snapshot: Equatable {
-    let id: String
-    let title: String
-    let accountTitle: String?
-    let telegramId: Int64?
-
-    init(_ entity: FocusAccountEntity) {
-        id = entity.id
-        title = entity.title
-        accountTitle = nil
-        telegramId = entity.telegramUserId
-    }
-
-    init(_ entity: FocusFolderEntity) {
-        id = entity.id
-        title = entity.title
-        accountTitle = entity.accountTitle
-        telegramId = entity.telegramAccountId
-    }
-
-    init(_ entity: FocusChatEntity) {
-        id = entity.id
-        title = entity.title
-        accountTitle = entity.accountTitle
-        telegramId = entity.telegramChatId
-    }
-}
-
 private struct QueryCase {
     let name: String
     let id: String
     let telegramId: String
-    let resolve: () async throws -> [Snapshot]
-    let suggest: () async throws -> [Snapshot]
-    let search: (String) async throws -> [Snapshot]
+    let display: ([String]) async throws -> [String: DisplayRepresentation]
+    let resolve: () async throws -> [String]
+    let suggest: () async throws -> [String]
+    let search: (String) async throws -> [String]
 
     static func queries(probe: CatalogProbe?, useDefaultAccess: Bool = false) -> [QueryCase] {
         let accounts: FocusAccountQuery
@@ -147,17 +124,20 @@ private struct QueryCase {
         }
         return [
             QueryCase(name: "account", id: "-71", telegramId: "6123456789",
-                resolve: { try await accounts.entities(for: ["-71", "-071", "invalid", "9223372036854775808"]).map(Snapshot.init) },
-                suggest: { try await accounts.suggestedEntities().map(Snapshot.init) },
-                search: { try await accounts.entities(matching: $0).map(Snapshot.init) }),
+                display: accounts.displayRepresentations(for:),
+                resolve: { try await accounts.entities(for: ["-71", "-071", "invalid", "9223372036854775808"]).map(\.id) },
+                suggest: { try await accounts.suggestedEntities().map(\.id) },
+                search: { try await accounts.entities(matching: $0).map(\.id) }),
             QueryCase(name: "folder", id: "-71:7", telegramId: "6123456789",
-                resolve: { try await folders.entities(for: ["-71:7", "-071:07", "invalid", "-71:2147483648"]).map(Snapshot.init) },
-                suggest: { try await folders.suggestedEntities().map(Snapshot.init) },
-                search: { try await folders.entities(matching: $0).map(Snapshot.init) }),
+                display: folders.displayRepresentations(for:),
+                resolve: { try await folders.entities(for: ["-71:7", "-071:07", "invalid", "-71:2147483648"]).map(\.id) },
+                suggest: { try await folders.suggestedEntities().map(\.id) },
+                search: { try await folders.entities(matching: $0).map(\.id) }),
             QueryCase(name: "chat", id: "-71:42", telegramId: "-1001234567",
-                resolve: { try await chats.entities(for: ["-71:42", "-071:042", "invalid", "-71:9223372036854775808"]).map(Snapshot.init) },
-                suggest: { try await chats.suggestedEntities().map(Snapshot.init) },
-                search: { try await chats.entities(matching: $0).map(Snapshot.init) })
+                display: chats.displayRepresentations(for:),
+                resolve: { try await chats.entities(for: ["-71:42", "-071:042", "invalid", "-71:9223372036854775808"]).map(\.id) },
+                suggest: { try await chats.suggestedEntities().map(\.id) },
+                search: { try await chats.entities(matching: $0).map(\.id) })
         ]
     }
 }
@@ -170,7 +150,7 @@ private func expect(_ condition: Bool, _ message: String) throws {
     guard condition else { throw Failure(description: message) }
 }
 
-private func expectLocked(_ operation: () async throws -> [Snapshot], _ context: String) async throws {
+private func expectLocked(_ operation: () async throws -> [String], _ context: String) async throws {
     do {
         _ = try await operation()
         throw Failure(description: "\(context): expected locked error")
@@ -178,16 +158,11 @@ private func expectLocked(_ operation: () async throws -> [Snapshot], _ context:
     }
 }
 
-private func expectPlaceholder(_ values: [Snapshot], _ query: QueryCase) throws {
-    try expect(values.count == 1, "\(query.name): invalid identifiers filtered and normalized duplicates removed")
-    guard let value = values.first else { return }
-    try expect(value.id == query.id, "\(query.name): saved identifier preserved")
-    try expect(value.title == "Unavailable \(query.name)", "\(query.name): catalog title hidden")
-    try expect(value.telegramId == nil, "\(query.name): public Telegram ID hidden")
-    try expect(value.accountTitle == nil || value.accountTitle == "Unavailable account", "\(query.name): account subtitle hidden")
+private func expectSavedID(_ values: [String], _ query: QueryCase) throws {
+    try expect(values == [query.id], "\(query.name): saved ID preserved, invalid IDs filtered and normalized duplicates removed")
 }
 
-private func expectDenied(_ operation: () async throws -> [Snapshot], state: FocusCatalogAccessState, context: String) async throws {
+private func expectDenied(_ operation: () async throws -> [String], state: FocusCatalogAccessState, context: String) async throws {
     do {
         _ = try await operation()
         throw Failure(description: "\(context): expected denied error")
@@ -203,7 +178,7 @@ private func testDeniedQueries() async throws {
     for state in [FocusCatalogAccessState.locked, .unavailable] {
         probe.reset(allowed: false, deniedState: state)
         for query in QueryCase.queries(probe: probe) {
-            try expectPlaceholder(try await query.resolve(), query)
+            try expectSavedID(try await query.resolve(), query)
             try await expectDenied(query.suggest, state: state, context: "\(query.name) suggestions")
             for search in ["Private", query.telegramId, "", " \n\t"] {
                 try await expectDenied({ try await query.search(search) }, state: state, context: "\(query.name) search \(search)")
@@ -218,17 +193,16 @@ private func testAllowedQueries() async throws {
     probe.reset(allowed: true)
     FocusIntentStorage.probe.reset(allowed: true)
     for query in QueryCase.queries(probe: probe) {
+        probe.reset(allowed: true)
         let resolved = try await query.resolve()
-        try expect(resolved.count == 1 && resolved[0].id == query.id, "\(query.name) resolution")
-        try expect(resolved[0].title == "Private \(query.name)", "\(query.name) title")
-        try expect(String(resolved[0].telegramId ?? 0) == query.telegramId, "\(query.name) public ID")
+        try expectSavedID(resolved, query)
+        try expect(probe.counts.reads == 0, "ID lookup never loads private metadata")
         try expect(try await query.suggest() == resolved, "\(query.name) suggestions")
         for search in ["private", query.telegramId, "", " \n\t"] {
             try expect(try await query.search(search) == resolved, "\(query.name) matching \(search)")
         }
         try expect(try await query.search("no matching entity").isEmpty, "\(query.name) nonmatching search")
         if query.name != "account" {
-            try expect(resolved[0].accountTitle == "Private account (6123456789)", "\(query.name) account display title")
             try expect(try await query.search("Private account") == resolved, "\(query.name) search by account title")
         }
     }
@@ -244,8 +218,8 @@ private func testRevokedQueries() async throws {
                     probe.reset(allowed: true, remainingChecks: revokeDuringRead ? nil : 2, revokeOnRead: revokeDuringRead, deniedState: state)
                 }
                 allowUntilRevocation()
-                try expectPlaceholder(try await query.resolve(), query)
-                try expect(probe.counts.reads == 1, "\(query.name) resolution reads before revocation")
+                try expectSavedID(try await query.resolve(), query)
+                try expect(probe.counts.reads == 0, "\(query.name) ID lookup does not depend on access")
                 allowUntilRevocation()
                 try await expectDenied(query.suggest, state: state, context: "\(query.name) suggestions revoked")
                 try expect(probe.counts.reads == 1, "\(query.name) suggestions read before revocation")
@@ -256,7 +230,7 @@ private func testRevokedQueries() async throws {
                 }
                 probe.reset(allowed: true)
                 let recovered = try await query.suggest()
-                try expect(recovered.first?.title == "Private \(query.name)", "\(query.name) restores after access recovers")
+                try expect(recovered == [query.id], "\(query.name) restores after access recovers")
             }
         }
     }
@@ -268,7 +242,7 @@ private func testDefaultAccessWiring() async throws {
         FocusIntentStorage.probe.reset(allowed: false)
         provider.reset(allowed: true)
         for query in queries {
-            try expectPlaceholder(try await query.resolve(), query)
+            try expectSavedID(try await query.resolve(), query)
             try await expectLocked(query.suggest, "default \(query.name) suggestions")
             try await expectLocked({ try await query.search("") }, "default \(query.name) blank search")
         }
@@ -277,7 +251,7 @@ private func testDefaultAccessWiring() async throws {
         FocusIntentStorage.probe.reset(allowed: true)
         for query in queries {
             let recovered = try await query.suggest()
-            try expect(recovered.first?.title == "Private \(query.name)", "default \(query.name) unlock restores catalog")
+            try expect(recovered == [query.id], "default \(query.name) unlock restores catalog")
         }
     }
 }
@@ -296,7 +270,7 @@ private func testExistingDisplayRedaction() async throws {
     FocusIntentStorage.probe.reset(allowed: true, currentCatalog: .init(accounts: catalog.accounts))
     try expect(chat.displayRepresentation.title == "Unavailable chat" && chat.displayRepresentation.subtitle == nil, "existing entity redacts a newly hidden peer")
     let hiddenChat = try await FocusChatQuery().entities(for: [chat.id])[0]
-    try expect(hiddenChat.id == chat.id && hiddenChat.telegramChatId == nil && hiddenChat.displayRepresentation.subtitle == nil, "saved hidden chat retains only its rule identity on display")
+    try expect(hiddenChat.id == chat.id && hiddenChat.displayRepresentation.subtitle == nil, "saved hidden chat retains only its rule identity on display")
     try expect(try await FocusChatQuery().suggestedEntities().isEmpty, "hidden chat excluded from suggestions")
     try expect(try await FocusChatQuery().entities(matching: "-1001234567").isEmpty, "hidden chat excluded from numeric search")
     FocusIntentStorage.probe.reset(allowed: false)
@@ -316,7 +290,7 @@ private func testExistingDisplayRedaction() async throws {
         try expect(display.title == expected && display.subtitle == nil, "existing entities distinguish unavailable verification without disclosing names")
     }
     for query in QueryCase.queries(probe: nil) {
-        try expectPlaceholder(try await query.resolve(), query)
+        try expectSavedID(try await query.resolve(), query)
         try await expectDenied(query.suggest, state: .unavailable, context: "default unavailable suggestions")
         try await expectDenied({ try await query.search("") }, state: .unavailable, context: "default unavailable search")
     }
@@ -324,6 +298,49 @@ private func testExistingDisplayRedaction() async throws {
     try expect(account.displayRepresentation.title == "Private account (6123456789)", "existing account display restores after unlock")
     try expect(folder.displayRepresentation.title == "Private folder", "existing folder display restores after unlock")
     try expect(chat.displayRepresentation.subtitle == "Private account (6123456789)", "existing chat subtitle restores after unlock")
+    try expect(restoredAccount.displayRepresentation.title == "Private account (6123456789)", "account restored while locked resolves after unlock")
+    try expect(restoredFolder.displayRepresentation.title == "Private folder", "folder restored while locked resolves after unlock")
+    try expect(restoredChat.displayRepresentation.title == "Private chat (-1001234567)", "chat restored while locked resolves after unlock")
+    let renamed = FocusFilterCatalog(
+        accounts: [.init(id: -71, title: "Renamed account")],
+        chats: [.init(id: catalog.chats[0].id, title: "Renamed chat")],
+        folders: [.init(id: catalog.folders[0].id, title: "Renamed folder", peerIds: [42])]
+    )
+    FocusIntentStorage.probe.reset(allowed: true, currentCatalog: renamed)
+    try expect(account.displayRepresentation.title == "Renamed account", "account drops stale title and Telegram ID")
+    try expect(folder.displayRepresentation.title == "Renamed folder", "folder title updates")
+    try expect(chat.displayRepresentation.title == "Renamed chat" && chat.displayRepresentation.subtitle == "Renamed account", "chat updates both labels")
+    FocusIntentStorage.probe.reset(allowed: true, currentCatalog: .init())
+    for (display, expected) in zip([account.displayRepresentation, folder.displayRepresentation, chat.displayRepresentation], ["Unavailable account", "Unavailable folder", "Unavailable chat"]) {
+        try expect(display.title == expected && display.subtitle == nil, "removed entries do not retain metadata")
+    }
+}
+
+private func testSavedDisplays() async throws {
+    let probe = FocusIntentStorage.probe
+    for query in QueryCase.queries(probe: nil) {
+        let ids = [query.id, query.id, "0", "0:0"]
+        for state in [FocusCatalogAccessState.locked, .unavailable] {
+            let expected = (state == .locked ? "Locked " : "Unavailable ") + query.name
+            probe.reset(allowed: false, deniedState: state)
+            let denied = try await query.display(ids)
+            try expect(denied[query.id]?.title == expected && denied.values.allSatisfy { $0.subtitle == nil }, "batch redacts saved entries")
+            try expect(probe.counts.reads == 0, "denied batch skips catalog")
+            for revokeOnRead in [true, false] {
+                probe.reset(allowed: true, remainingChecks: revokeOnRead ? nil : 1, revokeOnRead: revokeOnRead, deniedState: state)
+                let revoked = try await query.display(ids)
+                try expect(revoked.count == 3 && revoked.values.allSatisfy { $0.title == expected && $0.subtitle == nil }, "mid-request revocation redacts every row")
+            }
+        }
+        probe.reset(allowed: true)
+        let visible = try await query.display(ids)
+        try expect(visible[query.id]?.title.hasPrefix("Private \(query.name)") == true, "saved display restored from fresh catalog")
+        try expect(visible["0"]?.title == "Unavailable \(query.name)" && visible["0:0"]?.subtitle == nil, "unknown entries use neutral labels")
+        try expect(probe.counts.reads <= 2, "batch loads catalog independently of row count")
+        probe.reset(allowed: true, nextCatalog: .init())
+        let replaced = try await query.display(ids)
+        try expect(replaced.values.allSatisfy { $0.title == "Unavailable \(query.name)" && $0.subtitle == nil }, "catalog replacement redacts pending batch")
+    }
 }
 
 private func testVisibilityChangesDuringProjection() async throws {
@@ -331,7 +348,7 @@ private func testVisibilityChangesDuringProjection() async throws {
     let probe = FocusIntentStorage.probe
     probe.reset(allowed: true, nextCatalog: .init())
     let resolved = try await query.entities(for: ["-71:42"])
-    try expect(resolved.count == 1 && resolved[0].id == "-71:42" && resolved[0].telegramChatId == nil, "stale query preserves the saved ID and redacts its label")
+    try expect(resolved.count == 1 && resolved[0].id == "-71:42" && resolved[0].displayRepresentation.title == "Unavailable chat", "stale query preserves the saved ID and redacts its label")
     let chat = QueryCase.queries(probe: nil)[2]
     for operation in [chat.suggest, { try await chat.search("Private chat") }] {
         probe.reset(allowed: true, nextCatalog: .init())
@@ -347,6 +364,7 @@ private enum FocusCatalogQueryTests {
         try await testRevokedQueries()
         try await testDefaultAccessWiring()
         try await testExistingDisplayRedaction()
+        try await testSavedDisplays()
         try await testVisibilityChangesDuringProjection()
         print("PASS: production catalog queries, search, revocation, live display redaction and stable saved IDs (AppIntents fixture)")
     }

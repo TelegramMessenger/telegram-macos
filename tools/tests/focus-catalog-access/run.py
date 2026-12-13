@@ -52,6 +52,10 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-access-') as temporary:
             assert process.stdout.readline().strip() == expected
         assert process.stdout.readline().strip() == 'done'
 
+    def expect_revocation(process):
+        assert select.select([process.stderr], [], [], 5)[0], 'No revocation while owner is running'
+        assert process.stderr.readline().strip() == 'revoked'
+
     def allowed(expected, app=application, directory=storage):
         result = subprocess.check_output([str(binary), 'read', str(directory), str(app)], text=True, timeout=5).strip()
         assert result == str(expected).lower(), (result, expected)
@@ -97,6 +101,28 @@ with tempfile.TemporaryDirectory(prefix='telegram-focus-access-') as temporary:
             stop(injected_reader)
             print('PASS: Main Thread Checker is image zero; production owner and extension-bundle reader preserve lock/unlock/crash admission')
         allowed(False)
+        revocation_storage = temporary / 'revocation'
+        owner = start(kind='observe-revocations', directory=revocation_storage)
+        command(owner, 'lock')
+        command(owner, 'unlock')
+        command(owner, 'unlock')
+        allowed(True, directory=revocation_storage)
+        newcomer = start(kind='observe-revocations', directory=revocation_storage)
+        allowed(False, directory=revocation_storage)
+        expect_revocation(newcomer)
+        stop(newcomer)
+        assert 'revoked' not in newcomer.stderr.read().splitlines()
+        allowed(True, directory=revocation_storage)
+        command(owner, 'lock')
+        allowed(False, directory=revocation_storage)
+        expect_revocation(owner)
+        command(owner, 'lock')
+        command(owner, 'unlock')
+        stop(owner)
+        allowed(False, directory=revocation_storage)
+        assert owner.stderr.read().splitlines().count('revoked') == 1
+        print('PASS: startup of another locked owner, lock and teardown signal revocation once per grant')
+
         state('locked')
         first = start()
         allowed(False)

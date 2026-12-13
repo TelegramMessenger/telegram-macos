@@ -81,6 +81,10 @@ private final class FixtureDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        session = nil
+    }
+
     private func prepareCatalog() throws {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "FocusAppGroup") as? String else {
             throw CocoaError(.fileReadCorruptFile)
@@ -95,7 +99,7 @@ private final class FixtureDelegate: NSObject, NSApplicationDelegate {
             folders: [FocusCatalogFolder(id: FocusFolderIdentifier(accountId: 1042, folderId: 1044), title: "Focus CI Folder", peerIds: [1043])]
         ))
         self.store = store
-        session = try FocusCatalogAccessSession(storageDirectory: location.catalogAccessDirectory, applicationBundleURL: Bundle.main.bundleURL)
+        session = try FocusCatalogAccessSession(location: location, applicationBundleURL: Bundle.main.bundleURL)
     }
 
     private func showWindow() {

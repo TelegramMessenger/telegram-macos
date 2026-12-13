@@ -102,17 +102,39 @@ final class SystemSettingsTests: XCTestCase {
         host.buttons["lock"].click()
         assertHostState("Locked")
         unlock()
-        try openFocusSettings()
-        openFixtureFocus(name)
-        XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
-        print("FOCUS_UI_STEP Reopening saved filter in \(name)")
-        print("FOCUS_UI_RESTORE_EPOCH \(Int(Date().timeIntervalSince1970))")
-        savedFilterButton.click()
+        try reopenSavedFilter(name, traceRestore: true)
         for parameter in parameters {
             assertSelectedItem(try XCTUnwrap(titles[parameter]), for: parameter)
         }
         record(settings, name: "Restored system filter selections")
         print("FOCUS_UI_STEP Verified restored account, folder and chat")
+    }
+
+    func testSavedFilterReopensLockedAndRecoversAfterUnlock() throws {
+        executionTimeAllowance = 300
+        let name = try saveFixtureFilter()
+        settings.terminate()
+        host.activate()
+        host.buttons["lock"].click()
+        assertHostState("Locked")
+        try reopenSavedFilter(name)
+        let accounts = parameterGroup("Accounts")
+        XCTAssertTrue(accounts.waitForExistence(timeout: 15), settings.debugDescription)
+        let editor = settings.scrollViews.containing(.group, identifier: accounts.identifier).firstMatch
+        XCTAssertTrue(editor.exists, settings.debugDescription)
+        let details = privateDetails(in: editor)
+        XCTAssertFalse(details.waitForExistence(timeout: 5), "The reopened locked editor disclosed a name or ID.\n\(settings.debugDescription)")
+        for parameter in parameters {
+            assertOneSelectedItem(in: parameter)
+        }
+        record(settings, name: "Saved selections reopened while locked")
+        settings.terminate()
+        unlock()
+        try reopenSavedFilter(name)
+        for parameter in parameters {
+            assertSelectedItem(try XCTUnwrap(titles[parameter]), for: parameter)
+        }
+        record(settings, name: "Saved selections recovered after unlock")
     }
 
     func testSavedFilterSummaryAfterLock() throws {
@@ -142,6 +164,17 @@ final class SystemSettingsTests: XCTestCase {
         XCTAssertTrue(foundFilter, "The saved filter row disappeared while its summary was being checked.")
         XCTAssertTrue(disclosed.isEmpty, "The saved filter summary retained a catalog name or ID: \(disclosed)")
         print("FOCUS_UI_STEP Inspected the saved summary after lock")
+    }
+
+    private func reopenSavedFilter(_ name: String, traceRestore: Bool = false) throws {
+        try openFocusSettings()
+        openFixtureFocus(name)
+        XCTAssertTrue(savedFilterButton.waitForExistence(timeout: 15), settings.debugDescription)
+        print("FOCUS_UI_STEP Reopening saved filter in \(name)")
+        if traceRestore {
+            print("FOCUS_UI_RESTORE_EPOCH \(Int(Date().timeIntervalSince1970))")
+        }
+        savedFilterButton.click()
     }
 
     private func saveFixtureFilter() throws -> String {
