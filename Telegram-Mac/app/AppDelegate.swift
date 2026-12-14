@@ -1130,6 +1130,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func playSound(_ path: String) {
+        if SystemSoundEffect.play(path: path, volume: 0.7) {
+            return
+        }
         if let context = self.currentApplicationContext?.context {
             SoundEffectPlay.play(postbox: context.account.postbox, path: path, volume: 0.7)
         }

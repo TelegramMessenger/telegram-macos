@@ -1,5 +1,6 @@
 import CoreAudio
 import PlatformServices
+import TelegramMedia
 
 public enum SoundEffect {
     case confetti
@@ -50,6 +51,9 @@ private func soundEffectOutputIsAudible(_ outputSelector: AudioObjectPropertySel
 
 public func playSoundEffect(_ sound: SoundEffect) {
     guard soundEffectOutputIsAudible() else { return }
+    if let path = Bundle.main.path(forResource: sound.name, ofType: sound.ext), SystemSoundEffect.play(path: path, volume: 0.1) {
+        return
+    }
     let afterSentSound: PlatformSound? = {
         
         let p = Bundle.main.path(forResource: sound.name, ofType: sound.ext)
