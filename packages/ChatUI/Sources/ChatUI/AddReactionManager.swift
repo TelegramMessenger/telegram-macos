@@ -838,6 +838,36 @@ public final class ContextAddReactionsListView : View, StickerFramesCollector, A
         if let boundsObserver {
             NotificationCenter.default.removeObserver(boundsObserver)
         }
+        if let scrollCapture {
+            NSEvent.removeMonitor(scrollCapture)
+        }
+    }
+
+    private var scrollCapture: Any?
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            installScrollCapture()
+        } else if let scrollCapture {
+            NSEvent.removeMonitor(scrollCapture)
+            self.scrollCapture = nil
+        }
+    }
+
+    private func installScrollCapture() {
+        guard scrollCapture == nil else { return }
+        scrollCapture = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, self.capturesScroll(at: NSEvent.mouseLocation) else { return event }
+            self.scrollView.scrollWheel(with: event)
+            return nil
+        }
+    }
+
+    private func capturesScroll(at screenPoint: NSPoint) -> Bool {
+        guard let window, window.isVisible, !scrollView.isHidden, let superview = scrollView.superview else { return false }
+        let point = superview.convert(window.convertPoint(fromScreen: screenPoint), from: nil)
+        return scrollView.frame.contains(point)
     }
 
     private var appearAnimator: ConstantDisplayLinkAnimator?
