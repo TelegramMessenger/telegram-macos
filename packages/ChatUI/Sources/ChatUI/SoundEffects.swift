@@ -1,5 +1,6 @@
 import Cocoa
 import CoreAudio
+import AudioPlayerCore
 #if SHARE
 import TelegramThemeShare
 #else
@@ -59,6 +60,9 @@ private func soundEffectOutputIsAudible(_ outputSelector: AudioObjectPropertySel
 
 public func playSoundEffect(_ sound: SoundEffect) {
     guard soundEffectOutputIsAudible() else { return }
+    if let path = Bundle.main.path(forResource: sound.name, ofType: sound.ext), SystemSoundEffect.play(path: path, volume: 0.1) {
+        return
+    }
     let afterSentSound:NSSound? = {
         
         let p = Bundle.main.path(forResource: sound.name, ofType: sound.ext)
