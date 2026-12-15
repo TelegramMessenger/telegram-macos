@@ -376,7 +376,7 @@ component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10) {
     }
     if chat.community && !chat.compact {
         ZStack(alignment: .bottomTrailing) {
-            ZStack { Image("icon.chatListCommunityDropdown").accessibility(role: "none") }
+            ZStack { Image("icon.chatListCommunityDropdown").frame(width: 20, height: 20).accessibility(role: "none") }
                 .frame(width: 20, height: 20).glass(radius: 999, appearance: "light", interactive: true, shadow: true, border: true)
                 .id("community-" + chat.id).pressScale(1.03).onTap { emit("community", chat.id) }.accessibility(l10n("CommunityView.Title"), role: "button")
         }.frame(width: 52, height: 52).margin(leading: x, top: y).id("folder-drag-mark-community-" + chat.id)
