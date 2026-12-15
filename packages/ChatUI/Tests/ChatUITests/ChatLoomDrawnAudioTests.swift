@@ -5,6 +5,7 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramMedia
+import TelegramTheme
 import TGUIKit
 @testable import ChatUI
 
@@ -155,6 +156,34 @@ final class ChatLoomDrawnAudioTests: XCTestCase {
         XCTAssertEqual(playName, liveName)
         XCTAssertTrue(images.image(playName) === play)
         XCTAssertEqual(row.families, [])
+    }
+
+    func testAudioCommentsAreRegisteredForHitTesting() throws {
+        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
+        let cases: [(ChatLoomDrawnAudio.Kind, ChatLoomTextBubble.Region)] = [(.round, .commentsOverlay), (.music, .comments)]
+
+        for (key, testCase) in cases.enumerated() {
+            let (kind, region) = testCase
+            var audio = drawn(kind: kind)
+            let comments = ChatCompactChrome.Comments(messageId: audio.messageId, titles: [], titleSize: CGSize(width: 80, height: 16),
+                                                       peers: [], hasUnread: false, isLoading: false, width: 120, count: 6)
+            var chrome = ChatLoomDrawnRowChrome()
+            if kind == .round {
+                let stamp = CGRect(x: 150, y: 100, width: 40, height: 18)
+                XCTAssertTrue(ChatCompactChrome.addOverlay(comments, stamp: stamp, round: true, presentation: theme, into: &chrome))
+            } else {
+                XCTAssertTrue(chrome.addComments(comments.drawn, frame: CGRect(x: 40, y: 55, width: 170, height: 42)))
+            }
+            audio.chrome = chrome
+            let frame = try XCTUnwrap(chrome.regions.first { $0.region == region }?.frame)
+            let token = NSObject()
+            scope.begin(token, key: key, revision: 1, palette: LoomTheme.light.identity, candidate: .audio(audio))
+            defer { scope.end(token) }
+
+            XCTAssertNotNil(scope.registration(for: key))
+            XCTAssertEqual(scope.region(at: CGPoint(x: frame.midX, y: frame.midY), key: key), region)
+            XCTAssertNil(scope.region(at: CGPoint(x: frame.maxX + 1, y: frame.midY), key: key))
+        }
     }
 
     func testUnsupportedTextKeepsTheRowHosted() throws {

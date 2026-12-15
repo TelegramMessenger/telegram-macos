@@ -525,6 +525,7 @@ struct ChatLoomDrawnAudio {
         var chromeValue: Value?
         var chromeRegistrations: [ChatLoomTextBubble.Registration] = []
         var chromeCost = 0
+        var registeredRegions = regions
         if let chrome {
             guard let admittedChrome = chrome.admit(key: key, prefix: "\(prefix).c", palette: palette, registry: registry, images: images,
                                                     remainingEntries: remainingEntries - batch.count, remainingCost: remainingCost - cost) else { return .unsupported }
@@ -532,6 +533,7 @@ struct ChatLoomDrawnAudio {
             chromeRegistrations = admittedChrome.registrations
             chromeCost = admittedChrome.cost
             links.merge(admittedChrome.links) { current, _ in current }
+            registeredRegions += admittedChrome.regions.filter { $0.region == .comments || $0.region == .commentsOverlay }
         }
 
         guard let spanList = admitted.makeSpans() else { return .generationRejected }
@@ -621,7 +623,7 @@ struct ChatLoomDrawnAudio {
         }
         var registered = ChatLoomTextBubble.Registered(verificationSnapshot: nil, value: .record(rowRecord),
                                                        registrations: registrations, cost: cost + chromeCost, links: links,
-                                                       regions: regions, families: families, textRuns: textRuns)
+                                                       regions: registeredRegions, families: families, textRuns: textRuns)
         registered.anchors = inlineKeyboard?.anchors ?? []
         return .registered(Self.usesNativeInteractions ? withInteractiveTexts(registered) : registered)
     }
