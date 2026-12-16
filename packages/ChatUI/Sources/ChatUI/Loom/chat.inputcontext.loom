@@ -33,6 +33,7 @@ func autoSelects(k) = k == "mentions" || k == "searchMessages" || k == "commands
 func lastCell(i) = count(rows[i].cells) - 1
 
 on update(newRows, newKind, selectIndex, resetToTop) {
+    let moreSearchResults = newKind == "searchMessages" && kind == newKind && !resetToTop && count(newRows) > count(rows)
     var nextSelected = ""
     var nextHighlighted = ""
     var nextCenter = ""
@@ -61,7 +62,7 @@ on update(newRows, newKind, selectIndex, resetToTop) {
                 if hasExplicitIndex {
                     if canSelect(row) { nextSelected = row.id }
                     nextHighlighted = ""
-                    nextCenter = row.id
+                    if !moreSearchResults || row.id != selected { nextCenter = row.id }
                 }
                 if newKind == "emoji" && nextSelected != "" { nextCell = row.initialCell }
             }

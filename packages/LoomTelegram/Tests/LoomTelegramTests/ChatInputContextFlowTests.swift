@@ -159,6 +159,33 @@ final class ChatInputContextFlowTests: XCTestCase {
         }
     }
 
+    func testAppendingSearchResultsKeepsSelectionWithoutRecentering() throws {
+        let (runtime, calls) = try run(highlightOnly: true)
+        var rows = [row("a", "message", 44), row("b", "message", 44)]
+        update(runtime, rows, "searchMessages", index: 0, resetToTop: true)
+        XCTAssertTrue(runtime.handle("placed"))
+        XCTAssertEqual(calls.events, ["scrollTop", "center a"])
+        calls.events.removeAll()
+
+        rows.append(row("c", "message", 44))
+        update(runtime, rows, "searchMessages", index: 0)
+        XCTAssertTrue(runtime.handle("placed"))
+        XCTAssertEqual(runtime.value(of: "selected")?.asString, "a")
+        XCTAssertTrue(calls.events.isEmpty)
+
+        rows.append(row("d", "message", 44))
+        update(runtime, rows, "searchMessages", index: 1)
+        XCTAssertTrue(runtime.handle("placed"))
+        XCTAssertEqual(calls.events, ["center b"])
+        calls.events.removeAll()
+
+        rows.append(row("e", "message", 44))
+        update(runtime, rows, "searchMessages", index: 1)
+        XCTAssertTrue(runtime.handle("placed"))
+        XCTAssertEqual(runtime.value(of: "selected")?.asString, "b")
+        XCTAssertTrue(calls.events.isEmpty)
+    }
+
     func testSelectNextAndPrevious() throws {
         let (runtime, calls) = try run(highlightOnly: false)
         let rows = [row("a", "hashtag", 40), row("b", "hashtag", 40)]
