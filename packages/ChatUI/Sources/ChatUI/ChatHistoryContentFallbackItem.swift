@@ -196,7 +196,9 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat) -> Bool {
-        let left = isBubbled ? ChatCompactRowGeometry.leftInset : ChatCompactRowGeometry.listLeftInset(avatarColumn: ChatCompactChrome.listAvatarColumn(chatInteraction))
+        let base = isBubbled ? ChatCompactRowGeometry.leftInset : ChatCompactRowGeometry.listLeftInset(avatarColumn: ChatCompactChrome.listAvatarColumn(chatInteraction))
+        let sidebar = ChatCompactRowGeometry.monoforumLeadingInset(vertical: entry.additionalData.monoforumState == .vertical, isIncoming: true, isList: !isBubbled)
+        let left = base + sidebar
         let right = ChatCompactRowGeometry.rightInset
         let padding = isBubbled ? Self.padding : 0
         let available = max(1, min(420, width - left - right - 2 * padding))
@@ -205,7 +207,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         let textWidth = max(textLayout.layoutSize.width, updateLayout?.layoutSize.width ?? 0)
         let textHeight = updateLayout == nil ? textLayout.layoutSize.height : updateFrame.maxY - Self.padding
         let size = CGSize(width: ceil(textWidth) + 2 * padding, height: ceil(textHeight) + 2 * Self.padding)
-        let x = isBubbled && !isIncoming ? max(0, width - right - size.width) : left
+        let x = isBubbled && !isIncoming ? max(left, width - right - size.width) : left
         contentFrame = CGRect(origin: CGPoint(x: x, y: 2), size: size)
         return super.makeSize(width, oldWidth: oldWidth)
     }
