@@ -87,7 +87,7 @@ func hi() = min(max(movable[1], lo()), count(tabs))
 
 ZStack(alignment: .bottomLeading) {
     Rect().background("separator").frame(height: 1).fillWidth()
-    ScrollView(.horizontal, reveal: revealTab, justify: .center) {
+    ScrollView(.horizontal, wheel: "horizontal", reveal: revealTab, justify: .center) {
         Spacer().frame(width: 0, height: 0).id("folder.start").accessibility(role: "none")
         for t, i in slice(tabs, 0, lo()) key t.id {
             FolderTab(tab: t, index: i, selected: i == selected)
