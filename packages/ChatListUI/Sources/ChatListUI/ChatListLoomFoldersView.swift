@@ -56,7 +56,7 @@ final class ChatListLoomFoldersView: View, HorizontalScrollConsuming {
                 })
             }
             screen.loomView?.shouldScroll = { [weak self] event in
-                self?.handleStripScroll(event) != true
+                self?.forwardStoryScrollIfTracking(event) != true
             }
             needsLayout = true
         }
@@ -92,25 +92,15 @@ final class ChatListLoomFoldersView: View, HorizontalScrollConsuming {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if !forwardStoryScrollIfTracking(event) {
+        if let forwardListScroll {
+            forwardListScroll(event)
+        } else {
             super.scrollWheel(with: event)
         }
     }
 
     func consumesHorizontalScroll(atWindowPoint point: NSPoint) -> Bool {
         bounds.contains(convert(point, from: nil))
-    }
-
-    private func handleStripScroll(_ event: NSEvent) -> Bool {
-        if forwardStoryScrollIfTracking(event) { return true }
-        let delta = event.scrollingDeltaY
-        guard delta != 0, let loomView = screen?.loomView, let strip = loomView.element(id: "folderStrip") else {
-            return false
-        }
-        let offset = strip.scrollOffset.x
-        let target = floorToScreenPixels(backingScaleFactor, offset - delta)
-        loomView.scroll(strip, byX: target - offset)
-        return true
     }
 
     private func forwardStoryScrollIfTracking(_ event: NSEvent) -> Bool {
