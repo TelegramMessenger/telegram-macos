@@ -373,6 +373,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
 
     let pushDisposable:MetaDisposable = MetaDisposable()
+    private let edgeBlurThemeDisposable = MetaDisposable()
     
     private(set) public var header:NavigationHeader?
     private(set) public var callHeader:CallNavigationHeader?
@@ -550,7 +551,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
             }
         }
 
-        private func updateEdgeBlur(transition: ContainedViewLayoutTransition) {
+        fileprivate func updateEdgeBlur(transition: ContainedViewLayoutTransition) {
             let blurRect = edgeBlurLayout.rect
             let blursContentUnderBar = edgeBlurLayout.hasBar && !edgeBlurLayout.barIsReal && System.blurEnabled
             let fadeSize = max(1, blurRect.height * 0.6)
@@ -870,6 +871,17 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
                 self.controller.viewDidAppear(false)
             }
         }
+
+        edgeBlurThemeDisposable.set((presentationThemeSignal
+        |> map { $0.colors.listBackground }
+        |> distinctUntilChanged).start(next: { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                for container in self.controllerContainers.values {
+                    container.updateEdgeBlur(transition: .immediate)
+                }
+            }
+        }))
         
 
     }
@@ -1009,6 +1021,7 @@ open class NavigationViewController: ViewController, CALayerDelegate,CAAnimation
     }
     
     deinit {
+        edgeBlurThemeDisposable.dispose()
         self.pushDisposable.dispose()
         if cleanupAfterDeinit {
             while !stack.isEmpty {
