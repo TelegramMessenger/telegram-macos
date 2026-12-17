@@ -2,6 +2,7 @@ import AppKit
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
+import InAppSettings
 import Postbox
 import TelegramCore
 import TelegramTheme
@@ -33,6 +34,42 @@ extension ChatHistoryMediaModeTests {
         let lastResort = try XCTUnwrap(ChatHistoryContentFallbackItem.make(size, entry: entry(empty), interaction: interaction, presentation: theme,
                                                                            channelCommentButton: nil, lastResort: true))
         XCTAssertFalse(lastResort.textLayout.attributedString.string.isEmpty)
+    }
+
+    func testFallbackRowsClearTheVerticalMonoforumSidebar() throws {
+        applyMacEnglishStrings()
+        let context = try sharedCardAccount()
+        let peer = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Friend")
+        let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
+        let sidebar = ChatCompactRowGeometry.monoforumLeadingInset(vertical: true, isIncoming: true, isList: false)
+        func row(_ message: Message, state: MonoforumUIState?, width: CGFloat, renderType: ChatItemRenderType = .bubble) throws -> ChatHistoryContentFallbackItem {
+            let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil,
+                                                      .init(nil, .init(monoforumState: state)))
+            let item = try XCTUnwrap(ChatHistoryContentFallbackItem.make(NSSize(width: width, height: 0), entry: entry, interaction: interaction,
+                                                                         presentation: theme, channelCommentButton: nil, lastResort: true))
+            _ = item.makeSize(width, oldWidth: 0)
+            return item
+        }
+        let incoming = bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [])
+        let plainIncoming = try row(incoming, state: nil, width: 460)
+        let verticalIncoming = try row(incoming, state: .vertical, width: 460)
+        XCTAssertTrue(verticalIncoming.isIncoming)
+        XCTAssertEqual(verticalIncoming.contentFrame.minX, plainIncoming.contentFrame.minX + sidebar)
+        XCTAssertEqual(try row(incoming, state: .horizontal, width: 460).contentFrame.minX, plainIncoming.contentFrame.minX)
+
+        let outgoing = bubbleMessage(id: 2, flags: [], peer: peer, author: peer, media: [])
+        let plainOutgoing = try row(outgoing, state: nil, width: 460)
+        let verticalOutgoing = try row(outgoing, state: .vertical, width: 460)
+        XCTAssertFalse(verticalOutgoing.isIncoming)
+        XCTAssertEqual(verticalOutgoing.contentFrame, plainOutgoing.contentFrame)
+        let narrowOutgoing = try row(outgoing, state: .vertical, width: 120)
+        XCTAssertGreaterThanOrEqual(narrowOutgoing.contentFrame.minX, ChatCompactRowGeometry.leftInset + sidebar)
+
+        for message in [incoming, outgoing] {
+            let plainList = try row(message, state: nil, width: 460, renderType: .list)
+            let verticalList = try row(message, state: .vertical, width: 460, renderType: .list)
+            XCTAssertEqual(verticalList.contentFrame.minX, plainList.contentFrame.minX + sidebar)
+        }
     }
 
     func testARefusalAppliesOnlyAtTheWidthAndThemeItWasMadeAt() throws {
