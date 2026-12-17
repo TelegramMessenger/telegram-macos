@@ -417,6 +417,23 @@ func chatTextSelectionDidDrag(from start: NSPoint, to location: NSPoint) -> Bool
     return dx * dx + dy * dy > 4 * 4
 }
 
+func chatTextSelectionStartsInWindowDragRegion(_ window: NSWindow, location: NSPoint, hitView: NSView?) -> Bool {
+    guard window.isMovable, !window.styleMask.contains(.fullScreen), window.styleMask.contains(.fullSizeContentView) else {
+        return false
+    }
+    guard !window.contentLayoutRect.contains(location) else {
+        return false
+    }
+    return hitView?.mouseDownCanMoveWindow == true
+}
+
+func chatTextSelectionWindowDidMove(from origin: NSPoint?, in window: NSWindow) -> Bool {
+    guard let origin = origin else {
+        return false
+    }
+    return window.frame.origin != origin
+}
+
 public protocol ChatSelectTextSource: AnyObject {
     var selectionDocumentView: NSView? { get }
     var selectionRowCount: Int { get }
@@ -477,6 +494,7 @@ public class ChatSelectText : NSObject {
     private var reversible: Bool = false
     private var isDragConfirmed: Bool = false
     private var granularity: ChatTextSelectionGranularity = .character
+    private var mouseDownWindowOrigin: NSPoint? = nil
 
     private func confirmDragIfNeeded(_ location: NSPoint) -> Bool {
         if isDragConfirmed {
@@ -584,12 +602,14 @@ public class ChatSelectText : NSObject {
             self?.isDragConfirmed = false
             self?.locationInWindow = event.locationInWindow
             self?.granularity = ChatTextSelectionGranularity(clickCount: event.clickCount)
+            self?.mouseDownWindowOrigin = window.frame.origin
 
             if let table = self?.table, let documentView = table.selectionDocumentView {
                 let documentPoint = documentView.convert(event.locationInWindow, from: nil)
                 let row = table.selectionRow(at: documentPoint)
+                let hitView = window.contentView?.hitTest(event.locationInWindow)
                 
-                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || hasModals(window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || !table.selectionOwns(window.contentView?.hitTest(event.locationInWindow)) {
+                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || hasModals(window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || !table.selectionOwns(hitView) || chatTextSelectionStartsInWindowDragRegion(window, location: event.locationInWindow, hitView: hitView) {
                     self?.beginInnerLocation = NSZeroPoint
                 } else {
                     self?.beginInnerLocation = documentPoint
@@ -623,6 +643,7 @@ public class ChatSelectText : NSObject {
             self?.beginInnerLocation = NSZeroPoint
             self?.locationInWindow = nil
             self?.isDragConfirmed = false
+            self?.mouseDownWindowOrigin = nil
 
             Queue.mainQueue().justDispatch { [weak chatInteraction] in
                 guard let table = self?.table else {return}
@@ -681,6 +702,10 @@ public class ChatSelectText : NSObject {
 
             self.endInnerLocation = self.table.selectionDocumentView?.convert(window.mouseLocationOutsideOfEventStream, from: nil) ?? NSZeroPoint
 
+            if chatTextSelectionWindowDidMove(from: self.mouseDownWindowOrigin, in: window) {
+                self.started = false
+                self.beginInnerLocation = NSZeroPoint
+            }
             if self.started {
                 self.started = !hasPopover(window) && self.beginInnerLocation != NSZeroPoint
             }
