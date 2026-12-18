@@ -38,21 +38,38 @@ extension ChatController {
                 return context.chatLocationUnreadCount(for: location, contextHolder: chatLocationContextHolder)
             } |> deliverOnMainQueue
             
+            let hidesCounters = self.chatInteraction.hiddenChatsFloor != nil
+            let counterContext = self.messageCounterContext
             let unseenPersonalMessages = chatLocationValue |> mapToSignal { location in
-                return context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: peerId, threadId: location.threadId)
+                var threads: [(peerId: PeerId, threadId: Int64?)] = []
+                if !hidesCounters {
+                    threads.append((location.peerId, nil))
+                    if case let .thread(thread) = location, thread.isForumPost {
+                        threads.append((location.peerId, thread.threadId))
+                    }
+                }
+                context.account.viewTracker.updateVisibleMessageCounters(context: counterContext, threads: threads)
+                return context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: location.peerId, threadId: location.threadId)
+                |> map { (location.threadId, $0) }
             } |> deliverOnMainQueue
     
             var previousCounts: (mentions: Int32, reactions: Int32, pollVotes: Int32, scroller: Int32)?
             weak var previousCountsTheme: TelegramPresentationTheme?
-            let hidesCounters = self.chatInteraction.hiddenChatsFloor != nil
-            self.chatUnreadMentionCountDisposable.set(combineLatest(queue: .mainQueue(), unseenPersonalMessages, unreadCount).start(next: { [weak self] count, unreadCount in
+            self.chatUnreadMentionCountDisposable.set(combineLatest(queue: .mainQueue(), unseenPersonalMessages, unreadCount).start(next: { [weak self] result, unreadCount in
+                guard let self else { return }
+                let (threadId, count) = result
+                guard threadId == self.chatLocation.threadId else { return }
                 let counts: (mentions: Int32, reactions: Int32, pollVotes: Int32, scroller: Int32) = hidesCounters ? (mentions: 0, reactions: 0, pollVotes: 0, scroller: 0) : (mentions: count.mentionCount, reactions: count.reactionCount, pollVotes: count.pollVoteCount, scroller: Int32(unreadCount))
+                self.unreadReactionRefresh.update(threadId: threadId, count: counts.reactions)
+                if self.unreadReactionRefresh.pending {
+                    self.scheduleHeavyScroll(self.genericView.scroll)
+                }
                 if let previous = previousCounts, previous == counts, previousCountsTheme === theme {
                     return
                 }
                 previousCounts = counts
                 previousCountsTheme = theme
-                self?.genericView.updateMentionsCount(mentionsCount: counts.mentions, reactionsCount: counts.reactions, pollVotesCount: counts.pollVotes, scrollerCount: counts.scroller, animated: true)
+                self.genericView.updateMentionsCount(mentionsCount: counts.mentions, reactionsCount: counts.reactions, pollVotesCount: counts.pollVotes, scrollerCount: counts.scroller, animated: true)
             }))
 
         default:

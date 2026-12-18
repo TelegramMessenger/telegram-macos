@@ -115,6 +115,9 @@ extension ChatController {
                 var messageIdsWithUnseenPersonalMention: [MessageId] = []
                 var messageIdsWithUnseenReactionsOrVotes: [MessageId] = []
 
+                let refreshPending = strongSelf.unreadReactionRefresh.pending
+                var reactionCandidates = Set<MessageId>()
+                var hasVisibleUnseenReaction = false
                 var messageIdsWithReactions:[MessageId] = []
                 var unsupportedMessagesIds: [MessageId] = []
                 var topVisibleMessageRange: ChatTopVisibleMessageRange?
@@ -247,6 +250,9 @@ extension ChatController {
                             }
                             if message.attributes.contains(where: { ($0 as? ReactionsMessageAttribute)?.hasUnseen == true }) {
                                 messageIdsWithUnseenReactionsOrVotes.append(message.id)
+                                if height > 0 { hasVisibleUnseenReaction = true }
+                            } else if refreshPending, height > 0, message.id.namespace == Namespaces.Message.Cloud, !message.flags.contains(.Incoming) {
+                                reactionCandidates.insert(message.id)
                             }
                             if let poll = message.media.first as? TelegramMediaPoll, poll.results.hasUnseenVotes == true {
                                 messageIdsWithUnseenReactionsOrVotes.append(message.id)
@@ -366,6 +372,14 @@ extension ChatController {
                     strongSelf.unsupportedMessageProcessingManager.add(unsupportedMessagesIds)
                 }
                 
+                if refreshPending, strongSelf.unreadReactionRefresh.consume(
+                    threadId: strongSelf.chatLocation.threadId,
+                    canRead: strongSelf.canProcessVisibleMessageReads,
+                    hasCandidates: !reactionCandidates.isEmpty,
+                    hasVisibleUnseen: hasVisibleUnseenReaction
+                ) {
+                    strongSelf.context.account.viewTracker.updateReactionsForMessageIds(messageIds: reactionCandidates, force: true)
+                }
                 if !messageIdsWithReactions.isEmpty {
                     strongSelf.reactionsMessageProcessingManager.add(messageIdsWithReactions)
                 }
