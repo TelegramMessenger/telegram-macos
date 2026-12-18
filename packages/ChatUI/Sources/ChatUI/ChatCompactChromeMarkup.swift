@@ -110,12 +110,16 @@ extension ChatCompactChrome {
     }
 
     static func markupTitle(_ string: String, iconFileId: Int64?, color: NSColor) -> NSAttributedString {
-        let title = NSMutableAttributedString(attributedString: .initialize(string: string, color: color, font: .semibold(.short)))
+        let title = NSMutableAttributedString(attributedString: .initialize(string: markupTitleIsBlank(string) ? "\u{2800}" : string, color: color, font: .semibold(.short)))
         guard let iconFileId else { return title }
         title.insert(.initialize(string: clown_space, color: color, font: .semibold(.short)), at: 0)
         let icon = InlineStickerItem(source: .attribute(.init(fileId: iconFileId, file: nil, emoji: clown, color: nil)))
         title.addAttribute(TextInputAttributes.embedded, value: icon, range: NSRange(location: 0, length: clown.length))
         return title
+    }
+
+    static func markupTitleIsBlank(_ string: String) -> Bool {
+        string.unicodeScalars.allSatisfy { $0.properties.isWhitespace || $0.properties.isDefaultIgnorableCodePoint || $0.properties.generalCategory == .format || $0.properties.generalCategory == .control }
     }
 
     private static func embedsEmoji(_ title: NSAttributedString) -> Bool {

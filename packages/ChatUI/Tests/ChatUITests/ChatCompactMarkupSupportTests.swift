@@ -44,6 +44,28 @@ final class ChatCompactMarkupSupportTests: XCTestCase {
         XCTAssertEqual(layout.rows.first?.count, 1)
     }
 
+    func testBlankTitlePlaceholderButtonKeepsTheKeyboardDrawable() throws {
+        for blank in ["", " ", "        ", "\u{200B}", "\u{3164}", "\u{00A0}", "\u{2060}"] {
+            let buttons = [blank, "1/2", "Next"].enumerated().map { index, title in
+                ReplyMarkupButton(title: title, titleWhenForwarded: nil,
+                                  action: .callback(requiresPassword: false, data: MemoryBuffer(data: Data([UInt8(index)]))), style: nil)
+            }
+            let (message, entry) = entry(buttons)
+            let label = "title \(blank.unicodeScalars.map { $0.value })"
+            let source = ChatCompactChrome.markupSource(message, entry: entry, presentation: theme, isIncoming: false)
+            XCTAssertTrue(source.supported, label)
+            let markup = try XCTUnwrap(source.source.flatMap { ChatCompactChrome.markup($0, width: 280, scale: 2) }, label)
+            var families: ChatLoomBubbleFamilies = []
+            var extras = ChatLoomTextBubble.Extras()
+            XCTAssertTrue(ChatCompactChrome.addMarkup(markup, origin: CGPoint(x: 10, y: 10), outer: 12, families: &families, extras: &extras), label)
+            XCTAssertEqual(extras.rich.filter { $0.id.hasPrefix("mk0_") && !$0.id.hasSuffix(".icon") }.count, 3, label)
+            for part in extras.parts {
+                XCTAssertNotNil(ChatLoomTextBubble.hostLayout(part.text.layout, drawingSize: part.text.drawingSize, paletteIdentity: 0, fold: part.text.fold),
+                                "\(label) part \(part.suffix)")
+            }
+        }
+    }
+
     func testSuggestedPostCommandsStayOutsideTheDrawnKeyboard() {
         let command = ReplyMarkupButton(title: "Approve", titleWhenForwarded: nil, action: .url(SuggestedPostMessageAttribute.commandApprove), style: nil)
         let (message, _) = entry([command])
