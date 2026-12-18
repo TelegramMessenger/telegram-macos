@@ -73,8 +73,8 @@ private func mapChatUIEmojiSelectedItem(_ item: ChatUIEmojiSelectedItem) -> Emoj
 
 func installChatUIHooks() {
     ChatNavigationHooks.install(makeChatNavigationHooks())
-    var hooks = ChatUIHooks(clearNotifies: { peerId, maxId in
-        UNUserNotifications.current?.clearNotifies(peerId, maxId: maxId)
+    var hooks = ChatUIHooks(clearNotifies: { accountId, peerId, threadId, maxId in
+        UNUserNotifications.current?.clearNotifies(accountId: accountId.int64, peerId: peerId, threadId: threadId, maxId: maxId)
     }, closeEntertainmentPopover: { context in
         context.bindings.entertainmentViewController.closePopover()
     }, updateEntertainment: { context, chatInteraction in

@@ -1041,11 +1041,11 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         someActionsDisposable.add(context.engine.peers.managedUpdatedRecentPeers().start())
         
                 
+        let notificationAccountId = context.account.id.int64
         clearReadNotifiesDisposable.set(context.account.stateManager.appliedIncomingReadMessages.start(next: { msgIds in
-            UNUserNotifications.current?.clearNotifies(by: msgIds)
+            UNUserNotifications.current?.clearNotifies(accountId: notificationAccountId, by: msgIds)
         }))
         
-        let notificationAccountId = context.account.id.int64
         let postbox = context.account.postbox
         let unreadCountsKey = PostboxViewKey.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])
         clearRemotelyReadNotifiesDisposable.add(postbox.combinedView(keys: [unreadCountsKey]).start(next: { _ in
