@@ -33,6 +33,10 @@ enum L {
         static var discardChangesText: String { Localization.translate(key: "MediaSender.DiscardChanges.Text", hash: 0x2b68eb8fdb714bd7) }
     }
 
+    enum message {
+        static var statusArchiveFailed: String { Localization.translate(key: "Message.Status.Archive.Failed", hash: 0xe8eb227588301791) }
+    }
+
     enum modal {
         static var remove: String { Localization.translate(key: "Modal.Remove", hash: 0x36265c7df589e997) }
     }
