@@ -731,7 +731,7 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                 var index: Int = 0
                 var matches: [ComposerMarkdownMatch] = []
                 var matchCursor = 0
-                while let match = scanner.firstMatch(anchorStart: 0, from: matchCursor) {
+                while let match = scanner.firstMatch(anchorStart: matchCursor, from: matchCursor) {
                     matches.append(match)
                     matchCursor = NSMaxRange(match.range)
                 }
@@ -741,9 +741,24 @@ public final class ChatTextInputState: Codable, ValueEquatable {
                         let range = match.range
                         let attrRange = NSMakeRange(attr.range.lowerBound, attr.range.upperBound - attr.range.lowerBound)
                         if attrRange.intersection(range) != nil {
+                            // Code entities can't carry nested formatting, so inline formatting that
+                            // lies entirely inside a code body is dropped in favour of the code entity.
                             let body = match.range(at: 3)
                             let closing = match.range(at: 4)
-                            if case .pre = attr, body.location != NSNotFound, attrRange.location >= body.location, NSMaxRange(attrRange) <= NSMaxRange(closing) {
+                            let inlineCode = match.range(at: 8)
+                            var isQuote = false
+                            var isPre = false
+                            switch attr {
+                            case .quote:
+                                isQuote = true
+                            case .pre:
+                                isPre = true
+                            default:
+                                break
+                            }
+                            if !isQuote, body.location != NSNotFound, attrRange.location >= body.location, NSMaxRange(attrRange) <= NSMaxRange(isPre ? closing : body) {
+                                enclosed.insert(attributeIndex)
+                            } else if !isQuote, !isPre, inlineCode.location != NSNotFound, source.substring(with: match.range(at: 7)) == "`", attrRange.location >= inlineCode.location, NSMaxRange(attrRange) <= NSMaxRange(inlineCode) {
                                 enclosed.insert(attributeIndex)
                             } else if case .quote = attr, body.location != NSNotFound, attrRange.location <= match.range(at: 2).location, NSMaxRange(attrRange) >= NSMaxRange(closing) {
                                 continue

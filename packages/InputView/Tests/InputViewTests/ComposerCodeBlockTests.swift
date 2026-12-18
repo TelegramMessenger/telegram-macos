@@ -19,6 +19,10 @@ final class ComposerCodeBlockTests: XCTestCase {
                 return Entity(kind: "bold", range: range, value: "")
             case let .code(range):
                 return Entity(kind: "code", range: range, value: "")
+            case let .italic(range):
+                return Entity(kind: "italic", range: range, value: "")
+            case let .url(range, url):
+                return Entity(kind: "url", range: range, value: url)
             default:
                 return nil
             }
@@ -33,6 +37,11 @@ final class ComposerCodeBlockTests: XCTestCase {
 
     private func send(_ text: String) -> ChatTextInputState {
         let state = ChatTextInputState(inputText: text)
+        return state.subInputState(from: NSMakeRange(0, (text as NSString).length))
+    }
+
+    private func send(_ text: String, _ attributes: [ChatTextInputAttribute]) -> ChatTextInputState {
+        let state = ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: attributes)
         return state.subInputState(from: NSMakeRange(0, (text as NSString).length))
     }
 
@@ -165,5 +174,47 @@ final class ComposerCodeBlockTests: XCTestCase {
         XCTAssertTrue(ranges.contains("\ny = max(a, B)\n"))
         XCTAssertTrue(ranges.contains("D:"))
         XCTAssertFalse(ranges.contains { $0.contains(":)") })
+    }
+
+    func testFenceAroundPastedFormattingSendsACodeBlock() {
+        let plain = send("```\nbold text\n```", [.bold(4 ..< 8)])
+        XCTAssertEqual(plain.inputText, "bold text")
+        XCTAssertEqual(entities(plain), [Entity(kind: "pre", range: 0 ..< 9, value: "")])
+
+        let text = "```swift\nlet x = `1`\n```"
+        let language = send(text, [.italic(9 ..< 12), .url(13 ..< 14, "https://telegram.org"), .code(18 ..< 19)])
+        XCTAssertEqual(language.inputText, "let x = `1`")
+        XCTAssertEqual(entities(language), [Entity(kind: "pre", range: 0 ..< 11, value: "swift")])
+    }
+
+    func testBackticksAroundPastedFormattingSendInlineCode() {
+        let state = send("say `hello world` now", [.bold(5 ..< 10), .code(11 ..< 16)])
+        XCTAssertEqual(state.inputText, "say hello world now")
+        XCTAssertEqual(entities(state), [Entity(kind: "code", range: 4 ..< 15, value: "")])
+        let link = send("`docs`", [.url(1 ..< 5, "https://telegram.org")])
+        XCTAssertEqual(link.inputText, "docs")
+        XCTAssertEqual(entities(link), [Entity(kind: "code", range: 0 ..< 4, value: "")])
+    }
+
+    func testQuoteAroundACodeBlockWithPastedFormattingIsKept() {
+        let block = send("quote\n```\nbold\n```", [.quote(0 ..< 18, false), .bold(10 ..< 14)])
+        XCTAssertEqual(block.inputText, "quote\nbold")
+        XCTAssertEqual(entities(block), [Entity(kind: "quote", range: 0 ..< 10, value: ""), Entity(kind: "pre", range: 6 ..< 10, value: "")])
+    }
+
+    func testEveryInlineCodeSpanDropsItsPastedFormatting() {
+        let state = send("`a` `b`", [.bold(1 ..< 2), .italic(5 ..< 6)])
+        XCTAssertEqual(state.inputText, "a b")
+        XCTAssertEqual(entities(state), [Entity(kind: "code", range: 0 ..< 1, value: ""), Entity(kind: "code", range: 2 ..< 3, value: "")])
+    }
+
+    func testFormattingAcrossTheBackticksKeepsThemLiteral() {
+        let inline = send("`hello` world", [.bold(3 ..< 10)])
+        XCTAssertEqual(inline.inputText, "`hello` world")
+        XCTAssertEqual(entities(inline), [Entity(kind: "bold", range: 3 ..< 10, value: "")])
+        assertRoundTrip("```\nquoted\n```", [.quote(4 ..< 10, true)])
+        let bold = send("**bold**", [.italic(2 ..< 6)])
+        XCTAssertEqual(bold.inputText, "**bold**")
+        XCTAssertEqual(entities(bold), [Entity(kind: "italic", range: 2 ..< 6, value: "")])
     }
 }
