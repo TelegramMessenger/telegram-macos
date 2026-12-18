@@ -154,17 +154,61 @@ class UNUserNotifications : NSObject {
         
     }
     
-    func clearNotifies(_ peerId:PeerId, maxId:MessageId) {
+    func clearNotifies(accountId: Int64, peerId: PeerId, threadId: Int64?, maxId: MessageId) {
         
     }
 
 
-    func clearNotifies(by msgIds: [MessageId]) {
+    func clearNotifies(accountId: Int64, by msgIds: [MessageId]) {
        
     }
 
     func clearNotifies(peerIds: Set<PeerId>) {
 
+    }
+
+    struct DeliveredMessageNotification {
+        let identifier: String
+        let messageId: MessageId
+        let threadId: Int64?
+    }
+
+    func deliveredMessageNotifications(accountId: Int64, _ completion: @escaping ([DeliveredMessageNotification]) -> Void) {
+        completion([])
+    }
+
+    func removeDeliveredNotifications(identifiers: [String], accountId: Int64) {
+
+    }
+
+    func clearReadNotifies(accountId: Int64, postbox: Postbox, readThreads: [PeerAndBoundThreadId: MessageId.Id] = [:]) {
+        let queue = self.queue
+        deliveredMessageNotifications(accountId: accountId, { [weak self] notifications in
+            guard !notifications.isEmpty else {
+                return
+            }
+            _ = (postbox.transaction { transaction -> [String] in
+                return notifications.filter { notification in
+                    let messageId = notification.messageId
+                    if let threadId = notification.threadId {
+                        if messageId.namespace == Namespaces.Message.Cloud, let readMaxId = readThreads[PeerAndBoundThreadId(peerId: messageId.peerId, threadId: threadId)], messageId.id <= readMaxId {
+                            return true
+                        }
+                        if let data = transaction.getMessageHistoryThreadInfo(peerId: messageId.peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+                            return messageId.namespace == Namespaces.Message.Cloud && messageId.id <= data.maxIncomingReadId
+                        }
+                    }
+                    guard let readState = transaction.getCombinedPeerReadState(messageId.peerId), let message = transaction.getMessage(messageId) else {
+                        return false
+                    }
+                    return readState.isIncomingMessageIndexRead(message.index)
+                }.map { $0.identifier }
+            } |> deliverOn(queue)).start(next: { identifiers in
+                if !identifiers.isEmpty {
+                    self?.removeDeliveredNotifications(identifiers: identifiers, accountId: accountId)
+                }
+            })
+        })
     }
 
     func authorize(completion:@escaping(UNUserNotifications)->Void) {
@@ -222,7 +266,7 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
         completion(self)
     }
     
-    override func clearNotifies(_ peerId:PeerId, maxId:MessageId) {
+    override func clearNotifies(accountId: Int64, peerId: PeerId, threadId: Int64?, maxId: MessageId) {
         queue.async {
             
            let deliveredNotifications = NSUserNotificationCenter.default.deliveredNotifications
@@ -232,9 +276,9 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
                                    
                     let timestamp = notification.userInfo?["timestamp"] as? Int32 ?? 0
                     
-                    if notificationMessageId.peerId == peerId, notificationMessageId <= maxId {
+                    if notificationIsRead(userInfo: notification.userInfo ?? [:], messageId: notificationMessageId, accountId: accountId, peerId: peerId, threadId: threadId, maxId: maxId) {
                         NSUserNotificationCenter.default.removeDeliveredNotification(notification)
-                    } else if timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970) {
+                    } else if notification.userInfo?["accountId"] as? Int64 == accountId, timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970) {
                         NSUserNotificationCenter.default.removeDeliveredNotification(notification)
                     }
                 }
@@ -256,12 +300,12 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
         }
     }
 
-    override func clearNotifies(by msgIds: [MessageId]) {
+    override func clearNotifies(accountId: Int64, by msgIds: [MessageId]) {
         queue.async {
             let deliveredNotifications = NSUserNotificationCenter.default.deliveredNotifications
             
             for notification in deliveredNotifications {
-                if let notificationMessageId = getNotificationMessageId(userInfo: notification.userInfo ?? [:], for: "reply") {
+                if notification.userInfo?["accountId"] as? Int64 == accountId, let notificationMessageId = getNotificationMessageId(userInfo: notification.userInfo ?? [:], for: "reply") {
                     for msgId in msgIds {
                         if notificationMessageId == msgId {
                             NSUserNotificationCenter.default.removeDeliveredNotification(notification)
@@ -272,9 +316,58 @@ final class UNUserNotificationsOld : UNUserNotifications, NSUserNotificationCent
         }
     }
     
+    override func deliveredMessageNotifications(accountId: Int64, _ completion: @escaping ([DeliveredMessageNotification]) -> Void) {
+        queue.async {
+            completion(NSUserNotificationCenter.default.deliveredNotifications.compactMap { notification in
+                guard let identifier = notification.identifier else {
+                    return nil
+                }
+                return deliveredMessageNotification(identifier: identifier, userInfo: notification.userInfo ?? [:], accountId: accountId)
+            })
+        }
+    }
+
+    override func removeDeliveredNotifications(identifiers: [String], accountId: Int64) {
+        let identifiers = Set(identifiers)
+        queue.async {
+            for notification in NSUserNotificationCenter.default.deliveredNotifications {
+                if let identifier = notification.identifier, identifiers.contains(identifier), notification.userInfo?["accountId"] as? Int64 == accountId {
+                    NSUserNotificationCenter.default.removeDeliveredNotification(notification)
+                }
+            }
+        }
+    }
+
     override func add(_ notification: NSUserNotification) -> Void {
         NSUserNotificationCenter.default.deliver(notification)
     }
+}
+
+private func deliveredMessageNotification(identifier: String, userInfo: [AnyHashable: Any], accountId: Int64) -> UNUserNotifications.DeliveredMessageNotification? {
+    guard userInfo["groupId"] != nil, userInfo["accountId"] as? Int64 == accountId, let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") else {
+        return nil
+    }
+    return UNUserNotifications.DeliveredMessageNotification(identifier: identifier, messageId: messageId, threadId: notificationThreadId(userInfo: userInfo, messageId: messageId))
+}
+
+private func notificationThreadId(userInfo: [AnyHashable: Any], messageId: MessageId) -> Int64? {
+    if let value = userInfo["thread.id"] as? Int64 {
+        return value
+    } else if let threadMessageId = getNotificationMessageId(userInfo: userInfo, for: "thread"), threadMessageId.peerId == messageId.peerId {
+        return Int64(threadMessageId.id)
+    } else {
+        return nil
+    }
+}
+
+private func notificationIsRead(userInfo: [AnyHashable: Any], messageId: MessageId, accountId: Int64, peerId: PeerId, threadId: Int64?, maxId: MessageId) -> Bool {
+    guard userInfo["accountId"] as? Int64 == accountId, messageId.peerId == peerId, messageId <= maxId else {
+        return false
+    }
+    if let threadId {
+        return notificationThreadId(userInfo: userInfo, messageId: messageId) == threadId
+    }
+    return true
 }
     
 @available(macOS 10.14, *)
@@ -382,7 +475,7 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
         })
     }
     
-    override func clearNotifies(_ peerId:PeerId, maxId:MessageId) {
+    override func clearNotifies(accountId: Int64, peerId: PeerId, threadId: Int64?, maxId: MessageId) {
         queue.async {
             let manager = UNUserNotificationCenter.current()
             manager.getDeliveredNotifications(completionHandler: { notifications in
@@ -390,9 +483,9 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
                     let userInfo = notification.request.content.userInfo
                     if let notificationMessageId = getNotificationMessageId(userInfo: userInfo, for: "reply") {
                         let timestamp = userInfo["timestamp"] as? Int32 ?? 0
-                        if notificationMessageId.peerId == peerId, notificationMessageId <= maxId {
+                        if notificationIsRead(userInfo: userInfo, messageId: notificationMessageId, accountId: accountId, peerId: peerId, threadId: threadId, maxId: maxId) {
                             manager.removeDeliveredNotifications(withIdentifiers: [notification.request.identifier])
-                        } else if timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970) {
+                        } else if userInfo["accountId"] as? Int64 == accountId, timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970) {
                             manager.removeDeliveredNotifications(withIdentifiers: [notification.request.identifier])
                         }
                     }
@@ -427,12 +520,32 @@ final class UNUserNotificationsNew : UNUserNotifications, UNUserNotificationCent
         }
     }
 
-    override func clearNotifies(by msgIds: [MessageId]) {
+    override func deliveredMessageNotifications(accountId: Int64, _ completion: @escaping ([DeliveredMessageNotification]) -> Void) {
+        UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
+            completion(notifications.compactMap { notification in
+                return deliveredMessageNotification(identifier: notification.request.identifier, userInfo: notification.request.content.userInfo, accountId: accountId)
+            })
+        })
+    }
+
+    override func removeDeliveredNotifications(identifiers: [String], accountId: Int64) {
+        let identifiers = Set(identifiers)
+        UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
+            let remove = notifications.filter { notification in
+                return identifiers.contains(notification.request.identifier) && notification.request.content.userInfo["accountId"] as? Int64 == accountId
+            }.map { $0.request.identifier }
+            if !remove.isEmpty {
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: remove)
+            }
+        })
+    }
+
+    override func clearNotifies(accountId: Int64, by msgIds: [MessageId]) {
         queue.async {
              UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
                 var remove: Set<String> = Set()
                 for notification in notifications {
-                    if let notificationMessageId = getNotificationMessageId(userInfo: notification.request.content.userInfo, for: "reply") {
+                    if notification.request.content.userInfo["accountId"] as? Int64 == accountId, let notificationMessageId = getNotificationMessageId(userInfo: notification.request.content.userInfo, for: "reply") {
                         for msgId in msgIds {
                             if notificationMessageId == msgId {
                                 remove.insert(notification.request.identifier)

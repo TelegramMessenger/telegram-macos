@@ -1954,7 +1954,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                         return dict
                     }
                     if apply {
-                        ChatUIHooks.shared.clearNotifies(chatLocation.peerId, messageIndex.id)
+                        ChatUIHooks.shared.clearNotifies(context.account.id, chatLocation.peerId, chatLocation.threadId, messageIndex.id)
                         context.applyMaxReadIndex(for: chatLocation, contextHolder: chatLocationContextHolder, messageIndex: messageIndex)
                     }
                 }

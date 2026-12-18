@@ -44,7 +44,7 @@ protocol ChatScheduleControllerKind: ViewController {
 }
 
 public struct ChatUIHooks {
-    public let clearNotifies: (PeerId, MessageId) -> Void
+    public let clearNotifies: (AccountRecordId, PeerId, Int64?, MessageId) -> Void
     public let closeEntertainmentPopover: (any AccountContextProtocol) -> Void
     public let updateEntertainment: (any AccountContextProtocol, ChatInteraction) -> Void
     public let showMessageEffectsWindow: (any AccountContextProtocol, PeerId, [ChatUIEmojiSelectedItem], @escaping (StickerPackItem, NSRect?) -> Void, NSView & StickerFramesCollector) -> Void
@@ -222,7 +222,7 @@ public struct ChatUIHooks {
     public let appIsLocked: () -> Signal<Bool, NoError>?
     public let appIsLockedValue: () -> Bool?
 
-    public init(clearNotifies: @escaping (PeerId, MessageId) -> Void,
+    public init(clearNotifies: @escaping (AccountRecordId, PeerId, Int64?, MessageId) -> Void,
                 closeEntertainmentPopover: @escaping (any AccountContextProtocol) -> Void,
                 updateEntertainment: @escaping (any AccountContextProtocol, ChatInteraction) -> Void,
                 showMessageEffectsWindow: @escaping (any AccountContextProtocol, PeerId, [ChatUIEmojiSelectedItem], @escaping (StickerPackItem, NSRect?) -> Void, NSView & StickerFramesCollector) -> Void,
@@ -326,7 +326,7 @@ public struct ChatUIHooks {
         #endif
     }
 
-    public static let placeholder = ChatUIHooks(clearNotifies: { _, _ in
+    public static let placeholder = ChatUIHooks(clearNotifies: { _, _, _, _ in
     }, closeEntertainmentPopover: { _ in
     }, updateEntertainment: { _, _ in
     }, showMessageEffectsWindow: { _, _, _, _, _ in
