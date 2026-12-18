@@ -476,6 +476,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
     private let termDisposable = MetaDisposable()
     private let someActionsDisposable = DisposableSet()
     private let clearReadNotifiesDisposable = MetaDisposable()
+    private let clearRemotelyReadNotifiesDisposable = DisposableSet()
     private let appUpdateDisposable = MetaDisposable()
     private let updateFoldersDisposable = MetaDisposable()
     private let globalPeerDisposable = MetaDisposable()
@@ -1042,6 +1043,18 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
                 
         clearReadNotifiesDisposable.set(context.account.stateManager.appliedIncomingReadMessages.start(next: { msgIds in
             UNUserNotifications.current?.clearNotifies(by: msgIds)
+        }))
+        
+        let notificationAccountId = context.account.id.int64
+        let postbox = context.account.postbox
+        let unreadCountsKey = PostboxViewKey.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])
+        clearRemotelyReadNotifiesDisposable.add(postbox.combinedView(keys: [unreadCountsKey]).start(next: { _ in
+            UNUserNotifications.current?.clearReadNotifies(accountId: notificationAccountId, postbox: postbox)
+        }))
+        clearRemotelyReadNotifiesDisposable.add(context.account.stateManager.threadReadStateUpdates.start(next: { updates in
+            if !updates.incoming.isEmpty {
+                UNUserNotifications.current?.clearReadNotifies(accountId: notificationAccountId, postbox: postbox, readThreads: updates.incoming)
+            }
         }))
         
 
@@ -1810,6 +1823,7 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitViewDelegate {
         viewer?.close()
         someActionsDisposable.dispose()
         clearReadNotifiesDisposable.dispose()
+        clearRemotelyReadNotifiesDisposable.dispose()
         appUpdateDisposable.dispose()
         updateFoldersDisposable.dispose()
         foldersReadyDisposable.dispose()

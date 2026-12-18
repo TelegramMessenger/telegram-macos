@@ -447,6 +447,9 @@ public final class NotificationListener {
                                 dict["thread.peer.id"] = message.id.peerId.id._internalGetInt64Value()
                                 dict["thread.peer.namespace"] = message.id.peerId.namespace._internalGetInt32Value()
                             }
+                            if let threadId = message.threadId {
+                                dict["thread.id"] = threadId
+                            }
                             if let threadData = source.threadData, let data = CodableEntry(threadData)?.data {
                                 dict["thread_data"] = data
                             }
