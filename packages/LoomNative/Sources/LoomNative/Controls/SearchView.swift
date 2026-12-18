@@ -583,7 +583,10 @@ open class SearchView: OverlayControl, NSTextViewDelegate {
         var placeholderFrame = placeholder.centerFrameY(addition: -1)
         placeholderFrame.origin.x = placeholderTextInset
         transition.updateFrame(view: placeholder, frame: placeholderFrame)
-        transition.updateFrame(view: clear, frame: clear.centerFrameY(x: size.width - inset - clear.frame.width))
+        let scale = backingScaleFactor
+        let clearY = ((size.height - clear.frame.height) / 2 * scale).rounded() / scale
+        let clearOrigin = NSPoint(x: size.width - inset - clear.frame.width, y: clearY)
+        transition.updateFrame(view: clear, frame: NSRect(origin: clearOrigin, size: clear.frame.size))
         transition.updateFrame(view: progressIndicator, frame: progressIndicator.centerFrameY(x: size.width - inset - progressIndicator.frame.width + 2))
         
         let inputRect = CGRect(origin: CGPoint(x: placeholderTextInset + 8, y: animateContainer.frame.minY + 2), size: NSMakeSize(size.width - (inset * 3) - (clear.frame.width * 2) - 5, animateContainer.frame.height))
