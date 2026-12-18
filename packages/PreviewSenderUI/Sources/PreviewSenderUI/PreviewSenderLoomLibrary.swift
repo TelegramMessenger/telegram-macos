@@ -1035,6 +1035,20 @@ private final class PreviewSenderDropControl: LoomNativeControl {
     }
 }
 
+func previewSenderInputToRestore(
+    original: ChatTextInputState?,
+    currentInput: ChatTextInputState,
+    initialCaption: ChatTextInputState,
+    captionAfterLastRemoval: ChatTextInputState?
+) -> ChatTextInputState? {
+    guard currentInput.inputText.isEmpty else { return nil }
+    guard let caption = captionAfterLastRemoval else { return original }
+    if let original, caption.withUpdatedRange(0..<0) == initialCaption {
+        return original
+    }
+    return caption
+}
+
 private final class PreviewSenderSession: NSObject {
     let context: any AccountContextProtocol
     let chatSession: any PreviewSenderChatSession
@@ -3079,11 +3093,13 @@ private final class PreviewSenderSession: NSObject {
             }
             promotedAppFileUrls.removeAll()
             analyticsMediaJourney?.discard()
-            chatSession.restoreChatInputAndEffect(temporaryInputState)
-            if closedDueToEmpty && chatSession.effectiveInput.inputText.isEmpty {
-                let input = textView.interactions.presentation.textInputState()
-                chatSession.setChatEffectiveInput(input)
-            }
+            let input = previewSenderInputToRestore(
+                original: temporaryInputState,
+                currentInput: chatSession.effectiveInput,
+                initialCaption: initialCaptionState,
+                captionAfterLastRemoval: closedDueToEmpty ? textView.inputTextState.textInputState() : nil
+            )
+            chatSession.restoreChatInputAndEffect(input)
             for resource in cachedArchiveResources {
                 PreviewSenderChatHooks.shared.removeArchiveResource(resource)
             }
