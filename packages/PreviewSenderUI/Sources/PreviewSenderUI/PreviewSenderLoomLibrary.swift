@@ -188,6 +188,11 @@ private struct PreviewSenderMediaState: Equatable {
         return PreviewSenderMediaState(urls: urls, medias: medias, currentState: state, editedData: editedData, renderingPreviews: renderingPreviews)
     }
 
+    func matchesArchiveSelection(_ urls: [URL], mode: PreviewSenderSendingState.Mode) -> Bool {
+        guard currentState.mode == .archive || mode == .archive else { return true }
+        return currentState.mode == mode && self.urls == urls
+    }
+
     static func == (lhs: PreviewSenderMediaState, rhs: PreviewSenderMediaState) -> Bool {
         if lhs.medias.count != rhs.medias.count {
             return false
@@ -198,6 +203,34 @@ private struct PreviewSenderMediaState: Equatable {
             }
         }
         return lhs.urls == rhs.urls && lhs.currentState == rhs.currentState && lhs.editedData == rhs.editedData && lhs.renderingPreviews == rhs.renderingPreviews
+    }
+}
+
+func preparePreviewArchive(files: [URL], previous: ArchiverSenderContainer?, in parent: URL = FileManager.default.temporaryDirectory) throws -> ArchiverSenderContainer {
+    if let previous, previous.files == files {
+        return previous
+    }
+
+    let manager = FileManager.default
+    let directory = parent.appendingPathComponent("tg_temp_archive_\(UUID().uuidString)", isDirectory: true)
+    try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+    do {
+        for file in files {
+            let name = file.lastPathComponent as NSString
+            var destination = directory.appendingPathComponent(file.lastPathComponent)
+            var suffix = 1
+            while manager.fileExists(atPath: destination.path) {
+                let ext = name.pathExtension
+                let candidate = "\(name.deletingPathExtension) (\(suffix))" + (ext.isEmpty ? "" : ".\(ext)")
+                destination = directory.appendingPathComponent(candidate)
+                suffix += 1
+            }
+            try manager.copyItem(at: file, to: destination)
+        }
+        return ArchiverSenderContainer(path: directory.path, files: files)
+    } catch {
+        try? manager.removeItem(at: directory)
+        throw error
     }
 }
 
@@ -238,12 +271,6 @@ private final class PreviewSenderPreparedMedia: Comparable, Identifiable {
     func generateMedia(account: Account, isSecretRelated: Bool, isCollage: Bool, customPreview: String?, runQueue: Queue? = resourcesQueue) -> Media {
         let semaphore = DispatchSemaphore(value: 0)
         var generated: Media!
-
-        if let container = container as? ArchiverSenderContainer {
-            for url in container.files {
-                try? FileManager.default.copyItem(atPath: url.path, toPath: container.path + "/" + url.path.nsstring.lastPathComponent)
-            }
-        }
 
         _ = Sender.generateMedia(for: container, account: account, isSecretRelated: isSecretRelated, isCollage: isCollage, customPreview: customPreview, runQueue: runQueue).start(next: { media, _ in
             generated = media
@@ -1080,6 +1107,7 @@ private final class PreviewSenderSession: NSObject {
     private var editedVideos: [URL: Any] = [:]
     private var archiveReady: [MediaResourceId: Bool] = [:]
     private var cachedArchiveResources: [LocalFileArchiveMediaResource] = []
+    private let unpresentedArchivePaths = Atomic<Set<String>>(value: [])
     private var isRenderingEdit = false
     private var renderCancelAction: (() -> Void)?
     private var pendingRenderSend: (() -> Void)?
@@ -1540,9 +1568,16 @@ private final class PreviewSenderSession: NSObject {
             return
         }
 
-        let archiveRandomId = arc4random()
         let isSecretRelated = chatSession.peerId.namespace == Namespaces.Peer.SecretChat
         let previousMedias = Atomic<[PreviewSenderPreparedMedia]>(value: [])
+        let unpresentedArchivePaths = self.unpresentedArchivePaths
+        actionsDisposable.add(ActionDisposable {
+            prepareQueue.async {
+                for path in unpresentedArchivePaths.swap([]) {
+                    try? FileManager.default.removeItem(atPath: path)
+                }
+            }
+        })
         let savedStateMedias = Atomic<[PreviewSenderSendingState: [PreviewSenderPreparedMedia]]>(value: [:])
         let placeholderResource = previewPlaceholderResource(color: resolvedTheme.colors.grayBackground)
         let preparedMedias = Atomic<[(Media, Media)]>(value: [])
@@ -1605,7 +1640,7 @@ private final class PreviewSenderSession: NSObject {
         }
 
         let urlSignal = urlsAndStateValue.get() |> deliverOnPrepareQueue
-        let urlsTransition: Signal<(UpdateTransition<Media>, [URL], PreviewSenderSendingState, [PreviewSenderPreparedMedia], [PreviewSenderMediaPreparation]), NoError> = urlSignal |> map { urlsAndState -> ([PreviewSenderPreparedMedia], [URL], PreviewSenderSendingState) in
+        let urlsTransition: Signal<(UpdateTransition<Media>, [URL], PreviewSenderSendingState, [PreviewSenderPreparedMedia], [PreviewSenderMediaPreparation]), NoError> = urlSignal |> mapToSignal { [weak self] urlsAndState -> Signal<([PreviewSenderPreparedMedia], [URL], PreviewSenderSendingState), NoError> in
             let urls = urlsAndState.urls
             let state = urlsAndState.state
             var containers = urls.compactMap { url -> MediaSenderContainer? in
@@ -1619,13 +1654,27 @@ private final class PreviewSenderSession: NSObject {
                 }
             }
             if state.mode == .archive {
-                let dir = NSTemporaryDirectory() + "tg_temp_archive_\(archiveRandomId)"
-                try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
-                containers.append(ArchiverSenderContainer(path: dir, files: urls))
+                let previous = previousMedias.with { $0.first?.container as? ArchiverSenderContainer }
+                do {
+                    let archive = try preparePreviewArchive(files: urls, previous: previous)
+                    if archive !== previous {
+                        _ = unpresentedArchivePaths.modify { $0.union([archive.path]) }
+                    }
+                    containers.append(archive)
+                } catch {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, !self.pendingActions.isClosed, !self.sent, self._urls == urls, self.sendingState.mode == .archive else { return }
+                        self.pendingRenderSend = nil
+                        self.updateInteractiveState { $0.withUpdatedMode(.file) }
+                        alert(for: self.context.window, info: L.message.statusArchiveFailed)
+                    }
+                    return .complete()
+                }
             }
             let effectiveCollage = state.isCollage && urls.count > 1
             let cacheKey = state.withUpdatedIsCollage(effectiveCollage).preparationKey
-            return (buildPreviewMedias(containers: containers, savedState: savedStateMedias.with { $0[cacheKey] }, isCollage: effectiveCollage, previews: urlsAndState.previews), urls, state)
+            let previews = buildPreviewMedias(containers: containers, savedState: savedStateMedias.with { $0[cacheKey] }, isCollage: effectiveCollage, previews: urlsAndState.previews)
+            return .single((previews, urls, state))
         } |> map { [weak self] previews, urls, state in
             guard let self else {
                 return (UpdateTransition(deleted: [], inserted: [], updated: []), urls, state, previews, [])
@@ -1694,11 +1743,13 @@ private final class PreviewSenderSession: NSObject {
             }
             return resource
         }
+        guard mediaState.matchesArchiveSelection(_urls, mode: sendingState.mode) else { return }
         for resource in archiveResources where !cachedArchiveResources.contains(where: { $0.id == resource.id }) {
+            _ = unpresentedArchivePaths.modify { $0.subtracting([resource.path]) }
             cachedArchiveResources.append(resource)
         }
         let archiveIds: [MediaResourceId] = archiveResources.map { $0.id }
-        archiverStatusesDisposable.set(combineLatest(archiveResources.map { PreviewSenderChatHooks.shared.archiveResourceReady($0) }).start(next: { [weak self] statuses in
+        archiverStatusesDisposable.set((combineLatest(archiveResources.map { PreviewSenderChatHooks.shared.archiveResourceReady($0) }) |> deliverOnMainQueue).start(next: { [weak self] statuses in
             guard let self else { return }
             self.archiveReady.removeAll()
             for i in 0 ..< archiveIds.count {
@@ -2753,7 +2804,7 @@ private final class PreviewSenderSession: NSObject {
         let preview = stateValue.with { $0 }
         let state = preview.currentState
         let medias = preview.medias
-        if medias.contains(where: isPreviewPlaceholder) {
+        if !preview.matchesArchiveSelection(_urls, mode: sendingState.mode) || medias.contains(where: isPreviewPlaceholder) {
             analyticsMediaJourney?.submissionBlocked(.preparation)
             call.send(event, [.string("sourceInvalid"), .string("")])
             return
