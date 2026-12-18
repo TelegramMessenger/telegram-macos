@@ -248,12 +248,14 @@ extension ChatController {
         }
     }
 
+    var canProcessVisibleMessageReads: Bool {
+        self.interactiveReadEnabled && self.context.window.isKeyWindow
+            && ChatUIHooks.shared.appIsLockedValue() != true
+            && !self.genericView.history.isAnimateScrolling
+    }
+
     func visibleMessageIdsForReading(_ messageIds: Set<MessageId>) -> Set<MessageId> {
-        guard self.interactiveReadEnabled, self.context.window.isKeyWindow,
-              ChatUIHooks.shared.appIsLockedValue() != true,
-              !self.genericView.history.isAnimateScrolling else {
-            return []
-        }
+        guard self.canProcessVisibleMessageReads else { return [] }
         var visibleIds = Set<MessageId>()
         self.genericView.history.enumerateVisibleItems(with: { item in
             if let item = item as? ChatHistoryMessageRow, self.genericView.history.visibleHeight(of: item) > 0 {

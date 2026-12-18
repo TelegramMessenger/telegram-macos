@@ -295,6 +295,8 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     let reportPeerDisposable:MetaDisposable = MetaDisposable()
     let focusMessageDisposable:MetaDisposable = MetaDisposable()
     var messageFocusRequestId = 0
+    var messageCounterContext: Int { ObjectIdentifier(self).hashValue }
+    var unreadReactionRefresh = ChatUnreadReactionRefresh()
     let chatUnreadMentionCountDisposable:MetaDisposable = MetaDisposable()
     let navigationActionDisposable:MetaDisposable = MetaDisposable()
     let messageIndexDisposable: MetaDisposable = MetaDisposable()
@@ -3056,6 +3058,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     }
 
     deinit {
+        self.context.account.viewTracker.endMessageCounterContext(context: self.messageCounterContext)
         inputSaveStateDisposable.dispose()
         if let floor = chatInteraction.hiddenChatsFloor {
             HiddenChatsContext.context(for: context.account).endMainSession(peerId: chatInteraction.peerId, floor: floor, now: context.timestamp)
@@ -3145,6 +3148,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
     }
     public override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        self.context.account.viewTracker.updateMessageCounterContextShown(context: self.messageCounterContext, isShown: false)
         isAnalyticsVisible = false
         resetReadingSpace()
         DispatchQueue.main.async { [weak self] in
@@ -3188,6 +3192,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        self.context.account.viewTracker.updateMessageCounterContextShown(context: self.messageCounterContext, isShown: true)
         (genericView.history as? ChatLoomHistoryModel)?.historyDidAppear()
         setImageDecodeVisible(true)
         isAnalyticsVisible = true
