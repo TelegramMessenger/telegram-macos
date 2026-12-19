@@ -61,6 +61,7 @@ let package = Package(
                 "GalleryUI",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

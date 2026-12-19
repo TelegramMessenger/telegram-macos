@@ -21,7 +21,7 @@ import InAppSettings
 import FoundationUtils
 import ObjcUtils
 
-private func buildPeerPhotoGalleryEntries(
+func buildPeerPhotoGalleryEntries(
     photos: [TelegramPeerPhotoHolder],
     peer: Peer,
     cachedData: CachedPeerData?,
@@ -91,7 +91,18 @@ private func buildPeerPhotoGalleryEntries(
     for i in 0 ..< photos.count {
         let photo = photos[i].value
         if currentIndex == i && foundIndex {
-            let mergedImage = TelegramMediaImage(imageId: photo.image.imageId, representations: resolvedImage.representations, videoRepresentations: photo.image.videoRepresentations, immediateThumbnailData: photo.image.immediateThumbnailData, reference: photo.image.reference, partialReference: photo.image.partialReference, flags: photo.image.flags)
+            let headerPhotoId = resolvedImage.representations.compactMap {
+                ($0.resource as? CloudPeerPhotoSizeMediaResource)?.photoId
+            }.first
+            let mergedImage: TelegramMediaImage
+            if peerId.namespace == Namespaces.Peer.CloudUser, foundMessage == nil, !isPersonal,
+               let headerPhotoId, headerPhotoId != photo.image.imageId.id,
+               !photo.image.representations.isEmpty,
+               photos.contains(where: { $0.value.image.imageId.id == headerPhotoId }) {
+                mergedImage = photo.image
+            } else {
+                mergedImage = TelegramMediaImage(imageId: photo.image.imageId, representations: resolvedImage.representations, videoRepresentations: photo.image.videoRepresentations, immediateThumbnailData: photo.image.immediateThumbnailData, reference: photo.image.reference, partialReference: photo.image.partialReference, flags: photo.image.flags)
+            }
             entries.append(.photo(index: photo.index, stableId: firstStableId, photo: mergedImage, reference: photo.reference, peer: peer, message: foundMessage, date: photosDate[i], caption: photos[i].caption, publicPhoto: i == 0 ? publicPhoto : nil))
         } else {
             entries.append(.photo(index: photo.index, stableId: photo.image.imageId, photo: photo.image, reference: photo.reference, peer: peer, message: nil, date: photosDate[i], caption: photos[i].caption, publicPhoto: nil))
