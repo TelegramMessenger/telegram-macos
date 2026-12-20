@@ -246,6 +246,32 @@ final class QuickSwitcherFlowTests: XCTestCase {
         XCTAssertEqual(calls.actions, ["openChat 13 ", "done"])
     }
 
+    func testPeerMarksDisappearOverForumTopicsAndReturnOnEscape() throws {
+        let calls = Calls()
+        let runtime = try makeRuntime(calls)
+        guard case var .record(user) = peer("41", "Alice") else { return XCTFail() }
+        user["leftMark"] = "peerStatus:41:left"
+        user["mark"] = "peerStatus:41"
+        try XCTUnwrap(calls.emitPeers)(list([peer("40", "Developers", forum: true), .record(user)]))
+        _ = runtime.flush()
+
+        func marks() throws -> [String] {
+            let row = try XCTUnwrap(element("row_41", in: runtime))
+            var names: [String] = []
+            row.forEachDescendant { if $0.kind == .media { names.append($0.style.image) } }
+            return names
+        }
+
+        let expected = ["peerStatus:41:left", "peerStatus:41"]
+        XCTAssertEqual(try marks(), expected)
+        key(runtime, "return")
+        try XCTUnwrap(calls.emitTopics)(.record(["peer": "40", "ready": true, "items": .list([topic("1", "General")])]))
+        _ = runtime.flush()
+        XCTAssertEqual(try marks(), [])
+        key(runtime, "escape")
+        XCTAssertEqual(try marks(), expected)
+    }
+
     func testForumTopicsOpenFilterAndLeave() throws {
         let calls = Calls()
         let runtime = try makeRuntime(calls)

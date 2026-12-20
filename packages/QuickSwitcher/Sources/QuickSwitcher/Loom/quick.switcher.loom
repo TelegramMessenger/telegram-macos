@@ -167,9 +167,17 @@ component PeerItem(item, selected) {
         HStack(spacing: 0) {
             Image(item.avatar).frame(width: 30, height: 30)
             HStack(spacing: 0, alignment: .top) {
-                if item.leftMark != "" { ZStack { Media(selected ? "\(item.leftMark):selected" : item.leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
+                if item.leftMark != "" {
+                    ZStack {
+                        if slide != "in" { Media(selected ? "\(item.leftMark):selected" : item.leftMark).fillWidth().fillHeight() }
+                    }.frame(width: 16, height: 16).margin(top: 1, trailing: 2)
+                }
                 Text(title).font(size: 13, weight: .medium).color(selected ? "accentText" : (item.secret ? "accent" : "text")).lineLimit(1)
-                if item.mark != "" { ZStack { Media(selected ? "\(item.mark):selected" : item.mark).frame(width: item.markWidth, height: 16) }.padding(leading: 2, top: 1) }
+                if item.mark != "" {
+                    ZStack {
+                        if slide != "in" { Media(selected ? "\(item.mark):selected" : item.mark).fillWidth().fillHeight() }
+                    }.frame(width: item.markWidth, height: 16).margin(leading: 2, top: 1)
+                }
             }.padding(leading: 10)
             Spacer()
         }.pixelCenter().padding(leading: 10, trailing: 10).frame(height: 40).fillWidth()
