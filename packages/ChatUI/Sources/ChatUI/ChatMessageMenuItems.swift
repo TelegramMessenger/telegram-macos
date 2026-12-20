@@ -1131,9 +1131,18 @@ private func buildChatMenuItems(
                 
                 
             } else {
-                let text: String
-                if let linkType = data.textLayout?.1, !protected {
-                    text = ChatHistoryLink.copyContextText(from: linkType)
+                if !protected, data.textLayout?.1 != nil, let entry,
+                   let targets = ChatTranslatedHashtags.copyTargets(in: textLayout.attributedString, range: textLayout.selectedRange.range, message: message, entry: entry) {
+                    let title = ChatHistoryLink.copyContextText(from: .hashtag)
+                    if targets.count == 1 {
+                        thirdBlock.append(ContextMenuItem(title, handler: { copyToClipboard(targets[0]) }, itemImage: MenuAnimation.menu_copy.value))
+                    } else {
+                        let item = ContextMenuItem(title, itemImage: MenuAnimation.menu_copy.value)
+                        item.submenu = ChatTranslatedHashtags.menu(targets, action: copyToClipboard)
+                        thirdBlock.append(item)
+                    }
+                } else if let linkType = data.textLayout?.1, !protected {
+                    let text = ChatHistoryLink.copyContextText(from: linkType)
                     thirdBlock.append(ContextMenuItem(text, handler: { [weak textLayout] in
                         if let textLayout = textLayout, let range = textLayout.attributedString.range.intersection(textLayout.selectedRange.range), range.length > 0 {
                             let attr = textLayout.attributedString.mutableCopy() as! NSMutableAttributedString

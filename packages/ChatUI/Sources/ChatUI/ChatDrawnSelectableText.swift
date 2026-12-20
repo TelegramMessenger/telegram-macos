@@ -333,7 +333,7 @@ final class ChatHostSelectableText: ChatDrawnSelectableText {
         let string = attributed.string as NSString
         let char = string.substring(with: range) as NSString
         var effectiveRange = NSMakeRange(NSNotFound, 0)
-        if attributed.attribute(.link, at: range.location, effectiveRange: &effectiveRange) != nil, effectiveRange.location != NSNotFound {
+        if attributed.attribute(.link, at: range.location, longestEffectiveRange: &effectiveRange, in: attributed.range) != nil, effectiveRange.location != NSNotFound {
             return effectiveRange
         }
         if char == "" { return nil }

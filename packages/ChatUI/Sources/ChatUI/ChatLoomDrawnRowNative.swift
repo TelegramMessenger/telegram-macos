@@ -1249,7 +1249,8 @@ final class ChatLoomDrawnRowNative {
         let version = beginMenuRequest(target, root: root, event: event)
         let key = target.key
         let link = layout.link(at: point)
-        let items = layout.interactions.menuItems?(link?.1) ?? .single([])
+        let linkType = link.flatMap { layout.selectedRange.range.intersection($0.2)?.length == $0.2.length ? $0.1 : nil }
+        let items = layout.interactions.menuItems?(linkType) ?? .single([])
         let window = layout.interactions.topWindow?() ?? .single(nil)
         menuDisposable.set(combineLatest(queue: .mainQueue(), items |> take(1), Self.optionalMenuWindow(window)).start(next: { [weak self, weak root] items, topWindow in
             guard let self, let root, let event = self.finishMenuRequest(key: key, version: version, root: root, event: event) else { return }

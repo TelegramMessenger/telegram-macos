@@ -59,6 +59,7 @@ public enum ChatMessageEntities {
                 break
             }
         }
+        lazy var hashtagTargets = ChatTranslatedHashtags.targets(message: message, text: sourceText, entities: sourceEntities)
         let (text, resolvedEntities) = resolveFormattedDateEntities(sourceText.normalizedMarkOrder, entities: sourceEntities)
         var entities = resolvedEntities
 
@@ -217,7 +218,8 @@ public enum ChatMessageEntities {
                 if nsString == nil {
                     nsString = text as NSString
                 }
-                string.addAttribute(NSAttributedString.Key.link, value: ChatHistoryLink.hashtag(nsString!.substring(with: range), hashtag), range: range)
+                let label = nsString!.substring(with: range)
+                string.addAttribute(.link, value: ChatTranslatedHashtags.link(label, targets: hashtagTargets[label], action: hashtag), range: range)
                 if underlineLinks {
                     string.addAttribute(NSAttributedString.Key.underlineStyle, value: true, range: range)
                 }

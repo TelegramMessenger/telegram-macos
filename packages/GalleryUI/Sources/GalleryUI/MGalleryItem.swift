@@ -635,7 +635,7 @@ public class MGalleryItem: NSObject, Comparable, Identifiable {
                 context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: false)
             }
             
-            let attr = (AppActions.perform(.galleryMakeCaption, context, (message, entities, text, { [weak viewer] in
+            let attr = (AppActions.perform(.galleryMakeCaption, context, (message, entities, text, {
                 viewer?.close()
             })) ?? NSAttributedString(string: text)).mutableCopy() as! NSMutableAttributedString
             

@@ -36,7 +36,11 @@ func gallerySecureIdDocument(_ value: SecureIdDocumentValue) -> GallerySecureIdD
 func installGalleryUIHooks() {
     var hooks = GalleryHooks(executeLink: { link, afterComplete in
         if let link = link as? inAppLink {
-            execute(inapp: link, afterComplete: afterComplete)
+            if case .hashtag = link {
+                execute(inapp: link)
+            } else {
+                execute(inapp: link, afterComplete: afterComplete)
+            }
         }
     }, pauseGlobalAudio: { context in
         guard let context = context as? AccountContext else {

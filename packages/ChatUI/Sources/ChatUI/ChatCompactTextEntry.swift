@@ -199,12 +199,12 @@ enum ChatCompactTextEntry {
     }
 
     static func replacementText(_ message: Message, entry: ChatHistoryEntry) -> (text: String, entities: [MessageTextEntity])? {
-        if case let .complete(language)? = entry.additionalData.summarize,
+        let additional = entry.additionalData(message.id)
+        if case let .complete(language)? = additional.summarize,
            let summary = message.summarizeAttribute?.summaryForLang(language), !summary.text.isEmpty {
             return (summary.text, summary.entities)
         }
-        if case let .complete(language)? = entry.additionalData.translate,
-           let translation = message.translationAttribute(toLang: language), !translation.text.isEmpty {
+        if let translation = translation(message, additional: additional), !translation.text.isEmpty {
             return (translation.text, translation.entities)
         }
         return nil
