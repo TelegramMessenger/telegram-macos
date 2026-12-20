@@ -399,8 +399,10 @@ enum ChatLoomDrawnHostText {
             }
             guard text.maskBlockImage.1 == nil else { return nil }
             if size.width == 0 || size.height == 0 {
-                guard !fold.wrapped, !fold.canReveal, !fold.collapsed,
-                      text.attributedString.string.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains) else { return nil }
+                guard !fold.wrapped, !fold.canReveal, !fold.collapsed else { return nil }
+                guard text.attributedString.string.unicodeScalars.allSatisfy({
+                    CharacterSet.whitespacesAndNewlines.contains($0) || $0.properties.isDefaultIgnorableCodePoint
+                }) else { return nil }
             } else {
                 if identifiesBlocks {
                     let string = text.attributedString

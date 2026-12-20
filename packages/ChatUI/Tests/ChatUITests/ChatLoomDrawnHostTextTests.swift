@@ -53,6 +53,22 @@ extension ChatHistoryMediaModeTests {
         try assertExpandableQuoteInDrawnMessageBody(quoteOnly: true)
     }
 
+    func testQuoteWithTrailingZeroWidthNoBreakSpaceStillDraws() throws {
+        ChatHistoryModelHooks.install(.placeholder)
+        try cardContext { _, peer, interaction in
+            let quote = "Quoted text"
+            let text = quote + "\n\u{FEFF}"
+            let entity = MessageTextEntity(range: 0 ..< quote.utf16.count, type: .BlockQuote(isCollapsed: false))
+            let message = plainTextMessage(chat: peer, text: text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [entity])])
+            let size = CGSize(width: 460, height: 0)
+            let item = try XCTUnwrap(ChatCompactTextItem(size, entry: cardEntry(message), interaction: interaction, presentation: theme, channelCommentButton: nil))
+            _ = item.makeSize(size.width, oldWidth: 0)
+            let bubble = try XCTUnwrap(ChatLoomTextBubble.make(item, width: size.width, textOffset: 0))
+            XCTAssertEqual(bubble.body.layout.attributedString.string, quote)
+            XCTAssertEqual(item.text.string, text)
+        }
+    }
+
     private func assertExpandableQuoteInDrawnMessageBody(quoteOnly: Bool) throws {
         try cardContext { _, peer, interaction in
             let message = expandableQuoteMessage(peer: peer, media: [], quoteOnly: quoteOnly)
