@@ -131,6 +131,7 @@ func installShareUIHooks() {
     var hooks = ShareUIHooks(chatListFilterId: { filter in
         return filter.id
     })
+    hooks.makeFolderImages = { ChatListRowLoomMenu.emojiImages(context: $0) }
     hooks.makeCommentAssistant = { context, presentation, origin, onEmoji, onMention in
         AppShareCommentAssistant(context: context, presentation: presentation, origin: origin, onEmoji: onEmoji, onMention: onMention)
     }

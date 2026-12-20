@@ -117,7 +117,7 @@ public final class ChatListRowLoomMenu {
         return view
     }
 
-    static func emojiImages(context: any AccountContextProtocol, tint: CGColor? = nil) -> LoomImageSource {
+    public static func emojiImages(context: any AccountContextProtocol, tint: CGColor? = nil) -> LoomImagePipeline {
         let images = LoomImagePipeline()
         images.inlineMediaFactory = { [weak context] id, size, defaultTint in
             guard let context else { return nil }

@@ -514,7 +514,7 @@ VStack(spacing: 0) {
         }.fillWidth()
 
         if showFolders() {
-            TabStrip(tabs: map(foldersData.folders, f => f.title ?? l10n("ChatList.Filter.AllChats")), selected: activeFolderIndex(), height: 30, left: 10, right: 10, top: 0, bottom: 5, size: 13, weight: "regular", active: "text", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
+            TabStrip(tabs: map(foldersData.folders, f => f.title == nil ? l10n("ChatList.Filter.AllChats") : f), selected: activeFolderIndex(), height: 30, left: 10, right: 10, top: 0, bottom: 5, size: 13, weight: "regular", active: "text", inactive: "secondary", selector: "accent", border: "separator", id: "folders")
         } else {
             Divider().fillWidth().id("topSeparator")
         }

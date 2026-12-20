@@ -29,6 +29,7 @@ public extension AppAction where Input == (ChatLocation, ChatInitialAction?), Ou
 
 public struct ShareUIHooks {
     public let chatListFilterId: (ChatListFilter) -> Int32
+    public var makeFolderImages: (any AccountContextProtocol) -> LoomImagePipeline = { _ in LoomImagePipeline() }
     public var makeCommentAssistant: (any AccountContextProtocol, TelegramPresentationTheme?, AnalyticsContext, @escaping (String, String?) -> Void, @escaping (String, [ChatTextInputAttribute]) -> Void) -> (any ShareCommentAssistant)? = { _, _, _, _, _ in nil }
     public var makeForumIconFile: (String, Int32, Bool) -> TelegramMediaFile? = { _, _, _ in nil }
     public var openForumTopic: (Int64, PeerId, any AccountContextProtocol, ChatInitialAction?, Bool, AnalyticsContext?) -> Signal<Bool, NoError> = { _, _, _, _, _, _ in .single(false) }

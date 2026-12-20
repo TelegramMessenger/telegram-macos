@@ -39,6 +39,18 @@ struct ShareModalLoomConfig {
 }
 
 enum ShareModalLoomLibrary {
+    static func folderTab(id: Int32, title: ChatFolderTitle, isPremium: Bool) -> Value {
+        var tab: [String: Value] = ["id": .int(Int(id)), "title": .string(title.text)]
+        if !title.entities.isEmpty {
+            let text = NSMutableAttributedString(string: title.text)
+            InlineStickerItem.apply(to: text, associatedMedia: [:], entities: title.entities, isPremium: isPremium)
+            tab["spans"] = LoomContextMenuRecords.spans(text) { item in
+                InlineStickerItem.loomEmojiId(item).map { title.enableAnimations ? $0 : $0 + ":still" }
+            }
+        }
+        return .record(tab)
+    }
+
     static func make(
         share: ShareObject,
         presentation: TelegramPresentationTheme?,
@@ -304,7 +316,7 @@ private final class ShareModalSession {
         self.completion = completion
         self.resultCompletion = resultCompletion
 
-        let extraImages = LoomImagePipeline()
+        let extraImages = ShareUIHooks.shared.makeFolderImages(context)
         extraImages.register("share:savedMessages") { _, size, _, deliver in
             let currentTheme = presentation ?? theme
             let icon = currentTheme.icons.searchSaved
@@ -574,7 +586,7 @@ private final class ShareModalSession {
                 case .allChats:
                     return .record(["id": .int(Int(id))])
                 case let .filter(_, title, _, _):
-                    return .record(["id": .int(Int(id)), "title": .string(title.text)])
+                    return ShareModalLoomLibrary.folderTab(id: id, title: title, isPremium: self.context.isPremium)
                 }
             }
             if map[0] == nil { map[0] = .allChats }

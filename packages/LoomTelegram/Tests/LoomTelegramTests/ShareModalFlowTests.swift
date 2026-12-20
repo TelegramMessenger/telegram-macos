@@ -597,6 +597,32 @@ final class ShareModalFlowTests: XCTestCase {
         XCTAssertTrue(stub.calls.contains("done true"))
     }
 
+    func testFolderTabsPreserveCustomEmojiInTitles() throws {
+        let stub = StubState()
+        let spans: Value = .list([
+            .record(["text": .string("💼"), "emoji": .string("123456:still")]),
+            .record(["text": .string(" Work")]),
+        ])
+        stub.folders = .record([
+            "ready": .bool(true), "defaultId": .int(0),
+            "folders": .list([
+                .record(["id": .int(0)]),
+                .record(["id": .int(42), "title": .string("💼 Work"), "spans": spans]),
+                .record(["id": .int(7), "title": .string("Family")]),
+            ]),
+        ])
+        let runtime = try makeScreen(stub)
+        let work = try XCTUnwrap(find(runtime, "tab.folders.1"))
+        XCTAssertEqual(work.style.accessibilityLabel, "💼 Work")
+        XCTAssertEqual(work.descendant(where: { $0.kind == .text })?.style.spans, spans)
+        try tap(runtime, "tab.folders.1")
+        XCTAssertEqual(runtime.value(of: "folderId"), .int(42))
+        let family = try XCTUnwrap(find(runtime, "tab.folders.2"))
+        XCTAssertEqual(family.descendant(where: { $0.kind == .text })?.style.text, "Family")
+        try tap(runtime, "tab.folders.2")
+        XCTAssertEqual(runtime.value(of: "folderId"), .int(7))
+    }
+
     func testSingleRecipientPickerShowsFoldersUntilSearchBegins() throws {
         let runtime = try makeScreen(StubState(), initialState: ["multipleSelection": .bool(false)])
         XCTAssertNotNil(find(runtime, "tab.folders.1"))

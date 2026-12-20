@@ -614,7 +614,13 @@ component TabStripItem(tab, index, selected, height, left, right, top, bottom, s
     let title = tab.title ?? tab
     Button {
         ZStack(alignment: .topLeading) {
-            HStack(spacing: 0) { Text(title).font(size: size, weight: weight).color(selected ? active : inactive).lineLimit(1).offset(y: top - bottom) }.padding(leading: left, trailing: right).frame(height: height)
+            HStack(spacing: 0) {
+                if tab.spans != nil {
+                    Text(spans: tab.spans).font(size: size, weight: weight).color(selected ? active : inactive).lineLimit(1).offset(y: top - bottom)
+                } else {
+                    Text(title).font(size: size, weight: weight).color(selected ? active : inactive).lineLimit(1).offset(y: top - bottom)
+                }
+            }.padding(leading: left, trailing: right).frame(height: height)
             if selected { HStack(spacing: 0) { Rect().background(selector).cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6).matchedGeometry("tabsel." + id).animation(duration: 0.2, curve: "easeOut") }.padding(leading: left, trailing: right, top: height - 3) }
         }
     }.spacing(0).frame(height: height).pressOpacity(1).id("tab." + id + "." + index).onTap { emit("select", id, index) }.onMenu { if menu { emit("menu", id, index) } }.accessibility(tab.label ?? title, role: "radioButton", value: selected ? "1" : "0")
