@@ -1,8 +1,12 @@
 import AppKit
+import ChatHistoryModel
+import ChatModeTypes
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramUtils
+import TGUIKit
 import XCTest
 @testable import ChatUI
 
@@ -38,6 +42,88 @@ extension ChatHistoryMediaModeTests {
         let disposable = postbox.transaction { body($0) }.start(completed: { done.fulfill() })
         wait(for: [done], timeout: 5)
         disposable.dispose()
+    }
+
+    func testSearchJumpsToMissingAndPartiallyLoadedTopicMessages() throws {
+        let context = try sharedCardAccount()
+        let window = Window(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let previousWindow = context.playbackWindow
+        context.playbackWindow = window
+        defer { context.playbackWindow = previousWindow }
+
+        for threadId: Int64 in [1, 7] {
+            let forum = forumChannel(4900 + threadId)
+            let topic = ChatReplyThreadMessage(peerId: forum.id, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: true,
+                                               isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil,
+                                               unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
+            let location = ChatLocation.thread(topic)
+            let id = MessageId(peerId: forum.id, namespace: Namespaces.Message.Cloud, id: 45)
+            let result = Message(stableId: .max, stableVersion: 0, id: id, globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: threadId,
+                                 timestamp: 1_800_000_045, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil,
+                                 author: nil, text: "match", attributes: [], media: [], peers: SimpleDictionary([forum.id: forum]),
+                                 associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            run(context.account.postbox) { tx in
+                tx.updatePeersInternal([forum], update: { _, peer in peer })
+                let messages = (70 ... 105).map { (n: Int32) in
+                    StoreMessage(id: MessageId(peerId: forum.id, namespace: id.namespace, id: n), customStableId: nil, globallyUniqueId: nil,
+                                 groupingKey: nil, threadId: threadId, timestamp: 1_800_000_000 + n, flags: [.Incoming], tags: [], globalTags: [],
+                                 localTags: [], forwardInfo: nil, authorId: nil, text: "later", attributes: [], media: [])
+                }
+                _ = tx.addMessages(messages, location: .UpperHistoryBlock)
+                tx.removeHole(peerId: forum.id, threadId: threadId, namespace: id.namespace, space: .everywhere, range: 1 ... (Int32.max - 1))
+                XCTAssertNil(tx.getMessage(id))
+            }
+
+            let controller = ChatController(context: context, chatLocation: location, mode: .thread(mode: .topic(origin: topic.effectiveTopId)))
+            controller.installFocusActions()
+            for cached in [false, true] {
+                if cached {
+                    run(context.account.postbox) { tx in
+                        XCTAssertNotNil(tx.getMessage(id))
+                        tx.addHole(peerId: forum.id, threadId: threadId, namespace: id.namespace, space: .everywhere, range: 61 ... 69)
+                    }
+                }
+                let previous = controller.locationValue?.id
+                let jumped = expectation(description: "Topic \(threadId), cached \(cached)")
+                let jump = (controller.location.get() |> filter { $0.id != previous } |> take(1)).start(next: { _ in jumped.fulfill() })
+                let state: TableScrollState = .center(id: 0, innerId: nil, animated: cached, focus: .init(focus: true), inset: 0)
+                controller.chatInteraction.focusMessageId(nil, .init(searchMessage: cached ? result.withUpdatedText("stale") : result), state)
+                wait(for: [jumped], timeout: 3)
+                jump.dispose()
+
+                let input = try XCTUnwrap(controller.locationValue)
+                let loaded = expectation(description: "First history update contains the selected result")
+                let history = chatHistoryViewForLocation(input.content, context: context, chatLocation: input.chatLocation, fixedCombinedReadStates: nil,
+                                                         tag: input.tag, mode: controller.mode, keptMessageIds: input.keptMessageIds)
+                let read = (history |> take(1) |> deliverOnMainQueue).start(next: { update in
+                    defer { loaded.fulfill() }
+                    guard case let .HistoryView(view, _, .index(.message(index), position, _, _), _) = update,
+                          case let .center(key, _, animated, _, _) = position, let target = view.entries.first(where: { $0.message.id == id })?.message else {
+                        return XCTFail("Search must center the exact message before adjacent history loads")
+                    }
+                    XCTAssertEqual(index, target.index)
+                    XCTAssertEqual(key, AnyHashable(ChatHistoryEntryId.message(target)))
+                    XCTAssertEqual(target.text, "match")
+                    XCTAssertEqual(animated, cached)
+                    if cached {
+                        XCTAssertEqual(view.entries.map { $0.message.id }, [id])
+                    }
+                    position.action?(NSView())
+                    XCTAssertNotEqual(controller.locationValue?.id, input.id)
+                    XCTAssertEqual(controller.locationValue?.keptMessageIds, [id])
+                })
+                wait(for: [loaded], timeout: 3)
+                read.dispose()
+            }
+            let removed = expectation(description: "Remove the result while search is open")
+            let deletion = context.engine.messages.deleteMessagesInteractively(messageIds: [id], type: .forLocalPeer).start(completed: { removed.fulfill() })
+            wait(for: [removed], timeout: 3)
+            deletion.dispose()
+            controller.chatInteraction.focusMessageId(nil, .init(searchMessage: result), .CenterEmpty)
+            run(context.account.postbox) { tx in
+                XCTAssertNil(tx.getMessage(id))
+            }
+        }
     }
 
     func testABotsTopicIconEditReachesTheTopicListAndTheTopicHeader() throws {

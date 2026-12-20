@@ -49,6 +49,13 @@ import ChatHistoryPosition
 
 private var nextClientId: Int32 = 1
 
+private extension ChatHistoryLocationInput {
+    var keptScrollTarget: MessageId? {
+        guard case let .Scroll(.message(target), _, _, _, _, _) = content, keptMessageIds.contains(target.id) else { return nil }
+        return target.id
+    }
+}
+
 private final class ChatPresentationCacheEntry {
     let base: TelegramPresentationTheme
     private weak var global: TelegramPresentationTheme?
@@ -428,6 +435,9 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
             if case .Navigation = location, let historyView = self.historyView,
                historyView.locationInput.chatLocation == chatLocation, historyView.locationInput.tag == currentLocation?.tag {
                 keptMessageIds = Set(historyView.originalView?.entries.map { $0.message.id } ?? [])
+            } else if case let .Scroll(.message(target), _, _, _, _, _) = location,
+                      currentLocation?.chatLocation == chatLocation, currentLocation?.keptScrollTarget == target.id {
+                keptMessageIds = [target.id]
             } else {
                 keptMessageIds = []
             }
@@ -1587,7 +1597,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
                 let currentPeer = currentPeerView.flatMap { $0.peers[$0.peerId] }
                 isLoading = chatHistoryViewAwaitsMessages(_view, location: chatLocation, peer: currentPeer)
                 reportedUpdateType = _type
-                scrollPosition = searchStateUpdated || !isNewHistoryViewUpdate ? nil : _scrollPosition
+                scrollPosition = isNewHistoryViewUpdate && (!searchStateUpdated || update.2.keptScrollTarget != nil) ? _scrollPosition : nil
 
             }
 

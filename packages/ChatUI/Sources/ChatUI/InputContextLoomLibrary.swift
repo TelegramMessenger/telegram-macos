@@ -357,7 +357,7 @@ final class InputContextLoomSession {
             if peer != nil { FastSettings.hasHashtagChannelBadge = true }
         case let .message(_, message, _):
             onSearchMessageSelected(message)
-            chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
+            chatInteraction.focusMessageId(nil, .init(searchMessage: message), .CenterEmpty)
         case .inlineRestricted, .contextMediaResult:
             break
         }

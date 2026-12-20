@@ -6,6 +6,23 @@ import SwiftSignalKit
 import ChatHistoryModel
 import ChatModeTypes
 import HiddenChats
+import TelegramContext
+
+private func localSearchMessage(_ message: Message, in location: ChatLocation, engine: TelegramEngine) -> Signal<Message?, NoError> {
+    guard message.id.peerId == location.peerId, location.threadId == nil || message.threadId == location.threadId,
+          engine.messages.synchronouslyIsMessageDeletedInteractively(ids: [message.id]).isEmpty,
+          engine.messages.synchronouslyIsMessageDeletedRemotely(ids: [message.id]).isEmpty else {
+        return .complete()
+    }
+    engine.messages.ensureMessagesAreLocallyAvailable(messages: [EngineMessage(message)])
+    return engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: message.id))
+    |> map { stored in
+        guard let stored, location.threadId == nil || stored.threadId == location.threadId else {
+            return nil
+        }
+        return stored._asMessage()
+    }
+}
 
 extension ChatController {
     func installFocusActions() {
@@ -99,25 +116,21 @@ extension ChatController {
                     } else {
                         innerId = nil
                     }
-                    let historyView = preloadedChatHistoryViewForLocation(.InitialSearch(location: .id(focusTarget.messageId, focusTarget.string, focusTarget.range), count: strongSelf.requestCount), context: context, chatLocation: chatLocation, chatLocationContextHolder: strongSelf.chatLocationContextHolder, tag: locationTag, additionalData: [])
-
-
-                    let signal = historyView
-                        |> mapToSignal { historyView -> Signal<(Message?, Bool), NoError> in
-                            switch historyView {
-                            case .Loading:
-                                return .single((nil, true))
-                            case let .HistoryView(view, _, _, _):
-                                for entry in view.entries {
-                                    if entry.message.id == focusTarget.messageId {
-                                        return .single((entry.message, false))
-                                    }
-                                }
-                                return .single((nil, false))
-                            }
-                        } |> take(until: { index in
-                            return SignalTakeAction(passthrough: index.0 != nil, complete: !index.1)
-                        }) |> map { $0.0 }
+                    let signal: Signal<Message?, NoError>
+                    let keptMessageIds: Set<MessageId>
+                    if let message = focusTarget.searchMessage, message.id == focusTarget.messageId,
+                       locationTag == nil, strongSelf.mode == .history || strongSelf.mode.isTopicMode {
+                        signal = localSearchMessage(message, in: chatLocation, engine: context.engine)
+                        keptMessageIds = [message.id]
+                    } else {
+                        keptMessageIds = []
+                        signal = preloadedChatHistoryViewForLocation(.InitialSearch(location: .id(focusTarget.messageId, focusTarget.string, focusTarget.range), count: strongSelf.requestCount), context: context, chatLocation: chatLocation, chatLocationContextHolder: strongSelf.chatLocationContextHolder, tag: locationTag, additionalData: [])
+                        |> mapToSignal { update -> Signal<Message?, NoError> in
+                            guard case let .HistoryView(view, _, _, _) = update else { return .complete() }
+                            return .single(view.entries.first { $0.message.id == focusTarget.messageId }?.message)
+                        }
+                        |> take(1)
+                    }
 
                     strongSelf.chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: Queue.mainQueue()))
                     strongSelf.messageIndexDisposable.set(showModalProgress(signal: signal, for: context.window).start(next: { [weak strongSelf] message in
@@ -148,7 +161,7 @@ extension ChatController {
                                     state.action?(view)
                                 })
                             let content: ChatHistoryLocation = .Scroll(index: .message(toIndex), anchorIndex: .message(toIndex), sourceIndex: .message(fromIndex), scrollPosition: scroll, count: requestCount, animated: state.animated)
-                            strongSelf.setLocation(.init(content: content, chatLocation: chatLocation, tag: locationTag, id: locationId))
+                            strongSelf.setLocation(.init(content: content, chatLocation: chatLocation, tag: locationTag, id: locationId, keptMessageIds: keptMessageIds))
                         }
                     }, completed: { [weak strongSelf] in
                         guard let strongSelf, strongSelf.messageFocusRequestId == requestId else {

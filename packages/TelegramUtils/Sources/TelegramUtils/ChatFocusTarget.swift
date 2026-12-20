@@ -8,6 +8,7 @@ public struct ChatFocusTarget {
     public var range: NSRange?
     public var pollOptionId: Data?
     public var cachedAnchor: Bool = false
+    public private(set) var searchMessage: Message?
 
      public init?(messageId: MessageId?) {
         if let messageId = messageId {
@@ -21,6 +22,11 @@ public struct ChatFocusTarget {
         self.string = string
         self.range = range
         self.pollOptionId = pollOptionId
+    }
+
+    public init(searchMessage: Message) {
+        self.init(messageId: searchMessage.id, string: nil)
+        self.searchMessage = searchMessage
     }
 
     public init(messageId: MessageId, quote: EngineMessageReplyQuote?) {

@@ -1498,7 +1498,7 @@ public class ChatControllerView : View, ChatInputDelegate {
         
 
         searchInteractions = ChatSearchInteractions(jump: { [weak chatInteraction] message in
-            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+            chatInteraction?.focusMessageId(nil, .init(searchMessage: message), .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         }, results: { [weak chatInteraction] query in
             chatInteraction?.modalSearch(query)
         }, calendarAction: { [weak chatInteraction] date in
