@@ -501,7 +501,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             contentWidth = isBubbled ? max(reserve + 51, block) : min(250 + reserve + 50, block)
             dateBelow = (label?.layoutSize.width ?? 0) + 50 + right.width + Geometry.dateGap > contentWidth
             if let height = parameters.voice?.transcription?.makeSize(contentWidth)?.height {
-                voiceExtra = height + 5 + (captionString == nil ? rightHeight : 0)
+                voiceExtra = height + 5 + (captionString == nil && isBubbled && reactionsLayout == nil ? rightHeight : 0)
             }
             duration = label
             fileLabels = nil
@@ -547,7 +547,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
 
         if let listChrome {
             let header = listChrome.header(width: kind == .voice ? block : listChrome.blockWidth(width))
-            let content = listChrome.contentFrame(size: CGSize(width: contentWidth, height: hasThumb ? 70 : 40), header: header, media: true)
+            let content = listChrome.contentFrame(size: CGSize(width: contentWidth, height: (hasThumb ? 70 : 40) + voiceExtra), header: header, media: true)
             let inset = ChatHistoryMetrics.defaultContentInnerInset
             let captionFrame = caption.map {
                 ChatRowGeometry.captionFrame(contentFrame: content, size: $0.size, offset: 0, invertedOffset: 0, contentInset: inset,
