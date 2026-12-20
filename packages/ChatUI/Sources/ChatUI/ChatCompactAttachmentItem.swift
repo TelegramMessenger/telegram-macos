@@ -230,7 +230,7 @@ final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChromeRow,
             return nil
         }
         guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message),
-              !(file.resource is LocalFileArchiveMediaResource), !ChatModelPreviewHooks.canPreview(file),
+              !(file.resource is LocalFileArchiveMediaResource),
               HTMLDocumentBubbles.document(in: message) == nil,
               file.fileName?.isEmpty != true else { return nil }
         return .file
