@@ -1,0 +1,33 @@
+# Leaderboard
+
+Points reward how hard a task is and how good the work is, not how many lines it changes.
+
+A maintainer or the review bot rates every merged pull request:
+
+| Difficulty | Points | Typical task |
+|---|---:|---|
+| easy | 10 | a focused test, a small helper, a dead-code removal |
+| medium | 25 | moving screen logic into Loom, a portable model with tests |
+| hard | 50 | an engine or platform feature, a tricky migration, a measured speed-up |
+| expert | 100 | architecture-level work: a backend, a renderer path, a new platform |
+
+| Quality | Multiplier | Means |
+|---|---:|---|
+| excellent | ×1.5 | right the first time: builds, tests, follows AGENTS.md, deletes what it replaces |
+| good | ×1.0 | merged after small fixes |
+| fair | ×0.7 | needed several rounds |
+
+Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
+
+| # | Contributor | Points | Title | Merged PRs | Hard or expert |
+|---:|---|---:|---|---:|---:|
+| 1 🥇 | [@DanyXC01](https://github.com/DanyXC01) | 159 | Regular | 6 | 0 |
+| 2 🥈 | [@idkemty](https://github.com/idkemty) | 152 | Regular | 4 | 0 |
+| 3 🥉 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
+| 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 65 | Contributor | 2 | 1 |
+| 5 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
+| 6 | [@null-nick](https://github.com/null-nick) | 50 | Contributor | 1 | 1 |
+| 7 | [@fondton](https://github.com/fondton) | 38 | Newcomer | 1 | 0 |
+| 8 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
+| 9 | [@c1osed1](https://github.com/c1osed1) | 25 | Newcomer | 1 | 0 |
+| 10 | [@vitalikgpt](https://github.com/vitalikgpt) | 25 | Newcomer | 1 | 0 |

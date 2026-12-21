@@ -64,6 +64,10 @@ Do not increase lint baselines. Run the affected [package tests](docs/HOW_TO.md#
 
 Complete the [pull request template](.github/pull_request_template.md). Include reproduction steps, expected and observed results, checks run and limitations. Attach comparable before and after images for visual changes. Verify keyboard operation and VoiceOver for new features. If there is no visual change, explain what the test proves.
 
+## Leaderboard
+
+Every merged pull request earns points for **how hard the task is and how good the work is**, never for the number of lines. An easy task is worth 10, medium 25, hard 50 and expert 100. Excellent work, right the first time, gets ×1.5; work that needed several rounds gets ×0.7. When your PR is merged, the bot tells you your points and your place. See [LEADERBOARD.md](LEADERBOARD.md).
+
 ## Keep the code shrinking
 
 Swift line counts have a ratchet (`python3 -B tools/lint-swift-size --ci`). Portable code and tests for cross-platform tasks may add lines, and maintainers accept that growth. Still:
