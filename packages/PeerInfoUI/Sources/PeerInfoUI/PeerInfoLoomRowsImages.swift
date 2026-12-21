@@ -48,10 +48,6 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         agentIconPrefix + "\(provider["icon"]?.asString ?? "0"):\(Int(width)):" + PeerInfoLoomRowsItem.hex(theme.colors.accent) + ":" + (provider["title"]?.asString ?? "")
     }
 
-    static func personalChannelStatus(_ peerId: PeerId) -> String {
-        "peerStatus:\(peerId.toInt64()):big:tint=accent"
-    }
-
     static func actionName(_ id: Int) -> String {
         prefix + "action:\(id):" + PeerInfoLoomRowsItem.hex(theme.colors.accent)
     }

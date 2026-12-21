@@ -198,7 +198,7 @@ extension PeerInfoLoomRowsItem {
         let label = ink?.label ?? theme.colors.listGrayText
         let peer = row.peer._asPeer()
         let status = PremiumStatusControl.controlSize(peer, true, left: false).map { size -> Value in
-            .record(["image": .string(PeerInfoLoomRowsImages.personalChannelStatus(row.peer.id)),
+            .record(["peerId": .string(String(row.peer.id.toInt64())),
                      "width": .double(size.width), "height": .double(size.height)])
         }
         return .record([
