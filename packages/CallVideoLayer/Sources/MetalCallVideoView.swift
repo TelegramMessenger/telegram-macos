@@ -38,7 +38,7 @@ open class CallVideo {
     public init() {}
 }
 
-private extension VideoSourceOutput {
+extension CallVideoFrame {
     var metrics: CallVideo.VideoMetrics {
         CallVideo.VideoMetrics(resolution: resolution, rotationAngle: rotationAngle, followsDeviceOrientation: followsDeviceOrientation, sourceId: sourceId)
     }
@@ -139,9 +139,9 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
 
     private func applyCurrentOutput() {
         if let output = video?.currentOutput {
-            updateRenderSpecs(resolution: output.metrics.displayResolution)
+            updateRenderSpecs(resolution: output.frame.metrics.displayResolution)
             videoLayer.video = output
-            videoMetrics = output.metrics
+            videoMetrics = output.frame.metrics
             hasReceivedFrame = true
         } else {
             clearVideo()
@@ -177,7 +177,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         var isCovered = CallVideoTuning.isOptimized && videoLayer.contentsGravity == .resizeAspectFill
         let size = root.bounds.size
         if CallVideoTuning.isOptimized, !isCovered, let output = video?.currentOutput, size.width > 0, size.height > 0 {
-            let fitted = output.metrics.displayResolution.aspectFitted(size)
+            let fitted = output.frame.metrics.displayResolution.aspectFitted(size)
             isCovered = size.width - fitted.width < 1 && size.height - fitted.height < 1
         }
         if videoLayer.blurredLayer.isHidden != isCovered { videoLayer.blurredLayer.isHidden = isCovered }

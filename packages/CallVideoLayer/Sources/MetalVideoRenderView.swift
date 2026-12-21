@@ -83,6 +83,76 @@ private func copyI420BufferToNV12Buffer(buffer: OngoingGroupCallContext.VideoFra
     return true
 }
 
+extension CallVideoFrame {
+    init?(pixelLayout: PixelLayout, orientation: OngoingCallVideoOrientation, deviceRelativeOrientation: OngoingCallVideoOrientation?, mirrorHorizontally: Bool, mirrorVertically: Bool) {
+        let shownOrientation = deviceRelativeOrientation ?? orientation
+        let rotationAngle: Float
+        switch shownOrientation {
+        case .rotation0:
+            rotationAngle = 0.0
+        case .rotation90:
+            rotationAngle = Float.pi * 0.5
+        case .rotation180:
+            rotationAngle = Float.pi
+        case .rotation270:
+            rotationAngle = Float.pi * 3.0 / 2.0
+        }
+        
+        let isMirrored = mirrorHorizontally || mirrorVertically
+        var mirrorDirection: MirrorDirection = []
+        if isMirrored && shownOrientation != orientation {
+            mirrorDirection = shownOrientation == .rotation90 || shownOrientation == .rotation270 ? .vertical : .horizontal
+        } else {
+            if mirrorHorizontally {
+                mirrorDirection.insert(.horizontal)
+            }
+            if mirrorVertically {
+                mirrorDirection.insert(.vertical)
+            }
+        }
+        self.init(pixelLayout: pixelLayout, rotationAngle: rotationAngle, followsDeviceOrientation: deviceRelativeOrientation != nil, mirrorDirection: mirrorDirection, sourceId: isMirrored ? 1 : 0)
+    }
+}
+
+private func biPlanarLayout(_ pixelBuffer: CVPixelBuffer) -> CallVideoFrame.PixelLayout? {
+    guard CVPixelBufferGetPlaneCount(pixelBuffer) == 2 else {
+        return nil
+    }
+    return .biPlanar(
+        y: .init(width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 0), height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 0)),
+        uv: .init(width: CVPixelBufferGetWidthOfPlane(pixelBuffer, 1), height: CVPixelBufferGetHeightOfPlane(pixelBuffer, 1))
+    )
+}
+
+private func makeOutput(frame: CallVideoFrame, pixelBuffer: CVPixelBuffer, colorFormat: MTLPixelFormat, textureCache: CVMetalTextureCache) -> VideoSourceOutput? {
+    func makeTexture(_ plane: CallVideoFrame.Plane, _ format: MTLPixelFormat, index: Int) -> (reference: CVMetalTexture, texture: MTLTexture)? {
+        var reference: CVMetalTexture?
+        let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, format, plane.width, plane.height, index, &reference)
+        guard status == kCVReturnSuccess, let reference, let texture = CVMetalTextureGetTexture(reference) else {
+            return nil
+        }
+        return (reference, texture)
+    }
+    
+    let textureLayout: VideoSourceOutput.TextureLayout
+    let textureReferences: [CVMetalTexture]
+    switch frame.pixelLayout {
+    case let .bgra(plane):
+        guard let bgra = makeTexture(plane, colorFormat, index: 0) else {
+            return nil
+        }
+        textureLayout = .bgra(.init(bgra: bgra.texture))
+        textureReferences = [bgra.reference]
+    case let .biPlanar(yPlane, uvPlane):
+        guard let y = makeTexture(yPlane, .r8Unorm, index: 0), let uv = makeTexture(uvPlane, .rg8Unorm, index: 1) else {
+            return nil
+        }
+        textureLayout = .biPlanar(.init(y: y.texture, uv: uv.texture))
+        textureReferences = [y.reference, uv.reference]
+    }
+    return VideoSourceOutput(frame: frame, textureLayout: textureLayout, dataBuffer: VideoSourceOutput.NativeDataBuffer(pixelBuffer: pixelBuffer), textureReferences: textureReferences, textureCache: textureCache)
+}
+
 private final class AdaptedCallVideoSource: VideoSource {
     final class PixelBufferPool {
         let width: Int
@@ -114,6 +184,26 @@ private final class AdaptedCallVideoSource: VideoSource {
     
     final class PixelBufferPoolState {
         var pool: PixelBufferPool?
+        
+        func copy(of buffer: OngoingGroupCallContext.VideoFrameData.I420Buffer) -> CVPixelBuffer? {
+            if self.pool?.width != buffer.width || self.pool?.height != buffer.height {
+                self.pool = PixelBufferPool(width: buffer.width, height: buffer.height)
+            }
+            guard let pool = self.pool else {
+                return nil
+            }
+            let auxAttributes: [String: Any] = [kCVPixelBufferPoolAllocationThresholdKey as String: 5 as NSNumber]
+            var pixelBuffer: CVPixelBuffer?
+            let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool.pool, auxAttributes as CFDictionary, &pixelBuffer)
+            if result == kCVReturnWouldExceedAllocationThreshold {
+                print("kCVReturnWouldExceedAllocationThreshold, dropping frame")
+                return nil
+            }
+            guard let pixelBuffer, copyI420BufferToNV12Buffer(buffer: buffer, pixelBuffer: pixelBuffer) else {
+                return nil
+            }
+            return pixelBuffer
+        }
     }
     
     private let queue: Queue
@@ -144,199 +234,37 @@ private final class AdaptedCallVideoSource: VideoSource {
                 return
             }
             
-            let rotationAngle: Float
-            switch videoFrameData.deviceRelativeOrientation ?? videoFrameData.orientation {
-            case .rotation0:
-                rotationAngle = 0.0
-            case .rotation90:
-                rotationAngle = Float.pi * 0.5
-            case .rotation180:
-                rotationAngle = Float.pi
-            case .rotation270:
-                rotationAngle = Float.pi * 3.0 / 2.0
-            }
-            
-            let followsDeviceOrientation = videoFrameData.deviceRelativeOrientation != nil
-            
-            var mirrorDirection: Output.MirrorDirection = []
-            
-            var sourceId: Int = 0
-            if videoFrameData.mirrorHorizontally || videoFrameData.mirrorVertically {
-                sourceId = 1
-            }
-            
-            if let deviceRelativeOrientation = videoFrameData.deviceRelativeOrientation, deviceRelativeOrientation != videoFrameData.orientation {
-                let shouldMirror = videoFrameData.mirrorHorizontally || videoFrameData.mirrorVertically
-                
-                var mirrorHorizontally = false
-                var mirrorVertically = false
-                
-                if shouldMirror {
-                    switch deviceRelativeOrientation {
-                    case .rotation0:
-                        mirrorHorizontally = true
-                    case .rotation90:
-                        mirrorVertically = true
-                    case .rotation180:
-                        mirrorHorizontally = true
-                    case .rotation270:
-                        mirrorVertically = true
-                    }
-                }
-                
-                if mirrorHorizontally {
-                    mirrorDirection.insert(.horizontal)
-                }
-                if mirrorVertically {
-                    mirrorDirection.insert(.vertical)
-                }
-            } else {
-                if videoFrameData.mirrorHorizontally {
-                    mirrorDirection.insert(.horizontal)
-                }
-                if videoFrameData.mirrorVertically {
-                    mirrorDirection.insert(.vertical)
-                }
-            }
-            
             queue.async { [weak self] in
                 if CallVideoTuning.isOptimized, let self, self.listenerCount.with({ $0 }) == 0 {
                     return
                 }
-                let output: Output
+                let pixelBuffer: CVPixelBuffer
+                let pixelLayout: CallVideoFrame.PixelLayout
+                var colorFormat = MTLPixelFormat.bgra8Unorm
                 switch videoFrameData.buffer {
                 case let .argb(nativeBuffer):
-                    let width = CVPixelBufferGetWidth(nativeBuffer.pixelBuffer)
-                    let height = CVPixelBufferGetHeight(nativeBuffer.pixelBuffer)
-                    
-                    var cvMetalTexture: CVMetalTexture?
-                    let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, nativeBuffer.pixelBuffer, nil, .rgba8Unorm, width, height, 0, &cvMetalTexture)
-                    guard status == kCVReturnSuccess, let cvMetalTexture, let rgbaTexture = CVMetalTextureGetTexture(cvMetalTexture) else {
-                        return
-                    }
-                    output = Output(
-                        resolution: CGSize(width: CGFloat(rgbaTexture.width), height: CGFloat(rgbaTexture.height)),
-                        textureLayout: .bgra(Output.BGRATextureLayout(bgra: rgbaTexture)),
-                        dataBuffer: Output.NativeDataBuffer(pixelBuffer: nativeBuffer.pixelBuffer),
-                        rotationAngle: rotationAngle,
-                        followsDeviceOrientation: followsDeviceOrientation,
-                        mirrorDirection: mirrorDirection,
-                        sourceId: sourceId,
-                        textureReferences: [cvMetalTexture],
-                        textureCache: textureCache
-                    )
+                    pixelBuffer = nativeBuffer.pixelBuffer
+                    pixelLayout = .bgra(.init(width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer)))
+                    colorFormat = .rgba8Unorm
                 case let .bgra(nativeBuffer):
-                    let width = CVPixelBufferGetWidth(nativeBuffer.pixelBuffer)
-                    let height = CVPixelBufferGetHeight(nativeBuffer.pixelBuffer)
-                    
-                    var cvMetalTexture: CVMetalTexture?
-                    let status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, nativeBuffer.pixelBuffer, nil, .bgra8Unorm, width, height, 0, &cvMetalTexture)
-                    guard status == kCVReturnSuccess, let cvMetalTexture, let bgraTexture = CVMetalTextureGetTexture(cvMetalTexture) else {
-                        return
-                    }
-                    output = Output(
-                        resolution: CGSize(width: CGFloat(bgraTexture.width), height: CGFloat(bgraTexture.height)),
-                        textureLayout: .bgra(Output.BGRATextureLayout(bgra: bgraTexture)),
-                        dataBuffer: Output.NativeDataBuffer(pixelBuffer: nativeBuffer.pixelBuffer),
-                        rotationAngle: rotationAngle,
-                        followsDeviceOrientation: followsDeviceOrientation,
-                        mirrorDirection: mirrorDirection,
-                        sourceId: sourceId,
-                        textureReferences: [cvMetalTexture],
-                        textureCache: textureCache
-                    )
+                    pixelBuffer = nativeBuffer.pixelBuffer
+                    pixelLayout = .bgra(.init(width: CVPixelBufferGetWidth(pixelBuffer), height: CVPixelBufferGetHeight(pixelBuffer)))
                 case let .native(nativeBuffer):
-                    guard CVPixelBufferGetPlaneCount(nativeBuffer.pixelBuffer) == 2 else {
+                    guard let layout = biPlanarLayout(nativeBuffer.pixelBuffer) else {
                         return
                     }
-                    let width = CVPixelBufferGetWidthOfPlane(nativeBuffer.pixelBuffer, 0)
-                    let height = CVPixelBufferGetHeightOfPlane(nativeBuffer.pixelBuffer, 0)
-                    
-                    var cvMetalTextureY: CVMetalTexture?
-                    var status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, nativeBuffer.pixelBuffer, nil, .r8Unorm, width, height, 0, &cvMetalTextureY)
-                    guard status == kCVReturnSuccess, let cvMetalTextureY, let yTexture = CVMetalTextureGetTexture(cvMetalTextureY) else {
-                        return
-                    }
-                    var cvMetalTextureUV: CVMetalTexture?
-                    status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, nativeBuffer.pixelBuffer, nil, .rg8Unorm, CVPixelBufferGetWidthOfPlane(nativeBuffer.pixelBuffer, 1), CVPixelBufferGetHeightOfPlane(nativeBuffer.pixelBuffer, 1), 1, &cvMetalTextureUV)
-                    guard status == kCVReturnSuccess, let cvMetalTextureUV, let uvTexture = CVMetalTextureGetTexture(cvMetalTextureUV) else {
-                        return
-                    }
-                    
-                    output = Output(
-                        resolution: CGSize(width: CGFloat(yTexture.width), height: CGFloat(yTexture.height)),
-                        textureLayout: .biPlanar(Output.BiPlanarTextureLayout(
-                            y: yTexture,
-                            uv: uvTexture
-                        )),
-                        dataBuffer: Output.NativeDataBuffer(pixelBuffer: nativeBuffer.pixelBuffer),
-                        rotationAngle: rotationAngle,
-                        followsDeviceOrientation: followsDeviceOrientation,
-                        mirrorDirection: mirrorDirection,
-                        sourceId: sourceId,
-                        textureReferences: [cvMetalTextureY, cvMetalTextureUV],
-                        textureCache: textureCache
-                    )
+                    pixelBuffer = nativeBuffer.pixelBuffer
+                    pixelLayout = layout
                 case let .i420(i420Buffer):
-                    guard let pixelBufferPoolState = pixelBufferPoolState.unsafeGet() else {
+                    guard let copy = pixelBufferPoolState.unsafeGet()?.copy(of: i420Buffer), let layout = biPlanarLayout(copy) else {
                         return
                     }
-                    
-                    let width = i420Buffer.width
-                    let height = i420Buffer.height
-                    
-                    let pool: PixelBufferPool?
-                    if let current = pixelBufferPoolState.pool, current.width == width, current.height == height {
-                        pool = current
-                    } else {
-                        pool = PixelBufferPool(width: width, height: height)
-                        pixelBufferPoolState.pool = pool
-                    }
-                    guard let pool else {
-                        return
-                    }
-                    
-                    let auxAttributes: [String: Any] = [kCVPixelBufferPoolAllocationThresholdKey as String: 5 as NSNumber]
-                    var pixelBuffer: CVPixelBuffer?
-                    let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool.pool, auxAttributes as CFDictionary, &pixelBuffer)
-                    if result == kCVReturnWouldExceedAllocationThreshold {
-                        print("kCVReturnWouldExceedAllocationThreshold, dropping frame")
-                        return
-                    }
-                    guard let pixelBuffer else {
-                        return
-                    }
-                    
-                    if !copyI420BufferToNV12Buffer(buffer: i420Buffer, pixelBuffer: pixelBuffer) {
-                        return
-                    }
-                    
-                    var cvMetalTextureY: CVMetalTexture?
-                    var status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, .r8Unorm, width, height, 0, &cvMetalTextureY)
-                    guard status == kCVReturnSuccess, let cvMetalTextureY, let yTexture = CVMetalTextureGetTexture(cvMetalTextureY) else {
-                        return
-                    }
-                    var cvMetalTextureUV: CVMetalTexture?
-                    status = CVMetalTextureCacheCreateTextureFromImage(nil, textureCache, pixelBuffer, nil, .rg8Unorm, CVPixelBufferGetWidthOfPlane(pixelBuffer, 1), CVPixelBufferGetHeightOfPlane(pixelBuffer, 1), 1, &cvMetalTextureUV)
-                    guard status == kCVReturnSuccess, let cvMetalTextureUV, let uvTexture = CVMetalTextureGetTexture(cvMetalTextureUV) else {
-                        return
-                    }
-                    
-                    output = Output(
-                        resolution: CGSize(width: CGFloat(yTexture.width), height: CGFloat(yTexture.height)),
-                        textureLayout: .biPlanar(Output.BiPlanarTextureLayout(
-                            y: yTexture,
-                            uv: uvTexture
-                        )),
-                        dataBuffer: Output.NativeDataBuffer(pixelBuffer: pixelBuffer),
-                        rotationAngle: rotationAngle,
-                        followsDeviceOrientation: followsDeviceOrientation,
-                        mirrorDirection: mirrorDirection,
-                        sourceId: sourceId,
-                        textureReferences: [cvMetalTextureY, cvMetalTextureUV],
-                        textureCache: textureCache
-                    )
+                    pixelBuffer = copy
+                    pixelLayout = layout
                 default:
+                    return
+                }
+                guard let frame = CallVideoFrame(pixelLayout: pixelLayout, orientation: videoFrameData.orientation, deviceRelativeOrientation: videoFrameData.deviceRelativeOrientation, mirrorHorizontally: videoFrameData.mirrorHorizontally, mirrorVertically: videoFrameData.mirrorVertically), let output = makeOutput(frame: frame, pixelBuffer: pixelBuffer, colorFormat: colorFormat, textureCache: textureCache) else {
                     return
                 }
                 

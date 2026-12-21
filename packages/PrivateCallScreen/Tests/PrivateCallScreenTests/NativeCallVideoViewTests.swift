@@ -164,7 +164,9 @@ final class NativeCallVideoViewTests: XCTestCase {
         }
 
         func publish(_ texture: MTLTexture) {
-            currentOutput = VideoSourceOutput(resolution: CGSize(width: texture.width, height: texture.height), textureLayout: .bgra(.init(bgra: texture)), dataBuffer: .init(), rotationAngle: 0, followsDeviceOrientation: false, mirrorDirection: [], sourceId: 0)
+            currentOutput = CallVideoFrame(pixelLayout: .bgra(.init(width: texture.width, height: texture.height))).map {
+                VideoSourceOutput(frame: $0, textureLayout: .bgra(.init(bgra: texture)), dataBuffer: .init())
+            }
             listeners.values.forEach { $0() }
         }
     }
