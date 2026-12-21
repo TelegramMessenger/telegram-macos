@@ -1,6 +1,6 @@
 # Leaderboard
 
-Points reward how hard a task is and how good the work is, not how many lines it changes.
+Points reward how hard a task is and how good the work is, not how many lines it changes. Pull requests count in all three repositories: [telegram-macos](https://github.com/TelegramMessenger/telegram-macos/pulls) (branch `loom`), the [Loom](https://github.com/TelegramMessenger/Loom/pulls) engine (branch `main`) and our [GPUI](https://github.com/TelegramMessenger/gpui/pulls) fork (branch `telegram`). Engine and GPUI optimisations are rated by their measured effect.
 
 ## 🏆 Prize
 
@@ -19,7 +19,7 @@ A maintainer or the review bot rates every merged pull request:
 |---|---:|---|
 | easy | 10 | a focused test, a small helper, a dead-code removal |
 | medium | 25 | moving screen logic into Loom, a portable model with tests |
-| hard | 50 | an engine or platform feature, a tricky migration, a measured speed-up |
+| hard | 50 | an engine or platform feature, a tricky migration, a measured Loom or GPUI speed-up |
 | expert | 100 | architecture-level work: a backend, a renderer path, a new platform |
 
 | Quality | Multiplier | Means |
