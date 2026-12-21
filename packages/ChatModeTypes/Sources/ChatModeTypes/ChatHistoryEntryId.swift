@@ -63,98 +63,21 @@ public enum ChatHistoryEntryId : Hashable, ValueEquatable {
     }
     
     public func isValueEqual(to rhs: ChatHistoryEntryId) -> Bool {
-        let lhs = self
-        switch lhs {
-        case .message(let lhsMessage):
-            if case .message(let rhsMessage) = rhs {
-                return lhsMessage.stableId == rhsMessage.stableId
-            } else {
-                return false
-            }
-        case let .groupedPhotos(groupingKey):
-            if case .groupedPhotos(groupingKey) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .mediaId(id, lhsMessage):
-            if case let .mediaId(rhsId, rhsMessage) = rhs {
-                return id == rhsId && lhsMessage.stableId == rhsMessage.stableId
-            } else {
-                return false
-            }
-        case .unread:
-            if case .unread = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .date(let index):
-            if case .date(index) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .maybeId(let id):
-            if case .maybeId(id) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .undefined:
-            if case .undefined = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .empty(index):
-            if case .empty(index) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .commentsHeader:
-            if case .commentsHeader = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .repliesHeader:
-            if case .repliesHeader = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .topThreadInset:
-            if case .topThreadInset = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .userInfo:
-            if case .userInfo = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .topicSeparator(index):
-            if case .topicSeparator(index) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .newThread(index):
-            if case .newThread(index) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case .bottom:
-            if case .bottom = rhs {
-                return true
-            } else {
-                return false
-            }
+        switch (self, rhs) {
+        case let (.message(left), .message(right)):
+            return left.stableId == right.stableId
+        case let (.groupedPhotos(left), .groupedPhotos(right)):
+            return left == right
+        case let (.mediaId(leftId, leftMessage), .mediaId(rightId, rightMessage)):
+            return leftId == rightId && leftMessage.stableId == rightMessage.stableId
+        case let (.date(left), .date(right)), let (.empty(left), .empty(right)), let (.topicSeparator(left), .topicSeparator(right)), let (.newThread(left), .newThread(right)):
+            return left == right
+        case let (.maybeId(left), .maybeId(right)):
+            return left == right
+        case (.unread, .unread), (.undefined, .undefined), (.commentsHeader, .commentsHeader), (.repliesHeader, .repliesHeader), (.topThreadInset, .topThreadInset), (.userInfo, .userInfo), (.bottom, .bottom):
+            return true
+        default:
+            return false
         }
     }
     

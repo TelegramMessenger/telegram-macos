@@ -24,10 +24,4 @@ enum L {
         static var privateFolderFailed: String { Localization.translate(key: "EncryptedExport.PrivateFolderFailed", hash: 0x5ce9f5ae5af56f61) }
         static var readFailed: String { Localization.translate(key: "EncryptedExport.ReadFailed", hash: 0xc167cbc42ec14efc) }
     }
-
-    enum exportData {
-        static var delayHours: String { Localization.translate(key: "ExportData.DelayHours", hash: 0x453b1f9e61eb6d73) }
-        static var delayLessThanHour: String { Localization.translate(key: "ExportData.DelayLessThanHour", hash: 0xe5834b198ded7961) }
-        static var delayText: String { Localization.translate(key: "ExportData.DelayText", hash: 0xd3936d8dd7037b0f) }
-    }
 }

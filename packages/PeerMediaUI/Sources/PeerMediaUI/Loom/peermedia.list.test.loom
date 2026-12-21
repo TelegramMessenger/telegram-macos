@@ -60,7 +60,7 @@ test "placeholder thumbnails play music or select the message" {
     set(data: [
         "thumbFill": "background", "note": "media:note", "noteWidth": 18, "noteHeight": 22,
         "selecting": false, "rows": [
-            ["id": "song", "kind": "music", "thumb": "", "title": "Song", "subtitle": ""]
+            ["id": "song", "kind": "music", "thumb": "", "fileName": "Song"]
         ]
     ])
     tap("thumb_song")
@@ -74,15 +74,58 @@ test "placeholder thumbnails play music or select the message" {
     expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 1)
 }
 
-test "a dated voice message keeps its date heading and playback target" {
-    set(data: ["mode": "history", "section": "secondary", "secondary": "secondary", "rows": [
+test "the file caption uses the local day after subtracting the clock offset" {
+    set(data: ["timeDifference": 1.5, "decimalSeparator": ",", "rows": [
+        ["id": "doc", "kind": "file", "title": "Plan", "postedAt": 1704067201 - dateParts(1704067200).tzOffset, "bytes": 1536, "thumb": "", "status": ""]
+    ]])
+    expect(formattedRow(data.rows[0]).subtitle == "1,5 KB • " + formatDate(1704067199, ["pattern": "MMM d, yyyy"], nil, "UTC"))
+    expect(element("doc").text == "Plan " + formattedRow(data.rows[0]).subtitle)
+    set(data: [...data, "timeDifference": 0, "decimalSeparator": "."])
+    expect(element("doc").text == "Plan 1.5 KB • " + formatDate(1704067200, ["pattern": "MMM d, yyyy"], nil, "UTC"))
+    set(data: [...data, "rows": [[...data.rows[0], "status": "local", "complete": true, "fileProtected": false]]])
+    expect(element("finder_doc").exists)
+    expect(formattedRow(data.rows[0]).subtitle == "1.5 KB • " + formatDate(1704067200, ["pattern": "MMM d, yyyy"], nil, "UTC"))
+    expect(formattedRow(["kind": "file", "postedAt": 1704067200]).subtitle == "0 B • " + formatDate(1704067200, ["pattern": "MMM d, yyyy"]))
+}
+
+test "music uses a padded duration with the performer or a rounded size without one" {
+    set(data: ["decimalSeparator": ",", "rows": [
+        ["id": "song", "kind": "music", "title": "Track", "performer": "Artist", "duration": 65.9, "size": 1536, "thumb": ""],
+        ["id": "recording", "kind": "music", "fileName": "live.mp3", "performer": "", "duration": 90, "size": 1536, "thumb": ""]
+    ]])
+    expect(element("song").text == "Track 01:05 • Artist")
+    expect(element("recording").text == "live.mp3 1.5 KB")
+    expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "size": 1536]).subtitle == "Artist")
+    expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 3602]).subtitle == "01:00:02 • Artist")
+    expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 0]).subtitle == "00:00 • Artist")
+    expect(formattedRow(["kind": "music", "size": 2047]).subtitle == "2.0 KB")
+    tap("song")
+    expectCall("media.playOrPause", args: ["song"], count: 1)
+}
+
+test "a song with no performer or size keeps its file name and has no caption" {
+    set(data: ["ready": true, "loading": false, "selecting": false, "rows": [
+        ["id": "untitled", "kind": "music", "fileName": "Untitled.wav", "duration": 90, "thumb": ""]
+    ]])
+    expect(formattedRow(data.rows[0]).subtitle == nil)
+    expect(element("untitled").text == "Untitled.wav")
+    tap("untitled")
+    expectCall("media.playOrPause", args: ["untitled"], count: 1)
+}
+
+test "an unheard voice keeps its date heading, broadcast author and playback target" {
+    set(data: ["mode": "history", "section": "secondary", "secondary": "secondary", "timeDifference": -1, "rows": [
         ["kind": "date", "id": "today", "title": "Today"],
-        ["kind": "voice", "id": "clip", "title": "Voice", "subtitle": "10:24", "durationText": "0:12", "status": "local", "thumb": ""]
+        ["kind": "voice", "id": "clip", "postedAt": 1704067199 - dateParts(1704067200).tzOffset, "author": "Radio", "consumed": false, "status": "local", "thumb": ""]
     ]])
     expect(upper(element("today").text) == "TODAY")
+    expect(endsWith(element("clip").text, formatDate(1704067200, "medium", nil, "UTC") + " Radio"))
+    expect(element("unheard_clip").exists)
     expect(element("thumb_clip").frame.width == 40)
     tap("thumb_clip")
     expectCall("media.playOrPause", args: ["clip"], count: 1)
+    set(audio: ["id": "clip", "playing": true], data: [...data, "rows": [[...data.rows[1], "consumed": true]]])
+    expect(!element("unheard_clip").exists && element("playing_clip").exists)
 }
 
 test "search and history have distinct empty states" {

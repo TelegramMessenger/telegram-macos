@@ -1,5 +1,6 @@
 import Foundation
 import CoreText
+import ChatCore
 import ChatDrawnRows
 import LoomAppKit; import ColorEquality; import FoundationUtils
 import TelegramCore
@@ -16,34 +17,7 @@ import SwiftSignalKit
 
 
 
-private enum ChatDatePillPolicy {
-    private static let document = try? LoomScreenSource.bundled(id: "chat.history.date-pill", bundle: .module).bundledDocument()
-    static func evaluate(_ handler: String, _ facts: [String: Value]) -> Value? {
-        guard let document else { return nil }
-        let runtime = LoomRuntime(document: document, trust: .app)
-        return runtime.handle(handler, [.record(facts)]) ? runtime.value(of: "output") : nil
-    }
-}
-
-private func chatDateFormat(languageCode: String, withYear: Bool) -> String {
-    let fixed = withYear ? "dd MMMM yyyy" : "dd MMMM"
-    guard languageCode != "en", let localized = DateFormatter.dateFormat(fromTemplate: withYear ? "dMMMMyyyy" : "dMMMM", options: 0, locale: Locale(identifier: languageCode)) else {
-        return fixed
-    }
-    var fields = ""
-    var quoted = false
-    for char in localized {
-        if char == "'" {
-            quoted.toggle()
-        } else if !quoted {
-            fields.append(char)
-        }
-    }
-    guard let day = fields.firstIndex(of: "d"), let month = fields.firstIndex(of: "M"), month < day else {
-        return fixed
-    }
-    return localized
-}
+let chatDatePillDocument = ChatPresentationDocument("chat.history.date-pill", bundle: .module)
 
 func chatDateMessageRange(timestamp: Int32, timeDifference: TimeInterval, calendar: Calendar = .current) -> (min: Int32, max: Int32)? {
     guard let interval = calendar.dateInterval(of: .day, for: Date(timeIntervalSince1970: TimeInterval(timestamp))) else {
@@ -55,48 +29,6 @@ func chatDateMessageRange(timestamp: Int32, timeDifference: TimeInterval, calend
         return nil
     }
     return (Int32(lower), Int32(upper))
-}
-
-private struct ChatHistoryDateFormat: Equatable {
-    let locale: Locale
-    let calendar: Calendar
-    let language: String
-    let includesYear: Bool
-}
-
-private let chatHistoryDateFormatter = DateFormatter()
-private let chatHistoryDateFormatterLock = NSLock()
-private var chatHistoryDateFormat: ChatHistoryDateFormat?
-
-func chatHistoryDateTitle(timestamp: Int32, mode: ChatMode) -> String {
-    let nowTimestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-    var stamp = time_t(timestamp)
-    var dateInfo = tm()
-    localtime_r(&stamp, &dateInfo)
-    var now = time_t(nowTimestamp)
-    var currentInfo = tm()
-    localtime_r(&now, &currentInfo)
-
-    if dateInfo.tm_year == currentInfo.tm_year && dateInfo.tm_yday == currentInfo.tm_yday {
-        return mode == .scheduled ? L.chat.dateScheduledForToday : L.date.today
-    }
-    if mode == .scheduled && timestamp > 2147460000 {
-        return L.chat.dateScheduledUntilOnline
-    }
-
-    let appearance = appAppearance
-    let format = ChatHistoryDateFormat(locale: appearance.locale, calendar: .current, language: appearance.languageCode,
-                                       includesYear: currentInfo.tm_year != dateInfo.tm_year)
-    let date = chatHistoryDateFormatterLock.withLock {
-        if chatHistoryDateFormat != format {
-            chatHistoryDateFormatter.locale = format.locale
-            chatHistoryDateFormatter.calendar = format.calendar
-            chatHistoryDateFormatter.dateFormat = chatDateFormat(languageCode: format.language, withYear: format.includesYear)
-            chatHistoryDateFormat = format
-        }
-        return chatHistoryDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-    }
-    return mode == .scheduled ? L.chat.dateScheduledFor(date) : date
 }
 
 protocol ChatHistoryDateSeparator: AnyObject where Self: ChatHistoryStickItem {
@@ -114,8 +46,8 @@ extension ChatHistoryDateSeparator {
         case .thread: mode = "thread"
         default: mode = "other"
         }
-        let action = ChatDatePillPolicy.evaluate("activate", ["direct": .bool(jumpDirectly), "mode": .string(mode),
-                                                             "log": .bool(interaction.isLogInteraction), "search": .bool(interaction.isGlobalSearchMessage)])?.asString
+        let action = chatDatePillDocument.value("activate", [.record(["direct": .bool(jumpDirectly), "mode": .string(mode),
+                                                                       "log": .bool(interaction.isLogInteraction), "search": .bool(interaction.isGlobalSearchMessage)])], slot: "output")?.asString
             ?? (jumpDirectly ? "direct" : "jump")
         if action == "direct" {
             beforeCalendarOrDirectJump()
@@ -299,9 +231,9 @@ final class ChatLoomHistoryDateMount {
             screen.handle("dateHoverAt", [arguments.first ?? .bool(false), .double(CFAbsoluteTimeGetCurrent())])
         case "datePress":
             let keyboard = arguments.first?.isTruthy == true
-            let direct = !keyboard && ChatDatePillPolicy.evaluate("click", [
+            let direct = !keyboard && chatDatePillDocument.value("click", [.record([
                 "floating": .bool(floating), "visibleDate": .bool(visibleInlineItem())
-            ])?.isTruthy == true
+            ])], slot: "output")?.isTruthy == true
             item.activateDate(jumpDirectly: direct) { screen.handle("dateNavigation") }
         case "dateFetchCount":
             fetch()

@@ -5,6 +5,24 @@ import SwiftSignalKit
 @testable import LottiePlayer
 
 final class LottiePlayerStateTests: XCTestCase {
+    private final class FixedFrame: RenderedFrame {
+        let key: LottieAnimationEntryKey
+        let frame: Int32
+        let duration: TimeInterval = 1.0 / 30.0
+        let size: NSSize
+        let backingScale: Int = 1
+        let mirror: Bool = false
+        let bytesPerRow: Int = 64
+        let pixels: [UInt8]? = nil
+        let image: CGImage? = nil
+        init(key: LottieAnimationEntryKey, frame: Int32) {
+            self.key = key
+            self.frame = frame
+            self.size = key.size
+        }
+        func releaseData() {}
+    }
+
     func testAnimationKeysDistinguishCasesAndPayloads() {
         let file = LottieAnimationKey.media(MediaId(namespace: 0, id: 1))
         let otherFile = LottieAnimationKey.media(MediaId(namespace: 0, id: 2))
@@ -164,23 +182,6 @@ final class LottiePlayerStateTests: XCTestCase {
     }
 
     func testSingleFrameAnimationRendersAndDisplaysFrameZero() {
-        final class SingleFrame: RenderedFrame {
-            let key: LottieAnimationEntryKey
-            let frame: Int32
-            let duration: TimeInterval = 1.0 / 30.0
-            let size: NSSize
-            let backingScale: Int = 1
-            let mirror: Bool = false
-            let bytesPerRow: Int = 64
-            let pixels: [UInt8]? = nil
-            let image: CGImage? = nil
-            init(key: LottieAnimationEntryKey, frame: Int32) {
-                self.key = key
-                self.frame = frame
-                self.size = key.size
-            }
-            func releaseData() {}
-        }
         final class SingleFrameContainer: RenderContainer {
             let key: LottieAnimationEntryKey
             let startFrame: Int32 = 0
@@ -189,7 +190,7 @@ final class LottiePlayerStateTests: XCTestCase {
             let mainFps: Int = 30
             init(key: LottieAnimationEntryKey) { self.key = key }
             func render(at frame: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? {
-                frame == 0 ? SingleFrame(key: key, frame: 0) : nil
+                frame == 0 ? FixedFrame(key: key, frame: 0) : nil
             }
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
             func cacheFrame(_ current: RenderedFrame) {}
@@ -227,23 +228,6 @@ final class LottiePlayerStateTests: XCTestCase {
     }
 
     func testWaitingFrameUsesAvailabilityCallbackInsteadOfOneMsBusyPolling() {
-        final class WaitingFrame: RenderedFrame {
-            let key: LottieAnimationEntryKey
-            let frame: Int32
-            let duration: TimeInterval = 1.0 / 30.0
-            let size: NSSize
-            let backingScale: Int = 1
-            let mirror: Bool = false
-            let bytesPerRow: Int = 64
-            let pixels: [UInt8]? = nil
-            let image: CGImage? = nil
-            init(key: LottieAnimationEntryKey, frame: Int32) {
-                self.key = key
-                self.frame = frame
-                self.size = key.size
-            }
-            func releaseData() {}
-        }
         final class WaitingContainer: RenderContainer {
             let key: LottieAnimationEntryKey
             let lock = NSLock()
@@ -263,7 +247,7 @@ final class LottiePlayerStateTests: XCTestCase {
                 if !ready {
                     return .waiting
                 }
-                return frame == 0 ? .value(WaitingFrame(key: key, frame: 0)) : .end
+                return frame == 0 ? .value(FixedFrame(key: key, frame: 0)) : .end
             }
             func setOnFrameAvailable(_ callback: (() -> Void)?) -> Bool {
                 lock.lock()

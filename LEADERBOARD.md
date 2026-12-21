@@ -32,13 +32,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert |
 |---:|---|---:|---|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 480 | Core | 12 | 1 |
-| 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 308 | Core | 9 | 1 |
-| 3 🥉 | [@DanyXC01](https://github.com/DanyXC01) | 197 | Regular | 7 | 0 |
-| 4 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
-| 5 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
-| 6 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
-| 7 | [@null-nick](https://github.com/null-nick) | 50 | Contributor | 1 | 1 |
-| 8 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |
-| 9 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
-| 10 | [@c1osed1](https://github.com/c1osed1) | 35 | Newcomer | 2 | 0 |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 685 | Legend | 18 | 1 |
+| 2 🥈 | [@Stognushenko12](https://github.com/Stognushenko12) | 346 | Core | 10 | 1 |
+| 3 🥉 | [@DanyXC01](https://github.com/DanyXC01) | 280 | Regular | 11 | 0 |
+| 4 | [@c1osed1](https://github.com/c1osed1) | 186 | Regular | 5 | 1 |
+| 5 | [@TysikGG](https://github.com/TysikGG) | 138 | Contributor | 3 | 1 |
+| 6 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
+| 7 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
+| 8 | [@null-nick](https://github.com/null-nick) | 88 | Contributor | 2 | 1 |
+| 9 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
+| 10 | [@qobulovasror](https://github.com/qobulovasror) | 50 | Contributor | 2 | 0 |
+| 11 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |

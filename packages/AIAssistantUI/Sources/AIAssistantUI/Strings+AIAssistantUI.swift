@@ -251,34 +251,6 @@ enum L {
         static var assistantStopWorkingWithApp: String { Localization.translate(key: "AIFloating.Assistant.StopWorkingWithApp", hash: 0x0ce2418a1625be75) }
     }
 
-    enum aiRoutine {
-        static var editorControllerAfterYouSendAMessage: String { Localization.translate(key: "AIRoutine.EditorController.AfterYouSendAMessage", hash: 0x4f28da712122f309) }
-        static var editorControllerBeforeYouEditAMessage: String { Localization.translate(key: "AIRoutine.EditorController.BeforeYouEditAMessage", hash: 0x4ec0235a2eb6f516) }
-        static var editorControllerBeforeYouPostAStory: String { Localization.translate(key: "AIRoutine.EditorController.BeforeYouPostAStory", hash: 0x5b18c6772938f86d) }
-        static var editorControllerBeforeYouSendACaption: String { Localization.translate(key: "AIRoutine.EditorController.BeforeYouSendACaption", hash: 0xc5e2fd480bb5beea) }
-        static var editorControllerBeforeYouSendAMessage: String { Localization.translate(key: "AIRoutine.EditorController.BeforeYouSendAMessage", hash: 0x0a765e198cd56f2b) }
-        static var editorControllerBeforeYouSendAPoll: String { Localization.translate(key: "AIRoutine.EditorController.BeforeYouSendAPoll", hash: 0xdbaf99278338823c) }
-        static func editorControllerChatCount(_ p1: Int) -> String { Localization.translate(key: "AIRoutine.EditorController.ChatCount_other", pluralHashes: .init(zeroHolder: 0x1375be3e26ab0350, zero: 0x021a7d3244a6ac34, one: 0xdff50989e3b523a5, two: 0x5a3f1603834dd405, few: 0x811c3e1ee98f62a1, many: 0xc5ef5aaa9f45e766, other: 0x7f122b76eb90b51a), [p1]) }
-        static func editorControllerInChat(_ p1: String) -> String { Localization.translate(key: "AIRoutine.EditorController.InChat", hash: 0xa224b4c9c6bf616a, [p1]) }
-        static var editorControllerInPrivateChat: String { Localization.translate(key: "AIRoutine.EditorController.InPrivateChat", hash: 0x3501e1d98677f89b) }
-        static var editorControllerRoutine: String { Localization.translate(key: "AIRoutine.EditorController.Routine", hash: 0x2ed97672f025ba39) }
-        static func editorControllerSingleChat(_ p1: Int) -> String { Localization.translate(key: "AIRoutine.EditorController.SingleChat_other", pluralHashes: .init(zeroHolder: 0xfcad94fb3b5ff6be, zero: 0x6d9090295a325933, one: 0x95e9eea57ac0f848, two: 0x2c15dda3b9077fc7, few: 0xb8b99e06bc59ee84, many: 0x21a48369985e93fe, other: 0x100e2fbf8bd1c24a), [p1]) }
-        static func editorControllerWatch(_ p1: String) -> String { Localization.translate(key: "AIRoutine.EditorController.Watch", hash: 0x6dfe393a272b1406, [p1]) }
-        static var editorControllerWhenACallEnds: String { Localization.translate(key: "AIRoutine.EditorController.WhenACallEnds", hash: 0xfb48ce0a682f24b4) }
-        static var editorControllerWhenADownloadFinishes: String { Localization.translate(key: "AIRoutine.EditorController.WhenADownloadFinishes", hash: 0x42d7a816437c6372) }
-        static var editorControllerWhenAMessageArrives: String { Localization.translate(key: "AIRoutine.EditorController.WhenAMessageArrives", hash: 0x1759d44a101247f2) }
-        static var editorControllerWhenAVoiceMessageArrives: String { Localization.translate(key: "AIRoutine.EditorController.WhenAVoiceMessageArrives", hash: 0x79beea0ad5e8864f) }
-        static func editorControllerWhenSomeoneJoins(_ p1: String) -> String { Localization.translate(key: "AIRoutine.EditorController.WhenSomeoneJoins", hash: 0x7fada79afc461782, [p1]) }
-        static var editorControllerWhenSomeoneJoinsAGroup: String { Localization.translate(key: "AIRoutine.EditorController.WhenSomeoneJoinsAGroup", hash: 0x90169438a42c615d) }
-        static var editorControllerWhenSomeoneMentionsYou: String { Localization.translate(key: "AIRoutine.EditorController.WhenSomeoneMentionsYou", hash: 0xbf4d1a4bc113f796) }
-        static var editorControllerWhenSomeoneReactsToYourMessage: String { Localization.translate(key: "AIRoutine.EditorController.WhenSomeoneReactsToYourMessage", hash: 0xf6b2e172b66c88bd) }
-        static func editorControllerWhenYouOpen(_ p1: String) -> String { Localization.translate(key: "AIRoutine.EditorController.WhenYouOpen", hash: 0x512ed556ad254a5b, [p1]) }
-        static var editorControllerWhenYouOpenAChat: String { Localization.translate(key: "AIRoutine.EditorController.WhenYouOpenAChat", hash: 0x800719eca17c9bc5) }
-        static var editorControllerWhenYouOpenALink: String { Localization.translate(key: "AIRoutine.EditorController.WhenYouOpenALink", hash: 0xdc8d6b81fab6720d) }
-        static var editorControllerWhenYouPostAStory: String { Localization.translate(key: "AIRoutine.EditorController.WhenYouPostAStory", hash: 0x97f0797f0eadd9c3) }
-        static var editorControllerWhenYouReceiveAGift: String { Localization.translate(key: "AIRoutine.EditorController.WhenYouReceiveAGift", hash: 0x615900f7e50f3ca2) }
-    }
-
     enum alert {
         static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
         static var ok: String { Localization.translate(key: "Alert.OK", hash: 0xf1b518821c25c9c1) }

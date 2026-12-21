@@ -1,4 +1,5 @@
 import Cocoa
+import StoryStripInput
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -299,12 +300,16 @@ final class ChatListStoriesStrip {
         applyingOffset = false
     }
 
+    private func storyStripPhase(_ phase: NSEvent.Phase) -> StoryStripPhase {
+        switch phase { case []: return .none; case .mayBegin: return .mayBegin; case .began: return .began; case .changed: return .changed; case .ended: return .ended; case .cancelled: return .cancelled; default: return .other }
+    }
+
     private func route(_ event: NSEvent) -> Bool {
         guard let forwardVerticalScroll else { return false }
         if event.phase == .mayBegin || event.phase == .began, composeDistance > 0 {
             setComposeDistance(0, animated: false)
         }
-        let route = router.route(phase: event.phase, momentumPhase: event.momentumPhase, dx: event.scrollingDeltaX,
+        let route = router.route(phase: storyStripPhase(event.phase), momentum: storyStripPhase(event.momentumPhase), dx: event.scrollingDeltaX,
                                  dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
                                  expanded: progress >= 1, time: event.timestamp,
                                  composeAtLeadingEdge: item?.showsAddStory == true && entries.first?.mine == true && scrollView.contentView.bounds.minX <= 0.5)

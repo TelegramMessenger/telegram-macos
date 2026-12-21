@@ -46,11 +46,11 @@ test "saved order keeps known keys once and restores missing sections by predece
 
 test "hook labels preserve names, missing peers, ordering and exact large peer IDs" {
     scenario("mixed")
-    expect(state("data").sections.hooks[0].title == "Before you send a message in 1 chats")
+    expect(state("data").sections.hooks[0].title == "Before you send a message in 1 chat")
     expect(state("data").sections.hooks[0].detail == "Before you send a message in محادثة طويلة جداً – Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title ")
     expect(state("data").sections.hooks[1].title == "Explicit")
     expect(state("data").sections.hooks[1].detail == "Before you send a message in 4 chats")
-    expect(state("data").sections.hooks[2].detail == "When a message arrives in 1 chats")
+    expect(state("data").sections.hooks[2].detail == "When a message arrives in 1 chat")
     expect(state("data").sections.hooks[3].detail == "Before you send a message in Last")
     expect(state("data").sections.hooks[4].detail == "Before you send a message in Last and محادثة")
     tap("hooks:2")

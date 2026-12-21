@@ -257,27 +257,14 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
         case let .ready(takeoutId):
             startFullExport(context: context, settings: settings, takeoutId: takeoutId)
         case let .delay(seconds):
-            showTakeoutDelayAlert(context: context, seconds: seconds)
+            guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
+            LoomScreens.notice(.bundled(id: "export.account.notice", bundle: .module), environment: environment, account: context, event: "delayed", arguments: [.int(Int(seconds)), .int(Int(Date().timeIntervalSince1970))], for: context.window)
         case .failed:
             startFullExport(context: context, settings: settings, takeoutId: nil)
         }
     }, completed: {
         runningExport.release(preparation)
     })
-}
-
-private func showTakeoutDelayAlert(context: any AccountContextProtocol, seconds: Int32) {
-    let clamped = max(1, Int(seconds))
-    let hours = clamped / 3600
-    let hoursText = hours <= 0 ? L.exportData.delayLessThanHour : L.exportData.delayHours.replacingOccurrences(of: "{count}", with: "\(hours)")
-    let formatter = DateFormatter()
-    formatter.dateStyle = .long
-    formatter.timeStyle = .short
-    let dateText = formatter.string(from: Date().addingTimeInterval(TimeInterval(clamped)))
-    let text = L.exportData.delayText
-        .replacingOccurrences(of: "{hours}", with: hoursText)
-        .replacingOccurrences(of: "{date}", with: dateText)
-    LoomAppUI.info(text, title: appName, for: context.window)
 }
 
 func startFullExport(context: any AccountContextProtocol, settings: FullExportSettings, takeoutId: Int64?) {

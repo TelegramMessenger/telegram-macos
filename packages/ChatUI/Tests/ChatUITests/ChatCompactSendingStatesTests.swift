@@ -4,7 +4,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors; import Localization
 import XCTest
 @testable import ChatUI
 
@@ -153,7 +153,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertGreaterThan(countdown.count, fullDate.count + 2)
 
             let onlineCard = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(whenOnline), interaction: scheduled, presentation: theme))
-            XCTAssertEqual(onlineCard.fullDate, ChatUI.L.chat.dateScheduledUntilOnline)
+            XCTAssertEqual(onlineCard.fullDate, translate(key: "Chat.Date.ScheduledUntilOnline", []))
 
             let voice = localTestFile(1, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
             let doc = localTestFile(2, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
