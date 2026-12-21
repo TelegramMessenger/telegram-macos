@@ -71,25 +71,53 @@ public struct EditorAppearance: Equatable {
         self.buttonSuccess = buttonSuccess
     }
 
+    var buttonPaletteOverrides: EditorButtonPaletteOverrides {
+        var overrides: EditorButtonPaletteOverrides = []
+        if buttonNeutralLabel != nil { overrides.insert(.neutralLabel) }
+        if buttonNeutralBlockFill != nil { overrides.insert(.neutralBlockFill) }
+        if buttonNeutralBlockLabel != nil { overrides.insert(.neutralBlockLabel) }
+        if buttonPrimaryFill != nil { overrides.insert(.primaryFill) }
+        if buttonPrimaryLabel != nil { overrides.insert(.primaryLabel) }
+        return overrides
+    }
+
+    func resolvedButtonStyle(color: ButtonColor?, isDisabled: Bool, isLink: Bool = false,
+                             isBlockPill: Bool = false) -> EditorButtonStyle {
+        EditorButtonStyleResolver.resolve(
+            color: color,
+            isDisabled: isDisabled,
+            isLink: isLink,
+            isBlockPill: isBlockPill,
+            overrides: buttonPaletteOverrides
+        )
+    }
+
     func resolvedButtonColors(color: ButtonColor?, isDisabled: Bool, isLink: Bool = false,
                               isBlockPill: Bool = false) -> (fill: NSColor, label: NSColor) {
-        let colors: (fill: NSColor, label: NSColor)
-        if isLink {
-            colors = (.clear, linkColor)
-        } else {
-            switch color {
-            case .none:
-                colors = isBlockPill ? (buttonNeutralBlockFill ?? buttonNeutralFill, buttonNeutralBlockLabel ?? defaultForeground)
-                                     : (buttonNeutralFill, buttonNeutralLabel ?? linkColor)
-            case .primary:
-                colors = (buttonPrimaryFill ?? linkColor, buttonPrimaryLabel ?? .white)
-            case .danger:
-                colors = (buttonDanger.withAlphaComponent(0.15), buttonDanger)
-            case .success:
-                colors = (buttonSuccess.withAlphaComponent(0.15), buttonSuccess)
-            }
+        let style = resolvedButtonStyle(color: color, isDisabled: isDisabled, isLink: isLink, isBlockPill: isBlockPill)
+        return (resolveColor(style.fill), resolveColor(style.label))
+    }
+
+    private func resolveColor(_ value: EditorButtonColorValue) -> NSColor {
+        let base: NSColor
+        switch value.role {
+        case .clear: base = .clear
+        case .white: base = .white
+        case .link: base = linkColor
+        case .defaultForeground: base = defaultForeground
+        case .buttonNeutralFill: base = buttonNeutralFill
+        case .buttonNeutralLabel: base = buttonNeutralLabel ?? linkColor
+        case .buttonNeutralBlockFill: base = buttonNeutralBlockFill ?? buttonNeutralFill
+        case .buttonNeutralBlockLabel: base = buttonNeutralBlockLabel ?? defaultForeground
+        case .buttonPrimaryFill: base = buttonPrimaryFill ?? linkColor
+        case .buttonPrimaryLabel: base = buttonPrimaryLabel ?? .white
+        case .buttonDanger: base = buttonDanger
+        case .buttonSuccess: base = buttonSuccess
         }
-        return isDisabled ? (colors.fill, colors.label.withAlphaComponent(0.4)) : colors
+        if let alpha = value.alpha {
+            return base.withAlphaComponent(alpha)
+        }
+        return base
     }
 
     public static let `default` = EditorAppearance()
