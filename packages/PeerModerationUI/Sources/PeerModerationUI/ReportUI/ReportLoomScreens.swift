@@ -37,6 +37,8 @@ public enum ReportLoomScreens {
                 }
             )
         }
-        LoomScreenRegistry.register("report.complicated", bundle: .module)
+        LoomScreenRegistry.register("report.complicated", bundle: .module) { context, arguments in
+            arguments.native("report").map { complicatedReportRequests(context: context, report: $0) }
+        }
     }
 }
