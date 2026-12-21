@@ -8,26 +8,26 @@ S covers a focused change, M spans a few related types and L needs integration a
 
 | ID | Title | Area | Size | Status | Issue |
 | --- | --- | --- | --- | --- | --- |
-| 01 | [Parse color literals without NSColor](#task-01) | Theme colors | S | open | TBD |
-| 02 | [Make chat span recoloring preserve portable text data](#task-02) | Chat text | M | open | TBD |
-| 03 | [Resolve Instant Page font traits independently of the system font](#task-03) | Instant Page | M | open | TBD |
-| 04 | [Choose rich editor button styles without native colors](#task-04) | Rich text editor | S | open | TBD |
-| 05 | [Make Settings search key routing testable without a field editor](#task-05) | Settings | S | open | TBD |
-| 06 | [Drive push-to-talk with normalized key transitions](#task-06) | Group calls | M | open | TBD |
-| 07 | [Separate floating assistant placement from window operations](#task-07) | Assistant window | M | open | TBD |
-| 08 | [Compute capture exclusion regions independently of NSWindow](#task-08) | Screen capture | M | open | TBD |
-| 09 | [Defer notification image conversion until platform delivery](#task-09) | Notifications | M | open | TBD |
-| 10 | [Compute QR module geometry without a drawing context](#task-10) | QR codes | M | open | TBD |
-| 11 | [Describe gift background layers independently of CoreGraphics](#task-11) | Gifts | M | open | TBD |
-| 12 | [Make image editor blur selection independent of CGImage](#task-12) | Image editor | M | open | TBD |
-| 13 | [Calculate video scrubber timestamps without CoreMedia](#task-13) | Video editor | S | open | TBD |
-| 14 | [Make avatar export frame selection portable](#task-14) | Avatar editor | S | open | TBD |
-| 15 | [Describe incoming call video planes independently of Metal](#task-15) | Call video | L | open | TBD |
-| 16 | [Separate confirmation particle simulation from Metal encoding](#task-16) | Animation | M | open | TBD |
-| 17 | [Make audio decode request accounting independent of XPC](#task-17) | Audio decoding | L | open | TBD |
-| 18 | [Test Loom compiler reconnection without a running XPC service](#task-18) | Loom compiler | L | open | TBD |
-| 19 | [Normalize native field edits for Loom input policy](#task-19) | Text input | M | open | TBD |
-| 20 | [Model phone sign-in editing without NSTextView](#task-20) | Sign-in | M | open | TBD |
+| 01 | [Parse color literals without NSColor](#task-01) | Theme colors | S | open | [#623](https://github.com/TelegramMessenger/telegram-macos/issues/623) |
+| 02 | [Make chat span recoloring preserve portable text data](#task-02) | Chat text | M | open | [#624](https://github.com/TelegramMessenger/telegram-macos/issues/624) |
+| 03 | [Resolve Instant Page font traits independently of the system font](#task-03) | Instant Page | M | open | [#625](https://github.com/TelegramMessenger/telegram-macos/issues/625) |
+| 04 | [Choose rich editor button styles without native colors](#task-04) | Rich text editor | S | open | [#626](https://github.com/TelegramMessenger/telegram-macos/issues/626) |
+| 05 | [Make Settings search key routing testable without a field editor](#task-05) | Settings | S | open | [#627](https://github.com/TelegramMessenger/telegram-macos/issues/627) |
+| 06 | [Drive push-to-talk with normalized key transitions](#task-06) | Group calls | M | open | [#628](https://github.com/TelegramMessenger/telegram-macos/issues/628) |
+| 07 | [Separate floating assistant placement from window operations](#task-07) | Assistant window | M | open | [#629](https://github.com/TelegramMessenger/telegram-macos/issues/629) |
+| 08 | [Compute capture exclusion regions independently of NSWindow](#task-08) | Screen capture | M | open | [#630](https://github.com/TelegramMessenger/telegram-macos/issues/630) |
+| 09 | [Defer notification image conversion until platform delivery](#task-09) | Notifications | M | open | [#631](https://github.com/TelegramMessenger/telegram-macos/issues/631) |
+| 10 | [Compute QR module geometry without a drawing context](#task-10) | QR codes | M | open | [#632](https://github.com/TelegramMessenger/telegram-macos/issues/632) |
+| 11 | [Describe gift background layers independently of CoreGraphics](#task-11) | Gifts | M | open | [#633](https://github.com/TelegramMessenger/telegram-macos/issues/633) |
+| 12 | [Make image editor blur selection independent of CGImage](#task-12) | Image editor | M | open | [#634](https://github.com/TelegramMessenger/telegram-macos/issues/634) |
+| 13 | [Calculate video scrubber timestamps without CoreMedia](#task-13) | Video editor | S | open | [#635](https://github.com/TelegramMessenger/telegram-macos/issues/635) |
+| 14 | [Make avatar export frame selection portable](#task-14) | Avatar editor | S | open | [#636](https://github.com/TelegramMessenger/telegram-macos/issues/636) |
+| 15 | [Describe incoming call video planes independently of Metal](#task-15) | Call video | L | open | [#637](https://github.com/TelegramMessenger/telegram-macos/issues/637) |
+| 16 | [Separate confirmation particle simulation from Metal encoding](#task-16) | Animation | M | open | [#638](https://github.com/TelegramMessenger/telegram-macos/issues/638) |
+| 17 | [Make audio decode request accounting independent of XPC](#task-17) | Audio decoding | L | open | [#639](https://github.com/TelegramMessenger/telegram-macos/issues/639) |
+| 18 | [Test Loom compiler reconnection without a running XPC service](#task-18) | Loom compiler | L | open | [#640](https://github.com/TelegramMessenger/telegram-macos/issues/640) |
+| 19 | [Normalize native field edits for Loom input policy](#task-19) | Text input | M | open | [#641](https://github.com/TelegramMessenger/telegram-macos/issues/641) |
+| 20 | [Model phone sign-in editing without NSTextView](#task-20) | Sign-in | M | open | [#642](https://github.com/TelegramMessenger/telegram-macos/issues/642) |
 
 <a id="task-01"></a>
 
