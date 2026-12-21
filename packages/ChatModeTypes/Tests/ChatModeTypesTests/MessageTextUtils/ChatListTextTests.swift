@@ -18,17 +18,12 @@ final class ChatListTextTests: XCTestCase {
 
     func testPreviewStylesHonorUTF16OffsetsClippingAndEntityOrder() {
         var text = ChatListPreviewText("🎉abcdefgh")
-        let entities = [
-            MessageTextEntity(range: 0..<4, type: .Italic),
-            MessageTextEntity(range: 2..<6, type: .Code),
-            MessageTextEntity(range: 1..<5, type: .Strikethrough),
-            MessageTextEntity(range: 5..<7, type: .Italic),
-            MessageTextEntity(range: 7..<20, type: .Pre(language: nil)),
-            MessageTextEntity(range: 0..<8, type: .Bold),
-            MessageTextEntity(range: 0..<8, type: .Underline),
-            MessageTextEntity(range: 30..<40, type: .Italic)
-        ]
-        text.applyStyles(entities, offset: 2)
+        text.applyStyles([
+            .init(range: 0..<4, type: .Italic), .init(range: 2..<6, type: .Code),
+            .init(range: 1..<5, type: .Strikethrough), .init(range: 5..<7, type: .Italic),
+            .init(range: 7..<20, type: .Pre(language: nil)), .init(range: 0..<8, type: .Bold),
+            .init(range: 0..<8, type: .Underline), .init(range: 30..<40, type: .Italic)
+        ], offset: 2)
         XCTAssertEqual(text.text, "🎉abcdefgh")
         for index in 0..<text.length {
             let found = styles(text, at: index)
@@ -40,11 +35,11 @@ final class ChatListTextTests: XCTestCase {
     }
 
     func testFormattedDatesHandleOutOfOrderShrinkingEmptyAndOverlappingRanges() {
+        func date(_ range: Range<Int>, earlier: Bool = false) -> MessageTextEntity {
+            .init(range: range, type: .FormattedDate(format: .relative, date: earlier ? 1_600_000_000 : 1_700_000_000))
+        }
         var shrinking = ChatListPreviewText("0123456789012345678901234567890123456789 end 99999")
-        shrinking.applyDates([
-            MessageTextEntity(range: 45..<50, type: .FormattedDate(format: .relative, date: 1_700_000_000)),
-            MessageTextEntity(range: 0..<40, type: .FormattedDate(format: .relative, date: 1_600_000_000))
-        ], offset: 0)
+        shrinking.applyDates([date(45..<50), date(0..<40, earlier: true)], offset: 0)
         XCTAssertTrue(shrinking.text.contains(" end "))
         XCTAssertFalse(shrinking.text.contains("0123456789"))
         XCTAssertFalse(shrinking.text.contains("99999"))
@@ -52,10 +47,7 @@ final class ChatListTextTests: XCTestCase {
 
         var ooo = ChatListPreviewText("Team\r", style: .peer)
         ooo.append(ChatListPreviewText("A 11111 and B 22222 end"))
-        ooo.applyDates([
-            MessageTextEntity(range: 14..<19, type: .FormattedDate(format: .relative, date: 1_700_000_000)),
-            MessageTextEntity(range: 2..<7, type: .FormattedDate(format: .relative, date: 1_600_000_000))
-        ], offset: "Team\r".utf16.count)
+        ooo.applyDates([date(14..<19), date(2..<7, earlier: true)], offset: "Team\r".utf16.count)
         XCTAssertTrue(ooo.text.hasPrefix("Team\rA "))
         XCTAssertTrue(ooo.text.contains(" and B "))
         XCTAssertTrue(ooo.text.hasSuffix(" end"))
@@ -64,19 +56,12 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(ooo.marks.first, ChatListPreviewText.Mark(location: 0, length: 5, style: .peer))
 
         var edge = ChatListPreviewText("Hello")
-        edge.applyDates([
-            MessageTextEntity(range: 0..<0, type: .FormattedDate(format: .relative, date: 1_700_000_000)),
-            MessageTextEntity(range: 5..<5, type: .FormattedDate(format: .relative, date: 1_700_000_000)),
-            MessageTextEntity(range: 10..<15, type: .FormattedDate(format: .relative, date: 1_700_000_000))
-        ], offset: 0)
+        edge.applyDates([date(0..<0), date(5..<5), date(10..<15)], offset: 0)
         XCTAssertEqual(edge.text, "Hello")
         XCTAssertTrue(edge.marks.isEmpty)
 
         var overlap = ChatListPreviewText("abcdef")
-        overlap.applyDates([
-            MessageTextEntity(range: 1..<4, type: .FormattedDate(format: .relative, date: 1_600_000_000)),
-            MessageTextEntity(range: 2..<5, type: .FormattedDate(format: .relative, date: 1_700_000_000))
-        ], offset: 0)
+        overlap.applyDates([date(1..<4, earlier: true), date(2..<5)], offset: 0)
         XCTAssertTrue(overlap.text.hasPrefix("ab"))
         XCTAssertTrue(overlap.text.hasSuffix("f"))
     }
@@ -86,9 +71,7 @@ final class ChatListTextTests: XCTestCase {
         text.mark(NSRange(location: 0, length: 5), .italic)
         text.applyDates([MessageTextEntity(range: 3..<8, type: .FormattedDate(format: nil, date: 1_700_000_000))], offset: 0)
         XCTAssertEqual(text.text, "at 12:00 now")
-        for index in 3..<8 {
-            XCTAssertTrue(styles(text, at: index).contains(.italic), "\(index)")
-        }
+        XCTAssertTrue((3..<8).allSatisfy { styles(text, at: $0).contains(.italic) })
         XCTAssertFalse(styles(text, at: 8).contains(.italic))
     }
 }

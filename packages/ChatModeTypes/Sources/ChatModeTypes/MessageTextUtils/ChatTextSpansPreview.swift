@@ -4,6 +4,7 @@ import InputView
 import LoomCore
 import LoomAppKit; import ColorEquality; import FoundationUtils
 import LoomUI
+import PreviewRanges
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
@@ -129,15 +130,9 @@ extension ChatTextSpans {
 
     public func deleting(_ removed: NSRange) -> ChatTextSpans {
         let text = string as NSString
-        let bounded = NSIntersectionRange(removed, NSRange(location: 0, length: text.length))
-        guard bounded.length > 0 else { return self }
-        func position(_ value: Int) -> Int {
-            value <= bounded.location ? value : max(bounded.location, value - bounded.length)
-        }
-        return remapped(to: text.replacingCharacters(in: bounded, with: "")) { range in
-            let lower = position(range.location)
-            let upper = position(NSMaxRange(range))
-            return upper > lower ? NSRange(location: lower, length: upper - lower) : nil
+        guard let range = Range(removed), let deletion = PreviewDeletion(range, utf16Count: text.length) else { return self }
+        return remapped(to: text.replacingCharacters(in: NSRange(deletion.removed), with: "")) { mark in
+            Range(mark).flatMap(deletion.remap).map { NSRange($0) }
         }
     }
 
