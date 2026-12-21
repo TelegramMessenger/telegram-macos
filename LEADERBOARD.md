@@ -38,8 +38,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@c1osed1](https://github.com/c1osed1) | 186 | Regular | 5 | 1 |
 | 5 | [@fondton](https://github.com/fondton) | 113 | Contributor | 6 | 0 |
 | 6 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
-| 7 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
-| 8 | [@null-nick](https://github.com/null-nick) | 50 | Contributor | 1 | 1 |
+| 7 | [@null-nick](https://github.com/null-nick) | 88 | Contributor | 2 | 1 |
+| 8 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 9 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |
 | 10 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
 | 11 | [@qobulovasror](https://github.com/qobulovasror) | 25 | Newcomer | 1 | 0 |
