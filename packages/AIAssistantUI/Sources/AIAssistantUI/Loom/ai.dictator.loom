@@ -96,7 +96,7 @@ InfoSheet(bottom: 19, ready: installer != nil, blocks: [
         let app = installer.app
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0, alignment: .center) {
-                VStack(spacing: 0) { Picture(name: "dictator:artwork").frame(width: 80, height: 80).accessibility(role: "none").id("artwork") }.padding(top: 21, bottom: 12)
+                VStack(spacing: 0) { RoundedPicture(name: "dictator:artwork", radius: 80 * 0.225).frame(width: 80, height: 80).accessibility(role: "none").id("artwork") }.padding(top: 21, bottom: 12)
                 VStack(spacing: 0, alignment: .center) {
                     Label(text: label("Dictator"), role: .heading).textAlign(.center)
                     if app == nil {

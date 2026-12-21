@@ -12,7 +12,6 @@ public enum DictatorReleaseLink {
 
 public enum DictatorArtwork {
     private static let lock = NSLock()
-    private static var cache: [String: CGImage] = [:]
     private static var lookup: (at: CFAbsoluteTime, url: URL?)?
 
     private static func installed() -> URL? {
@@ -31,35 +30,22 @@ public enum DictatorArtwork {
     }
 
     public static func icon(size: CGFloat, flipped: Bool = false) -> CGImage? {
-        let installed = installed()
-        let key = "\(installed?.path ?? "bundled")|\(size)|\(flipped)"
-        lock.lock()
-        let cached = cache[key]
-        lock.unlock()
-        if let cached {
-            return cached
-        }
         let iconSize = CGSize(width: 1024, height: 1024)
-        let installedIcon = installed.flatMap { Platform.current.workspace.iconImage(forFile: $0.path, pixelSize: iconSize) }.map { NSImage(cgImage: $0, size: iconSize) }
-        guard let source = installedIcon ?? NSImage(named: "DictatorAppIcon") else {
+        let source: CGImage?
+        if let installed = installed(), let image = Platform.current.workspace.iconImage(forFile: installed.path, pixelSize: iconSize) {
+            source = image
+        } else if let bundled = NSImage(named: "DictatorAppIcon") {
+            var rect = CGRect(origin: .zero, size: CGSize(width: size, height: size))
+            source = bundled.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        } else {
             return AIAssistantArtwork.badge(size: size, cornerRadius: size / 4)
         }
-        let composed = NSImage(size: NSMakeSize(size, size), flipped: false) { rect in
-            let radius = size * 0.225
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
-            let grow = size * (1024.0 / 824.0 - 1) / 2
-            source.draw(in: rect.insetBy(dx: -grow, dy: -grow), from: .zero, operation: .sourceOver, fraction: 1)
-            return true
+        guard let source else {
+            return AIAssistantArtwork.badge(size: size, cornerRadius: size / 4)
         }
-        let image = composed.precomposed(flipVertical: flipped)
-        lock.lock()
-        if cache.count > 8 {
-            cache.removeAll()
-        }
-        cache[key] = image
-        lock.unlock()
-        return image
+        return flipped ? NSImage(cgImage: source, size: CGSize(width: size, height: size)).precomposed(flipVertical: true) : source
     }
+
     static func images(fallback: LoomImageSource?) -> LoomImageSource {
         LoomChainedImageSource(.exact("dictator:artwork"), fallback: fallback, fallbackOptions: .always) { _, _, _, _, update in
             update(DictatorArtwork.icon(size: 80), false)
