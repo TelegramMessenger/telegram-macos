@@ -241,7 +241,7 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         }
         XCTAssertNil(none)
         XCTAssertEqual(refusedReservations.requests.count, 1)
-        XCTAssertGreaterThan(refusedReservations.requests[0].output, 0)
+        XCTAssertEqual(refusedReservations.requests[0].output, 0)
         XCTAssertEqual(refusedReservations.requests[0].bytes, acceptedReservations.requests[0].bytes)
         XCTAssertGreaterThanOrEqual(acceptedReservations.requests.count, 2)
         XCTAssertLessThanOrEqual(refused.bytes, accepted.bytes)
@@ -271,6 +271,7 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         let software = try XCTUnwrap(reservations.requests.map(\.bytes).max())
         let last = try XCTUnwrap(reservations.requests.last)
         XCTAssertGreaterThan(last.output, 0)
+        XCTAssertTrue(reservations.requests.dropLast().allSatisfy { $0.output == 0 })
         if softwareFrames == 0 {
             XCTAssertEqual(last.bytes, pixels * 4 + Int64(2 * mebibyte))
             XCTAssertLessThan(last.bytes, software)
@@ -289,5 +290,6 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         MDDecoderClose(decoder)
         let values = Set(reservations.requests.map(\.bytes))
         XCTAssertEqual(values.count, 1)
+        XCTAssertGreaterThan(try XCTUnwrap(reservations.requests.last).output, 0)
     }
 }

@@ -461,7 +461,7 @@ static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardwar
     MDWorkingEstimate estimate = working_estimate(decoder, stream);
     decoder->workingHardware = false;
     bool professional = decodes_professionally(decoder, stream);
-    if (decoder->reserveWorking && !reserve_working(decoder, professional ? estimate.hardware : estimate.software, estimate.output)) return false;
+    if (decoder->reserveWorking && !reserve_working(decoder, professional ? estimate.hardware : estimate.software, 0)) return false;
     const AVCodec *codec = select_decoder(stream->codecpar->codec_id, hardware, av1HardwareSupported);
     for (int attempt = 0; codec && attempt < 2; attempt++) {
         bool requiresHardware = codec->id == AV_CODEC_ID_AV1 && strcmp(codec->name, "av1") == 0;
@@ -505,8 +505,16 @@ static bool open_stream_codec(MDDecoder *decoder, AVStream *stream, bool hardwar
             decoder->outputHeadroomBytes = estimate.output;
             const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(stream->codecpar->format);
             bool subsampled = !format || (format->log2_chroma_w > 0 && format->log2_chroma_h > 0);
-            if (decoder->reserveWorking && decoder->video && decoder->codec->hw_device_ctx && subsampled && estimate.hardware < estimate.software) {
-                decoder->workingHardware = reserve_working(decoder, estimate.hardware, estimate.output);
+            if (decoder->reserveWorking && decoder->video) {
+                decoder->workingHardware = decoder->codec->hw_device_ctx && subsampled && estimate.hardware < estimate.software;
+                int64_t working = decoder->workingHardware ? estimate.hardware : decoder->softwareWorkingBytes;
+                if (!reserve_working(decoder, working, estimate.output)) {
+                    enter_execution(decoder);
+                    close_professional(decoder);
+                    avcodec_free_context(&decoder->codec);
+                    leave_execution(decoder);
+                    return false;
+                }
             }
             return true;
         }
@@ -611,7 +619,7 @@ static MDDecoder *open_decoder(int fd, void *context, int64_t size, MDInputRead 
             if (stream->codecpar->codec_type != (video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO) || (stream->disposition & AV_DISPOSITION_ATTACHED_PIC)) continue;
             if (video && !valid_dimensions(stream->codecpar->width, stream->codecpar->height)) continue;
             MDWorkingEstimate estimate = working_estimate(decoder, stream);
-            if (!reserve_working(decoder, estimate.software, estimate.output)) goto failed;
+            if (!reserve_working(decoder, estimate.software, 0)) goto failed;
             break;
         }
     }
