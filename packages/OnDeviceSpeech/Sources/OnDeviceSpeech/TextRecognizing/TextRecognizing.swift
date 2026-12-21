@@ -7,7 +7,13 @@ import TelegramCore
 
 @available(macOS 10.15, *)
 public final class TextRecognizing {
-    
+    private static func coordinate(_ text: String) -> CGFloat {
+        Float(text).map(CGFloat.init) ?? 0
+    }
+    private static func point(_ point: Point) -> CGPoint {
+        CGPoint(x: point.x, y: point.y)
+    }
+
     public struct Point : Codable, Equatable {
         let _x: String
         let _y: String
@@ -15,20 +21,8 @@ public final class TextRecognizing {
             self._x = "\((point.x))"
             self._y = "\((point.y))"
         }
-        var x: CGFloat {
-            if let float = Float(_x) {
-                return CGFloat(float)
-            } else {
-                return 0
-            }
-        }
-        var y: CGFloat {
-            if let float = Float(_y) {
-                return CGFloat(float)
-            } else {
-                return 0
-            }
-        }
+        var x: CGFloat { TextRecognizing.coordinate(_x) }
+        var y: CGFloat { TextRecognizing.coordinate(_y) }
     }
     public struct Size : Codable, Equatable {
         let _width: String
@@ -37,20 +31,8 @@ public final class TextRecognizing {
             self._width = "\(size.width)"
             self._height = "\(size.height)"
         }
-        var width: CGFloat {
-            if let float = Float(_width) {
-                return CGFloat(float)
-            } else {
-                return 0
-            }
-        }
-        var height: CGFloat {
-            if let float = Float(_height) {
-                return CGFloat(float)
-            } else {
-                return 0
-            }
-        }
+        var width: CGFloat { TextRecognizing.coordinate(_width) }
+        var height: CGFloat { TextRecognizing.coordinate(_height) }
     }
     public struct Rect : Codable, Equatable {
         let origin: Point
@@ -94,18 +76,10 @@ public final class TextRecognizing {
             fileprivate let _bottomRight: Point
             fileprivate let _boundingBox: Rect
             
-            public var topLeft: CGPoint {
-                return CGPoint(x: _topLeft.x, y: _topLeft.y)
-            }
-            public var topRight: CGPoint {
-                return CGPoint(x: _topRight.x, y: _topRight.y)
-            }
-            public var bottomLeft: CGPoint {
-                return CGPoint(x: _bottomLeft.x, y: _bottomLeft.y)
-            }
-            public var bottomRight: CGPoint {
-                return CGPoint(x: _bottomRight.x, y: _bottomRight.y)
-            }
+            public var topLeft: CGPoint { TextRecognizing.point(_topLeft) }
+            public var topRight: CGPoint { TextRecognizing.point(_topRight) }
+            public var bottomLeft: CGPoint { TextRecognizing.point(_bottomLeft) }
+            public var bottomRight: CGPoint { TextRecognizing.point(_bottomRight) }
             public var boundingBox: CGRect {
                 let point = CGPoint(x: _boundingBox.origin.x, y: _boundingBox.origin.y)
                 let size = CGSize(width: _boundingBox.size.width, height: _boundingBox.size.height)
@@ -149,18 +123,10 @@ public final class TextRecognizing {
             fileprivate let _bottomLeft: Point
             fileprivate let _bottomRight: Point
 
-            public var topLeft: CGPoint {
-                return CGPoint(x: _topLeft.x, y: _topLeft.y)
-            }
-            public var topRight: CGPoint {
-                return CGPoint(x: _topRight.x, y: _topRight.y)
-            }
-            public var bottomLeft: CGPoint {
-                return CGPoint(x: _bottomLeft.x, y: _bottomLeft.y)
-            }
-            public var bottomRight: CGPoint {
-                return CGPoint(x: _bottomRight.x, y: _bottomRight.y)
-            }
+            public var topLeft: CGPoint { TextRecognizing.point(_topLeft) }
+            public var topRight: CGPoint { TextRecognizing.point(_topRight) }
+            public var bottomLeft: CGPoint { TextRecognizing.point(_bottomLeft) }
+            public var bottomRight: CGPoint { TextRecognizing.point(_bottomRight) }
 
             init(payload: String, topLeft: CGPoint, topRight: CGPoint, bottomLeft: CGPoint, bottomRight: CGPoint) {
                 self.payload = payload

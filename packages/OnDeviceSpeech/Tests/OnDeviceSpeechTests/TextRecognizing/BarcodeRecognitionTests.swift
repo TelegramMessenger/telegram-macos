@@ -76,14 +76,11 @@ final class BarcodeRecognitionTests: XCTestCase {
         guard let barcode = result.barcodes.first else {
             return
         }
-        XCTAssertEqual(barcode.payload, "https://t.me/telegram")
-        XCTAssertEqual(barcode.link, "https://t.me/telegram")
+        XCTAssertEqual(barcode.payload, "https://t.me/telegram"); XCTAssertEqual(barcode.link, "https://t.me/telegram")
 
         let xs = [barcode.topLeft.x, barcode.topRight.x, barcode.bottomLeft.x, barcode.bottomRight.x].map { $0 * size.width }
         let ys = [barcode.topLeft.y, barcode.topRight.y, barcode.bottomLeft.y, barcode.bottomRight.y].map { $0 * size.height }
-        XCTAssertEqual((xs.min()! + xs.max()!) / 2, 900, accuracy: 12)
-        XCTAssertEqual((ys.min()! + ys.max()!) / 2, 300, accuracy: 12)
-        XCTAssertEqual(xs.max()! - xs.min()!, 240, accuracy: 24)
+        XCTAssertEqual((xs.min()! + xs.max()!) / 2, 900, accuracy: 12); XCTAssertEqual((ys.min()! + ys.max()!) / 2, 300, accuracy: 12); XCTAssertEqual(xs.max()! - xs.min()!, 240, accuracy: 24)
     }
 
     func testFindsRotatedQRCode() {
@@ -117,14 +114,17 @@ final class BarcodeRecognitionTests: XCTestCase {
         func link(_ payload: String) -> String? {
             return TextRecognizing.Result.Barcode(payload: payload, topLeft: .zero, topRight: .zero, bottomLeft: .zero, bottomRight: .zero).link
         }
-        XCTAssertEqual(link("https://telegram.org/"), "https://telegram.org/")
-        XCTAssertEqual(link("  https://t.me/durov\n"), "https://t.me/durov")
-        XCTAssertEqual(link("tg://login?token=abc"), "tg://login?token=abc")
-        XCTAssertEqual(link("ton://transfer/EQ123"), "ton://transfer/EQ123")
+        XCTAssertEqual(link("https://telegram.org/"), "https://telegram.org/"); XCTAssertEqual(link("  https://t.me/durov\n"), "https://t.me/durov")
+        XCTAssertEqual(link("tg://login?token=abc"), "tg://login?token=abc"); XCTAssertEqual(link("ton://transfer/EQ123"), "ton://transfer/EQ123")
         XCTAssertTrue((["http://t.me/durov", "https://t.me/durov"] as [String?]).contains(link("t.me/durov")), "a bare domain becomes a web link with the scheme NSDataDetector picks")
-        XCTAssertNil(link("WIFI:S:Home;T:WPA;P:secret;;"))
-        XCTAssertNil(link("Hello, visit telegram.org today"))
-        XCTAssertNil(link("4006381333931"))
-        XCTAssertNil(link("javascript:alert(1)"))
+        XCTAssertNil(link("WIFI:S:Home;T:WPA;P:secret;;")); XCTAssertNil(link("Hello, visit telegram.org today")); XCTAssertNil(link("4006381333931")); XCTAssertNil(link("javascript:alert(1)"))
+    }
+
+    func testStoredCoordinatesKeepFloatPrecisionAndRejectInvalidText() throws {
+        let point = try JSONDecoder().decode(TextRecognizing.Point.self, from: Data(#"{"_x":"1.25","_y":"nope"}"#.utf8))
+        XCTAssertEqual(point.x, CGFloat(Float("1.25")!)); XCTAssertEqual(point.y, 0)
+        let barcode = TextRecognizing.Result.Barcode(payload: "https://t.me/telegram", topLeft: CGPoint(x: 0.25, y: 0.5), topRight: CGPoint(x: 1.5, y: 0.5), bottomLeft: CGPoint(x: 0.25, y: 1.75), bottomRight: CGPoint(x: 1.5, y: 1.75))
+        let decoded = try JSONDecoder().decode(TextRecognizing.Result.Barcode.self, from: JSONEncoder().encode(barcode))
+        XCTAssertEqual(decoded.topLeft, barcode.topLeft); XCTAssertEqual(decoded.bottomRight, barcode.bottomRight); XCTAssertEqual(decoded.payload, barcode.payload)
     }
 }
