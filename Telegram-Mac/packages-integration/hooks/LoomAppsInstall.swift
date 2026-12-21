@@ -1,8 +1,10 @@
 #if !APP_STORE
 import AppKit
 import HiddenChats
+import InputDataUI
 import LoomAppsBridge
 import LoomAppsCore
+import LoomCore
 import LoomTelegramAPI
 import TelegramCoreBackend
 import Postbox
@@ -190,12 +192,8 @@ enum TelegramLoomApps {
         guard let manager else { return }
         manager.run(id) { result in
             updateMenu()
-            guard case let .failure(error) = result, error.code != "denied" else { return }
-            let title = (try? manager.store.manifest(id).title) ?? id
-            let alert = NSAlert()
-            alert.messageText = L.loomApps.runFailed(title, error.message)
-            alert.addButton(withTitle: L.modal.ok)
-            present(alert) { _ in }
+            guard let notice = LoomAppsFailureNotice.forLaunch(id: id, result: result, manifestTitle: { try? manager.store.manifest($0).title }) else { return }
+            presentFailure(notice)
         }
     }
 
@@ -206,11 +204,21 @@ enum TelegramLoomApps {
             updateMenu()
             run(manifest.id)
         } catch {
-            let alert = NSAlert()
-            alert.messageText = L.loomApps.runFailed(LoomAppsDemo.chatsGlanceID, error.localizedDescription)
-            alert.addButton(withTitle: L.modal.ok)
-            present(alert) { _ in }
+            presentFailure(LoomAppsFailureNotice.forDemoInstall(error))
         }
+    }
+
+    private static func presentFailure(_ notice: LoomAppsFailureNotice) {
+        guard let context else { return }
+        if LoomScreenRegistry.entry("alerts.loom_app_error") == nil { InputDataLoomScreens.register() }
+        Platform.current.application.activate(ignoringOtherApps: true)
+        context.window.makeKeyAndOrderFront(nil)
+        _ = LoomScreens.present(
+            "alerts.loom_app_error",
+            context: context,
+            state: ["app": .string(notice.app), "error": .string(notice.error)],
+            style: .alert
+        )
     }
 
     fileprivate static func showFolder() {
