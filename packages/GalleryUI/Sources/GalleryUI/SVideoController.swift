@@ -8,7 +8,6 @@ import TelegramCore
 import SwiftSignalKit
 import Postbox
 import RangeSet
-import IOKit.pwr_mgt
 import LoomCore
 import MediaPlayerCore
 import TelegramMedia
@@ -119,7 +118,7 @@ public final class SVideoController: NSObject {
     private var adContext: AdMessagesHistoryContext?
     private let adStateDisposable = MetaDisposable()
     private let nextAdDisposable = MetaDisposable()
-    private var displayActivity: NSObjectProtocol?
+    private let displayAwake = PlatformDisplayAwake(reason: "Video Playing")
 
     private var videoFramePreview: MediaPlayerFramePreview? {
         if let existing = _videoFramePreview { return existing }
@@ -409,8 +408,7 @@ public final class SVideoController: NSObject {
         view.setCaptionSource(nil)
         if !pictureInPicture { deactivateMediaControls() }
         hideOnIdleDisposable.set(nil)
-        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
-        displayActivity = nil
+        displayAwake.hold(false)
         stopObservingCursorFocus()
         showCursorIfHidden()
         window?.removeAllHandlers(for: self)
@@ -500,10 +498,9 @@ public final class SVideoController: NSObject {
             let status = status.withUpdatedDuration(status.duration != 0 ? status.duration : duration)
             switch status.status {
             case .playing, .buffering(_, true):
-                if self?.displayActivity == nil { self?.displayActivity = ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Video Playing") }
+                self?.displayAwake.hold(true)
             case .paused, .buffering(_, false):
-                if let activity = self?.displayActivity { ProcessInfo.processInfo.endActivity(activity) }
-                self?.displayActivity = nil
+                self?.displayAwake.hold(false)
             }
             _ = statusValue.swap(status)
             self?.view.status = status
@@ -654,7 +651,6 @@ public final class SVideoController: NSObject {
         [statusDisposable, bufferingDisposable, hideOnIdleDisposable, hideControlsDisposable, mediaPlaybackStateDisposable, adStateDisposable, nextAdDisposable, partDisposable].forEach { $0.dispose() }
         frameStepDisposable?.dispose()
         scrubbingFrameDisposable?.dispose()
-        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
         stopObservingCursorFocus()
         showCursorIfHidden()
     }

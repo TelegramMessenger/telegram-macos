@@ -212,6 +212,7 @@ private final class HeadlessApplication: PlatformApplication, PlatformInput {
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { return .light }
+    func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
 
     var currentEvent: PlatformInputEvent? { nil }
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}

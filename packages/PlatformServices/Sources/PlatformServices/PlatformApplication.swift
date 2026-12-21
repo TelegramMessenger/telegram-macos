@@ -33,6 +33,7 @@ public protocol PlatformApplication: AnyObject {
     var dockBadgeLabel: String? { get set }
     @discardableResult func requestUserAttention(_ request: PlatformAttentionRequest) -> Int
     var effectiveAppearance: PlatformAppearance { get }
+    func keepDisplayAwake(reason: String) -> PlatformObservation?
 }
 
 public enum PlatformApplicationEvent: CaseIterable {

@@ -134,6 +134,11 @@ final class MacApplication: PlatformApplication, PlatformInput {
         return application.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
     }
 
+    func keepDisplayAwake(reason: String) -> PlatformObservation? {
+        let activity = ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: reason)
+        return PlatformBlockObservation { ProcessInfo.processInfo.endActivity(activity) }
+    }
+
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
         switch event {
         case .didBecomeActive: return NSApplication.didBecomeActiveNotification

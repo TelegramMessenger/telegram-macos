@@ -304,8 +304,7 @@ public final class PeerCallScreen: NSObject {
             } else if !isFullScreen {
                 self.screen.orderOut(nil)
             }
-            if let activity = self.displayActivity { ProcessInfo.processInfo.endActivity(activity) }
-            self.displayActivity = nil
+            self.displayAwake.hold(false)
             Analytics.shared.screens.hide(ObjectIdentifier(self))
 
             self.onCompletion?()
@@ -317,7 +316,7 @@ public final class PeerCallScreen: NSObject {
     
     public func show(source: CallWindowSource? = nil, animated: Bool = false) {
         
-        displayActivity = displayActivity ?? ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Phone Call")
+        displayAwake.hold(true)
 
         Analytics.shared.screens.show(ObjectIdentifier(self), screen: isConference ? AnalyticsScreen.callConferenceIncoming : AnalyticsScreen.callActive)
         
@@ -384,7 +383,7 @@ public final class PeerCallScreen: NSObject {
     }
     
     
-    private var displayActivity: NSObjectProtocol?
+    private let displayAwake = PlatformDisplayAwake(reason: "Phone Call")
     deinit {
         captionDisposable.dispose()
         if let occlusionObserver = self.occlusionObserver {
@@ -394,7 +393,6 @@ public final class PeerCallScreen: NSObject {
             NotificationCenter.default.removeObserver(resizeObserver)
         }
         actionsDisposable.dispose()
-        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
     }
 }
 

@@ -149,7 +149,7 @@ public final class GroupCallLoomSession: NSObject {
     private weak var originView: NSView?
     private let avatars: any LoomPeerAvatarSource
     private let imageSource: GroupCallImageSource
-    private var displayActivity: NSObjectProtocol?
+    private let displayAwake = PlatformDisplayAwake(reason: "Group Call")
     private var started = false
     private var stopped = false
 
@@ -471,8 +471,7 @@ public final class GroupCallLoomSession: NSObject {
         messageEmojiPicker = nil
         messageTexts.removeAll()
         pushToTalk = nil
-        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
-        displayActivity = nil
+        displayAwake.hold(false)
         window?.removeAllHandlers(for: self)
         NotificationCenter.default.removeObserver(self)
     }
@@ -661,7 +660,7 @@ public final class GroupCallLoomSession: NSObject {
         }
         disposable.set((facts |> deliverOnMainQueue).start(next: { [weak self] facts in
             guard let self else { return }
-            self.displayActivity = self.displayActivity ?? ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Group Call")
+            self.displayAwake.hold(true)
             self.avatars.update(facts.peers)
             self.updateMessageTexts(facts.messages)
             self.captions?.setSpeakers(Dictionary(facts.participants.compactMap { peer, value in
