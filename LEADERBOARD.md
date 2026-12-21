@@ -39,6 +39,6 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@almostpriyansh](https://github.com/almostpriyansh) | 96 | Contributor | 4 | 0 |
 | 6 | [@elaylama](https://github.com/elaylama) | 50 | Contributor | 2 | 0 |
 | 7 | [@null-nick](https://github.com/null-nick) | 50 | Contributor | 1 | 1 |
-| 8 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
-| 9 | [@c1osed1](https://github.com/c1osed1) | 35 | Newcomer | 2 | 0 |
-| 10 | [@vitalikgpt](https://github.com/vitalikgpt) | 25 | Newcomer | 1 | 0 |
+| 8 | [@vitalikgpt](https://github.com/vitalikgpt) | 40 | Newcomer | 2 | 0 |
+| 9 | [@TysikGG](https://github.com/TysikGG) | 38 | Newcomer | 1 | 0 |
+| 10 | [@c1osed1](https://github.com/c1osed1) | 35 | Newcomer | 2 | 0 |
