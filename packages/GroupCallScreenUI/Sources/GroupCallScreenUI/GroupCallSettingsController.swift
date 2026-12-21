@@ -64,10 +64,9 @@ public final class GroupCallSettingsInput {
         case "recordShortcut":
             let handler = KeyboardGlobalHandler(mode: .global)
             recorder = handler
-            handler.setKeyUpHandler(nil) { [weak self, weak handler, weak screen] result in
-                guard let self, let handler, recorder === handler else { return }
+            handler.setHandler(nil) { [weak self, weak handler, weak screen] change in
+                guard case let .ended(value, _) = change, let self, let handler, recorder === handler else { return }
                 recorder = nil
-                let value = PushToTalkValue(keyCodes: result.keyCodes, otherMouse: result.otherMouse, modifierFlags: result.modifierFlags, string: "")
                 recorded = value
                 _ = screen?.handle("shortcutRecorded", [pushToTalkKeyNames(value)])
             }

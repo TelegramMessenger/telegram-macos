@@ -1,6 +1,6 @@
 import PlatformMac
+import Carbon
 import Cocoa
-import TelegramContext
 import HotKey
 import SwiftSignalKit
 import LoomAppKit
@@ -8,11 +8,37 @@ import InAppSettings
 import Strings
 import TelegramCallsCore
 
+private extension NSEvent {
+    var isModifierPressed: Bool {
+        switch KeyboardKey(rawValue: keyCode) {
+        case .Shift, .RightShift: return modifierFlags.contains(.shift)
+        case .Control, .RightControl: return modifierFlags.contains(.control)
+        case .Option, .RightOption: return modifierFlags.contains(.option)
+        case .Command: return modifierFlags.contains(.command)
+        case .CapsLock: return modifierFlags.contains(.capsLock)
+        case .Function: return modifierFlags.contains(.function)
+        case nil where Int(keyCode) == kVK_RightCommand: return modifierFlags.contains(.command)
+        default: return true
+        }
+    }
+
+    var pushToTalkInput: PushToTalkInput? {
+        switch type {
+        case .keyDown: return .keyDown(keyCode, isRepeat: isARepeat)
+        case .keyUp: return .keyUp(keyCode)
+        case .otherMouseDown: return .mouseDown(buttonNumber)
+        case .otherMouseUp: return .mouseUp(buttonNumber)
+        case .flagsChanged: return .modifierChanged(.init(keyCode: keyCode, flag: modifierFlags.rawValue), isPressed: isModifierPressed)
+        default: return nil
+        }
+    }
+}
+
 final class GlobalKeyboardEventTap {
     static let shared = GlobalKeyboardEventTap()
 
     private let lock = NSLock()
-    private var subscribers: [Int: (NSEvent) -> Void] = [:]
+    private var subscribers: [Int: (PushToTalkInput) -> Void] = [:]
     private var nextSubscriber = 0
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -24,7 +50,7 @@ final class GlobalKeyboardEventTap {
         return subscribers.count
     }
 
-    func subscribe(_ process: @escaping (NSEvent) -> Void) -> Int? {
+    func subscribe(_ process: @escaping (PushToTalkInput) -> Void) -> Int? {
         lock.lock()
         defer { lock.unlock() }
         if eventTap == nil {
@@ -70,23 +96,22 @@ final class GlobalKeyboardEventTap {
     }
 
     func handle(type: CGEventType, event: CGEvent) {
+        lock.lock()
+        let eventTap = self.eventTap
+        let processes = subscribers.sorted { $0.key < $1.key }.map { $0.value }
+        lock.unlock()
+        let input: PushToTalkInput?
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            lock.lock()
-            let eventTap = self.eventTap
-            lock.unlock()
             if let eventTap {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
+            input = .interrupted
         default:
-            lock.lock()
-            let processes = subscribers.sorted { $0.key < $1.key }.map { $0.value }
-            lock.unlock()
-            if !processes.isEmpty, let event = NSEvent(cgEvent: event) {
-                for process in processes {
-                    process(event)
-                }
-            }
+            input = processes.isEmpty ? nil : NSEvent(cgEvent: event)?.pushToTalkInput
+        }
+        if let input {
+            processes.forEach { $0(input) }
         }
     }
 }
@@ -107,24 +132,12 @@ final class KeyboardGlobalHandler {
 
     static func requestPermission() { _ = checkPermission(prompt: true) }
 
-    private struct Handler {
-        let pushToTalkValue: PushToTalkValue?
-        let success: (Result) -> Void
-    }
-
-    struct Result {
-        let keyCodes: [UInt16]
-        let otherMouse: [Int]
-        let modifierFlags: [PushToTalkValue.ModifierFlag]
-        let eventType: NSEvent.EventTypeMask
-    }
-    
-
     private var monitors: [PlatformObservation?] = []
     private var observers: [NSObjectProtocol] = []
 
-    private var keyDownHandler: Handler?
-    private var keyUpHandler: Handler?
+    private var binding: PushToTalkValue?
+    private var handler: ((PushToTalkHold.Change) -> Void)?
+    private var hold = PushToTalkHold()
 
     private var globalSubscription: Int?
     
@@ -155,16 +168,16 @@ final class KeyboardGlobalHandler {
     }
     
     private func runListener(hasPermission: Bool) {
+        monitors = [.willSleep, .screensDidSleep, .sessionDidResignActive].map {
+            Platform.current.workspace.observe($0) { [weak self] in self?.releaseHeldInput() }
+        }
         if hasPermission {
-            globalSubscription = GlobalKeyboardEventTap.shared.subscribe { [weak self] event in
-                self?.process(event)
+            globalSubscription = GlobalKeyboardEventTap.shared.subscribe { [weak self] input in
+                self?.apply(input)
             }
         } else {
             monitors.append(Platform.current.input.monitorLocal(matching: [.keyUp, .keyDown, .flagsChanged, .otherMouseUp, .otherMouseDown], handler: { [weak self] event in
-                guard let `self` = self else {
-                    return event
-                }
-                self.process(event)
+                self?.process(event)
                 return event
             }))
             observers.append(NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main, using: { [weak self] _ in
@@ -185,119 +198,29 @@ final class KeyboardGlobalHandler {
         disposable.dispose()
     }
 
-    private var downStake: [NSEvent] = []
-    private var otherMouseDownStake: [NSEvent] = []
-    private var flagsStake: [NSEvent] = []
-    private var currentDownStake: [NSEvent] = []
-    private var currentOtherMouseDownStake: [NSEvent] = []
-    private var currentFlagsStake: [NSEvent] = []
-
-    var activeCount: Int {
-        currentDownStake.count + currentFlagsStake.count + currentOtherMouseDownStake.count
-    }
-
-    private func releasesHeldInput(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .keyUp: return currentDownStake.contains { $0.keyCode == event.keyCode }
-        case .otherMouseUp: return currentOtherMouseDownStake.contains { $0.buttonNumber == event.buttonNumber }
-        case .flagsChanged: return currentFlagsStake.contains { $0.keyCode == event.keyCode }
-        default: return false
-        }
-    }
-
     func releaseHeldInput() {
-        guard activeCount > 0 else { return }
-        currentDownStake.removeAll()
-        currentFlagsStake.removeAll()
-        currentOtherMouseDownStake.removeAll()
-        applyStake(false)
-        downStake.removeAll()
-        flagsStake.removeAll()
-        otherMouseDownStake.removeAll()
+        apply(.interrupted)
     }
 
-    @discardableResult func process(_ event: NSEvent) -> Bool {
-        if case let .local(window) = mode, window.window?.windowNumber != event.windowNumber, !releasesHeldInput(event) {
-            return false
+    func process(_ event: NSEvent) {
+        guard let input = event.pushToTalkInput else { return }
+        if case let .local(window) = mode {
+            apply(input, acceptsPresses: window.window?.windowNumber == event.windowNumber)
+        } else {
+            apply(input)
         }
-        let oldActiveCount = activeCount
-        switch event.type {
-        case .keyUp:
-            currentDownStake.removeAll { $0.keyCode == event.keyCode }
-        case .keyDown:
-            if !downStake.contains(where: { $0.keyCode == event.keyCode }) { downStake.append(event) }
-            if !currentDownStake.contains(where: { $0.keyCode == event.keyCode }) { currentDownStake.append(event) }
-        case .otherMouseDown:
-            if !otherMouseDownStake.contains(where: { $0.buttonNumber == event.buttonNumber }) { otherMouseDownStake.append(event) }
-            if !currentOtherMouseDownStake.contains(where: { $0.buttonNumber == event.buttonNumber }) { currentOtherMouseDownStake.append(event) }
-        case .otherMouseUp:
-            currentOtherMouseDownStake.removeAll { $0.buttonNumber == event.buttonNumber }
-        case .flagsChanged:
-            if !flagsStake.contains(where: { $0.keyCode == event.keyCode }) { flagsStake.append(event) }
-            if !currentFlagsStake.contains(where: { $0.keyCode == event.keyCode }) {
-                currentFlagsStake.append(event)
-            } else {
-                currentFlagsStake.removeAll { $0.keyCode == event.keyCode }
-            }
-        default:
-            break
-        }
-
-        let newActiveCount = activeCount
-        if oldActiveCount != newActiveCount {
-            applyStake(oldActiveCount < newActiveCount)
-        }
-        if activeCount == 0 {
-            downStake.removeAll()
-            flagsStake.removeAll()
-            otherMouseDownStake.removeAll()
-        }
-        return false
     }
 
-    private var isDownSent = false
-    private var isUpSent = false
-
-    private func applyStake(_ isDown: Bool) {
-        let result = Result(
-            keyCodes: downStake.map(\.keyCode),
-            otherMouse: otherMouseDownStake.map(\.buttonNumber),
-            modifierFlags: flagsStake.map { PushToTalkValue.ModifierFlag(keyCode: $0.keyCode, flag: $0.modifierFlags.rawValue) },
-            eventType: isDown ? .keyDown : .keyUp
-        )
-
-        let flags = currentFlagsStake.map { PushToTalkValue.ModifierFlag(keyCode: $0.keyCode, flag: $0.modifierFlags.rawValue) }
-        let keyCodes = currentDownStake.map(\.keyCode)
-        let otherMouses = currentOtherMouseDownStake.map(\.buttonNumber)
-        let matches: (PushToTalkValue) -> Bool = {
-            $0.keyCodes.allSatisfy(keyCodes.contains) && $0.otherMouse.allSatisfy(otherMouses.contains) && $0.modifierFlags.allSatisfy(flags.contains)
+    private func apply(_ input: PushToTalkInput, acceptsPresses: Bool = true) {
+        if let change = hold.apply(input, binding: binding, acceptsPresses: acceptsPresses) {
+            handler?(change)
         }
-
-        if isDown {
-            isUpSent = false
-            if let keyDown = keyDownHandler, keyDown.pushToTalkValue.map(matches) ?? true {
-                keyDown.success(result)
-                isDownSent = true
-            }
-        } else if let keyUp = keyUpHandler, (isDownSent || keyDownHandler == nil), !isUpSent,
-                  keyUp.pushToTalkValue.map({ !matches($0) }) ?? true {
-            keyUp.success(result)
-            isUpSent = true
-        }
-        if activeCount == 0 { isDownSent = false }
     }
 
-    func setKeyDownHandler(_ pushToTalkValue: PushToTalkValue?, success: @escaping (Result) -> Void) {
-        keyDownHandler = Handler(pushToTalkValue: pushToTalkValue, success: success)
-    }
-
-    func setKeyUpHandler(_ pushToTalkValue: PushToTalkValue?, success: @escaping (Result) -> Void) {
-        keyUpHandler = Handler(pushToTalkValue: pushToTalkValue, success: success)
-    }
-
-    func removeHandlers() {
-        keyDownHandler = nil
-        keyUpHandler = nil
+    func setHandler(_ binding: PushToTalkValue?, _ handler: ((PushToTalkHold.Change) -> Void)?) {
+        self.binding = binding
+        self.handler = handler
+        hold = PushToTalkHold()
     }
 }
 
@@ -309,47 +232,57 @@ final class PushToTalk {
     private let monitor: KeyboardGlobalHandler
     private let spaceMonitor: KeyboardGlobalHandler
     private let spaceEvent = PushToTalkValue(keyCodes: [KeyboardKey.Space.rawValue], otherMouse: [], modifierFlags: [], string: "⎵")
+    private var isSpeaking = false
 
-    init(sharedContext: any SharedAccountContextProtocol, window: Window) {
-        monitor = KeyboardGlobalHandler(mode: .global)
-        spaceMonitor = KeyboardGlobalHandler(mode: .local(WindowAttachment(window: window)))
-        disposable.set((voiceCallSettings(sharedContext.accountManager) |> deliverOnMainQueue).start(next: { [weak self] in
+    init(settings: Signal<VoiceCallSettings, NoError>, monitor: KeyboardGlobalHandler, spaceMonitor: KeyboardGlobalHandler) {
+        self.monitor = monitor
+        self.spaceMonitor = spaceMonitor
+        disposable.set((settings |> distinctUntilChanged(isEqual: { $0.mode == $1.mode && $0.pushToTalk == $1.pushToTalk }) |> deliverOnMainQueue).start(next: { [weak self] in
             self?.updateSettings($0)
         }))
     }
 
     private func configure(_ handler: KeyboardGlobalHandler, mode: VoiceChatInputMode, event: PushToTalkValue?) {
-        guard let event else { handler.removeHandlers(); return }
-        switch mode {
-        case .pushToTalk:
-            handler.setKeyDownHandler(event) { [weak self] in self?.proccess($0.eventType) }
-            handler.setKeyUpHandler(event) { [weak self] in self?.proccess($0.eventType) }
-        case .always:
-            handler.setKeyDownHandler(event) { _ in }
-            handler.setKeyUpHandler(event) { [weak self] _ in self?.update(.toggle) }
-        case .none:
-            handler.removeHandlers()
+        guard let event, mode != .none else { return handler.setHandler(nil, nil) }
+        handler.setHandler(event) { [weak self] change in
+            if mode == .pushToTalk {
+                self?.process(change)
+            } else if case .ended(_, isCancelled: false) = change {
+                self?.update(.toggle)
+            }
         }
     }
 
     private func updateSettings(_ settings: VoiceCallSettings) {
+        stopSpeaking()
         configure(monitor, mode: settings.mode, event: settings.pushToTalk)
         configure(spaceMonitor, mode: settings.pushToTalk == spaceEvent ? .none : settings.mode, event: spaceEvent)
     }
 
-    private func proccess(_ eventType: NSEvent.EventTypeMask) {
-        if eventType == .keyUp {
-            actionDisposable.set((Signal<NoValue, NoError>.complete() |> delay(0.15, queue: .mainQueue())).start(completed: { [weak self] in
-                self?.update(.waiting)
-            }))
-        } else if eventType == .keyDown {
+    private func process(_ change: PushToTalkHold.Change) {
+        switch change {
+        case .began:
             actionDisposable.set(nil)
+            isSpeaking = true
             update(.speaking)
+        case .ended(_, isCancelled: true):
+            stopSpeaking()
+        case .ended:
+            actionDisposable.set((Signal<NoValue, NoError>.complete() |> delay(0.15, queue: .mainQueue())).start(completed: { [weak self] in
+                self?.stopSpeaking()
+            }))
         }
+    }
+
+    private func stopSpeaking() {
+        guard isSpeaking else { return }
+        isSpeaking = false
+        update(.waiting)
     }
 
     deinit {
         actionDisposable.dispose()
         disposable.dispose()
+        stopSpeaking()
     }
 }
