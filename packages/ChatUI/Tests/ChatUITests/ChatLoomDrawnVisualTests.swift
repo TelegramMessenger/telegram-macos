@@ -160,6 +160,24 @@ final class ChatLoomDrawnVisualTests: XCTestCase {
         XCTAssertTrue(layers(emoji) === still)
     }
 
+    func testPortraitPlaybackKeepsTheSameTopEdgeAcrossLayerOrientations() throws {
+        let host = CALayer()
+        let surface = MediaPlayerSurface()
+        host.addSublayer(surface.layer)
+        surface.bounds = CGRect(x: 0, y: 0, width: 108, height: 192)
+        let video = try XCTUnwrap(surface.videoLayer)
+        for direction: Double in [1, -1] {
+            surface.setVideoGeometry(rotationAngle: direction * .pi / 2, aspect: 192.0 / 108)
+            for flipped in [false, true] {
+                host.isGeometryFlipped = flipped
+                surface.updateLayout()
+                let edge = CGPoint(x: direction > 0 ? 0 : 108, y: 96)
+                let point = video.convert(edge, to: surface.layer)
+                XCTAssertEqual(point.y, flipped ? 0 : 192, accuracy: 0.001)
+            }
+        }
+    }
+
     func testLayerOnlyPlayerSurfaceProtectsItsVideoLayer() throws {
         let surface = MediaPlayerSurface()
         surface.preventsCapture = true

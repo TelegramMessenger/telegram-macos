@@ -71,14 +71,20 @@ public final class MediaPlayerSurface {
         guard rotationAngle.isFinite, aspect.isFinite, aspect > 0.0 else {
             return
         }
-        if self.currentRotationAngle != rotationAngle || self.currentAspect != aspect {
-            self.currentRotationAngle = rotationAngle
-            self.currentAspect = aspect
-            var transform = CGAffineTransform(rotationAngle: CGFloat(rotationAngle))
-            if abs(sin(rotationAngle)) > 0.1 {
-                transform = transform.scaledBy(x: CGFloat(aspect), y: CGFloat(1.0 / aspect))
-            }
-            self.videoLayer?.setAffineTransform(transform)
+        self.currentRotationAngle = rotationAngle
+        self.currentAspect = aspect
+        self.updateVideoTransform()
+    }
+
+    private func updateVideoTransform() {
+        guard let videoLayer else { return }
+        let angle = videoLayer.contentsAreFlipped() ? currentRotationAngle : -currentRotationAngle
+        var transform = CGAffineTransform(rotationAngle: CGFloat(angle))
+        if abs(sin(angle)) > 0.1 {
+            transform = transform.scaledBy(x: CGFloat(currentAspect), y: CGFloat(1.0 / currentAspect))
+        }
+        if videoLayer.affineTransform() != transform {
+            videoLayer.setAffineTransform(transform)
         }
     }
 
@@ -144,6 +150,9 @@ public final class MediaPlayerSurface {
         }
         videoLayer.videoGravity = .resize
         self.videoLayer = videoLayer
+        clipLayer.didEnterHierarchy = { [weak self] in
+            self?.updateVideoTransform()
+        }
         clipLayer.addSublayer(videoLayer)
         self.updateLayout()
         self.updateState()
@@ -437,6 +446,7 @@ public final class MediaPlayerSurface {
         if let videoLayer = self.videoLayer {
             videoLayer.position = CGPoint(x: fittedRect.midX, y: fittedRect.midY)
             videoLayer.bounds = CGRect(origin: CGPoint(), size: fittedRect.size)
+            self.updateVideoTransform()
         }
     }
 
