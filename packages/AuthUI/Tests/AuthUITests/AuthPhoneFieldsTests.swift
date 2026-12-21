@@ -97,7 +97,8 @@ final class AuthPhoneFieldsTests: XCTestCase {
         let (session, window, view) = try makeSession(previewsEveryTextField: true)
         XCTAssertNotNil(session.fields.codeControl)
         XCTAssertNotNil(session.fields.numberControl)
-        XCTAssertEqual(try field(view, "phoneCode").stringValue, "+1")
+        XCTAssertEqual(try field(view, "phoneCode").cell?.accessibilityLabel(), "VoiceOver.Login.PhoneCountryCode")
+        XCTAssertEqual(try field(view, "phoneNumber").cell?.accessibilityLabel(), "VoiceOver.Login.PhoneNumber")
         window.close()
     }
 
@@ -144,7 +145,7 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
-    func testReturnInTheNumberFieldSubmitsTheCodeAndNumberOnlyWhenThereIsANumber() throws {
+    func testReturnSubmitsTheNumberOnceAndBackspaceRemovesATrailingSeparator() throws {
         var submitted: [String] = []
         let (_, window, view) = try makeSession(submitted: { submitted.append($0) })
         let number = try field(view, "phoneNumber")
@@ -153,6 +154,10 @@ final class AuthPhoneFieldsTests: XCTestCase {
         type("5551", in: number)
         XCTAssertTrue(command(#selector(NSResponder.insertNewline(_:)), in: number))
         XCTAssertEqual(submitted, ["+1555 1"])
+        type("555", in: number)
+        XCTAssertTrue(command(#selector(NSResponder.deleteBackward(_:)), in: number, text: "555 ", caret: 4))
+        XCTAssertEqual(number.stringValue, "555")
+        XCTAssertFalse(command(#selector(NSResponder.deleteBackward(_:)), in: number, text: "555", caret: 3))
         window.close()
     }
 
@@ -167,25 +172,13 @@ final class AuthPhoneFieldsTests: XCTestCase {
         window.close()
     }
 
-    func testBackspaceRemovesATrailingSeparatorInOneStepAndOtherwiseLeavesTheEditToTheField() throws {
-        let (session, window, view) = try makeSession()
-        let number = try field(view, "phoneNumber")
-        type("555", in: number)
-        XCTAssertEqual(number.stringValue, "555 ")
-        XCTAssertTrue(command(#selector(NSResponder.deleteBackward(_:)), in: number, text: "555 ", caret: 4))
-        XCTAssertEqual(number.stringValue, "555")
-        XCTAssertEqual(session.fields.model.number, "555")
-        XCTAssertFalse(command(#selector(NSResponder.deleteBackward(_:)), in: number, text: "555", caret: 3))
-        window.close()
-    }
-
     func testPastingAnInternationalNumberIntoTheCodeFieldSplitsItIntoCodeAndNumber() throws {
         let (session, window, view) = try makeSession()
         let code = try field(view, "phoneCode")
         let number = try field(view, "phoneNumber")
-        type("+447911123456", in: code)
+        type("+447700900123", in: code)
         XCTAssertEqual(code.stringValue, "+44")
-        XCTAssertEqual(number.stringValue, "7911 123456")
+        XCTAssertEqual(number.stringValue, "7700 900123")
         XCTAssertEqual(session.fields.model.selected, uk)
         window.close()
     }

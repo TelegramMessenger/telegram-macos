@@ -7,11 +7,21 @@ enum AuthPhoneField {
     case number
 }
 
+enum AuthPhoneInputEvent {
+    case edit(AuthPhoneField, text: String, caret: Int?)
+    case submit(AuthPhoneField)
+    case tab(AuthPhoneField)
+    case backspace(selection: NSRange)
+}
+
 struct AuthPhoneInputChange: Equatable {
     var focus: AuthPhoneField?
     var focusSelectsAll = false
     var numberCaret: Int?
     var reported: String?
+    var refreshes = true
+    var submits = false
+    var followsNativeEdit = false
 }
 
 public final class AuthPhoneInputModel {
@@ -90,6 +100,25 @@ public final class AuthPhoneInputModel {
         return codeEdited(code)
     }
 
+    func handle(_ event: AuthPhoneInputEvent, locked: Bool) -> AuthPhoneInputChange? {
+        switch event {
+        case let .edit(field, text, caret):
+            guard !locked else { return nil }
+            return field == .code ? codeEdited(text) : numberEdited(text, caret: caret)
+        case .submit(.number):
+            return AuthPhoneInputChange(numberCaret: number.utf16.count, refreshes: false, submits: !locked && !number.isEmpty)
+        case let .submit(field), let .tab(field):
+            return AuthPhoneInputChange(focus: field == .code ? .number : .code, focusSelectsAll: true, refreshes: false)
+        case let .backspace(selection):
+            if number.isEmpty {
+                return AuthPhoneInputChange(focus: .code, refreshes: false, followsNativeEdit: true)
+            }
+            guard !locked, selection == NSRange(location: number.utf16.count, length: 0), number.last == " " else { return nil }
+            number = String(number.dropLast())
+            return AuthPhoneInputChange(numberCaret: number.utf16.count)
+        }
+    }
+
     func codeEdited(_ text: String) -> AuthPhoneInputChange {
         hasChanges = true
         code = text
@@ -127,12 +156,6 @@ public final class AuthPhoneInputModel {
             change.numberCaret = Self.caret(in: formatted, matchingDigitsBefore: caret, of: text)
         }
         return change
-    }
-
-    func removeTrailingSeparator() -> Bool {
-        guard number.last == " " else { return false }
-        number = String(number.dropLast())
-        return true
     }
 
     var numberPattern: String? {
