@@ -663,9 +663,9 @@ final class EmojiesFlowTests: XCTestCase {
         func pill() -> ColorRef? {
             h.element("searchField")?.ancestor(.hstack)?.style.background
         }
-        func focus(_ focused: Bool, responder: Bool? = nil) throws {
+        func focus(_ focused: Bool) throws {
             let search = try XCTUnwrap(h.element("searchField"))
-            h.runtime.perform(action: try XCTUnwrap(search.style.onFocus), on: search, arguments: [.bool(focused), .bool(responder ?? focused), .bool(false)])
+            h.runtime.perform(action: try XCTUnwrap(search.style.onFocus), on: search, arguments: [.bool(focused), .bool(focused), .bool(false)])
             _ = h.runtime.flush()
             relayout()
         }
@@ -688,35 +688,22 @@ final class EmojiesFlowTests: XCTestCase {
 
         try focus(true)
         XCTAssertNil(h.element("cat.501"))
-        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(true)])
         let spanning = CGRect(x: 8, y: rest.minY, width: 334, height: 30)
         XCTAssertEqual(try field(), spanning)
         try focus(false)
-        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(false)])
         XCTAssertEqual(try field(), rest)
 
         try focus(true)
-        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(true)])
         type("h")
         XCTAssertNil(h.element("cat.501"))
         XCTAssertEqual(h.calls["ui.focus"]?.last, [.string("searchField")])
         try focus(true)
-        let focusCallsBeforeEmpty = h.calls["emojies.setSearchFocused"]?.count ?? 0
         type("")
-        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.count ?? 0, focusCallsBeforeEmpty)
         XCTAssertEqual(h.calls["ui.focus"]?.count, 2)
         try focus(true)
         XCTAssertEqual(try field(), spanning)
         try focus(false)
-        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(false)])
         XCTAssertEqual(try field(), rest)
-
-        let uiFocusBeforeRetry = h.calls["ui.focus"]?.count ?? 0
-        try focus(true, responder: false)
-        XCTAssertEqual(h.calls["emojies.setSearchFocused"]?.last, [.bool(true)])
-        XCTAssertEqual(h.calls["ui.focus"]?.count ?? 0, uiFocusBeforeRetry + 1)
-        XCTAssertEqual(h.calls["ui.focus"]?.last, [.string("searchField")])
-        try focus(false)
 
         h.handle("key", [.string("search")])
         try focus(true)
@@ -743,6 +730,69 @@ final class EmojiesFlowTests: XCTestCase {
         h.runtime.set("menuPanel", .bool(true))
         _ = h.runtime.flush()
         XCTAssertEqual(pill(), .token("pickerSearch"))
+    }
+
+    func testSearchFieldFocusHandsKeyStatusOnlyToPopupWindow() throws {
+        let h = try Harness()
+        h.push(["mode": .string("reactions"), "isTransparent": .bool(true)])
+        func focus(_ focused: Bool, responder: Bool? = nil) throws {
+            let search = try XCTUnwrap(h.element("searchField"))
+            h.runtime.perform(action: try XCTUnwrap(search.style.onFocus), on: search, arguments: [.bool(focused), .bool(responder ?? focused), .bool(false)])
+            _ = h.runtime.flush()
+        }
+        func type(_ text: String) {
+            h.handle("queryChanged", [.string(text)])
+        }
+        func keyCalls() -> [[Value]] {
+            h.calls["emojies.setSearchFocused"] ?? []
+        }
+
+        h.runtime.set("popupMaterial", .string("glass"))
+        _ = h.runtime.flush()
+
+        try focus(true)
+        XCTAssertEqual(keyCalls().last, [.bool(true)])
+        try focus(false)
+        XCTAssertEqual(keyCalls().last, [.bool(false)])
+
+        try focus(true)
+        XCTAssertEqual(keyCalls().last, [.bool(true)])
+        type("h")
+        try focus(true)
+        let beforeEmpty = keyCalls().count
+        type("")
+        XCTAssertEqual(keyCalls().count, beforeEmpty)
+        try focus(true)
+        XCTAssertEqual(keyCalls().last, [.bool(true)])
+        try focus(false)
+        XCTAssertEqual(keyCalls().last, [.bool(false)])
+
+        let uiFocusBeforeRetry = h.calls["ui.focus"]?.count ?? 0
+        try focus(true, responder: false)
+        XCTAssertEqual(keyCalls().last, [.bool(true)])
+        XCTAssertEqual(h.calls["ui.focus"]?.count ?? 0, uiFocusBeforeRetry + 1)
+        XCTAssertEqual(h.calls["ui.focus"]?.last, [.string("searchField")])
+        try focus(false)
+        XCTAssertEqual(keyCalls().last, [.bool(false)])
+
+        h.runtime.set("popupMaterial", .string(""))
+        _ = h.runtime.flush()
+        let embedded = keyCalls().count
+        try focus(true)
+        try focus(false)
+        XCTAssertEqual(keyCalls().count, embedded)
+        try focus(true)
+        h.handle("key", [.string("escape")])
+        XCTAssertEqual(keyCalls().count, embedded)
+
+        h.runtime.set("popupMaterial", .string("glass"))
+        _ = h.runtime.flush()
+        try focus(false)
+        try focus(true)
+        XCTAssertEqual(keyCalls().last, [.bool(true)])
+        h.handle("key", [.string("escape")])
+        XCTAssertEqual(keyCalls().last, [.bool(false)])
+        XCTAssertEqual(h.runtime.value(of: "searchFieldFocused"), .bool(false))
     }
 
     func testAppearanceAnimationPlaysOnRequest() throws {
