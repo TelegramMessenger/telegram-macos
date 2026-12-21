@@ -166,9 +166,9 @@ extension ChatTextSpans {
         }
         let base = faces ?? LoomCoreTextBackend.NativeFaces(bold: font, italic: font, boldItalic: font, mono: font)
         let inks = base.inks.merging([token: linkColor]) { _, new in new }
-        var result = ChatTextSpans(LoomParsedSpans(LoomRichText(string: string, runs: runs)), color: color, font: font,
-                                   faces: LoomCoreTextBackend.NativeFaces(bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, mono: base.mono,
-                                                                          inks: inks, named: base.named))
+        var result = self
+        result.spans = LoomParsedSpans(LoomRichText(string: string, runs: runs))
+        result.faces = .init(bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, mono: base.mono, inks: inks, named: base.named)
         var kept: [Link] = []
         for link in links {
             var pieces = [link.range]
@@ -184,9 +184,6 @@ extension ChatTextSpans {
         }
         kept += added.map { Link(range: $0.range, value: $0.value) }
         result.links = kept.sorted { $0.range.location < $1.range.location }
-        result.marks = marks
-        result.emojis = emojis
-        result.blockStyle = blockStyle
         return result
     }
 }
