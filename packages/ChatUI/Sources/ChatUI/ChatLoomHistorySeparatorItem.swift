@@ -90,7 +90,11 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
         self.interaction = interaction
         self.presentation = presentation
         switch entry {
-        case let .DateEntry(index, _, _, _): title = chatHistoryDateTitle(timestamp: index.timestamp, mode: interaction.mode)
+        case let .DateEntry(index, _, _, _):
+            title = chatDatePillDocument.value("title", [.record([
+                "timestamp": .int(Int(index.timestamp)), "now": .double(Date().timeIntervalSince1970),
+                "scheduled": .bool(interaction.mode == .scheduled), "language": .string(appAppearance.language.languageCode)
+            ])], slot: "output")?.asString ?? ""
         case let .topicSeparator(_, type, _, _): title = type.title
         default: preconditionFailure("Invalid history separator")
         }
