@@ -417,12 +417,12 @@ test "the own story view count opens the viewers for none or more than three vie
 }
 
 test "channel sharing controls exist only for a sharable story" {
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 0, "forwardCount": 0, "decimalSeparator": ".", "sharable": true, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 0, "forwardCount": 0, "sharable": true, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
     tap("channel.share")
     expectEvent("share")
     tap("channel.repost")
     expectEvent("repost")
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 0, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 0, "forwardCount": 0, "sharable": false, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
     expect(!element("channel.share").exists)
     expect(!element("channel.repost").exists)
 }
@@ -485,25 +485,25 @@ test "Seen avatars keep the legacy strip width and overlap by 14 points" {
 }
 
 test "channel reaction is a keyed slot whose replaced and cleared copies leave over 0.2 s" {
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "1", "media": "storyInput:reaction:1", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "1", "media": "storyInput:reaction:1", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
     expect(element("channel.likeLayer.1").exists)
     expect(state("likeLeaving") == [])
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "2", "media": "storyInput:reaction:2", "appear": true], "reactionAnimated": true, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "2", "media": "storyInput:reaction:2", "appear": true], "reactionAnimated": true, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
     expect(element("channel.likeLayer.1").exists && element("channel.likeLayer.2").exists)
     expect(state("likeLeaving")[0].exit == "shrink")
     advance(250)
     expect(!element("channel.likeLayer.1").exists && element("channel.likeLayer.2").exists)
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": false, "reaction": nil, "reactionAnimated": true, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "sharable": false, "hasOwnReaction": true, "hasReaction": false, "reaction": nil, "reactionAnimated": true, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
     expect(state("likeLeaving")[0].exit == "fade" && element("channel.likeLayer.2").exists)
     advance(250)
     expect(!element("channel.likeLayer.2").exists)
 }
 
 test "a reaction changed without animation leaves at once" {
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "3", "media": "storyInput:reaction:3", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "4", "media": "storyInput:reaction:4", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "3", "media": "storyInput:reaction:3", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "sharable": false, "hasOwnReaction": true, "hasReaction": true, "reaction": ["key": "4", "media": "storyInput:reaction:4", "appear": false], "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
     expect(!element("channel.likeLayer.3").exists && element("channel.likeLayer.4").exists)
-    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "decimalSeparator": ".", "sharable": false, "hasOwnReaction": true, "hasReaction": false, "reaction": nil, "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
+    handle("update", args: ["channel", ["hasStory": true, "seenCount": 5, "reactedCount": 1, "forwardCount": 0, "sharable": false, "hasOwnReaction": true, "hasReaction": false, "reaction": nil, "reactionAnimated": false, "wideInput": false, "emojiState": 0, "viewsIcon": ["name": "", "w": 16, "h": 16], "share": ["name": "", "w": 16, "h": 16], "repost": ["name": "", "w": 16, "h": 16]]])
     expect(!element("channel.likeLayer.4").exists && state("likeLeaving") == [])
 }
 
@@ -645,9 +645,24 @@ test "native composer waits for measured data in both input modes" {
 }
 
 test "switching channel stories replaces sharing permissions without hiding counts" {
-    handle("update", args: ["channel", ["hasStory": true, "sharable": true, "forwardCount": 7, "seenCount": 8, "decimalSeparator": "."]])
+    handle("update", args: ["channel", ["hasStory": true, "sharable": true, "forwardCount": 7, "seenCount": 8]])
     expect(state("bar").channel.sharable)
-    handle("update", args: ["channel", ["hasStory": true, "sharable": false, "forwardCount": 3, "seenCount": 8, "decimalSeparator": "."]])
+    handle("update", args: ["channel", ["hasStory": true, "sharable": false, "forwardCount": 3, "seenCount": 8]])
     expect(!state("bar").channel.sharable)
     expect(state("bar").channel.forwardCount == 3)
+}
+
+test "channel view, like and share counts use app locale separator with dot fallback" {
+    set(locale: nil)
+    handle("update", args: ["channel", ["hasStory": true, "sharable": true, "seenCount": 999, "reactedCount": 1000, "forwardCount": 1599, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0]])
+    expect(element("channel.views").text == "999")
+    expect(element("channel.likeCount").text == "1K")
+    expect(element("channel.shareCount").text == "1.5K")
+    set(locale: ["decimalSeparator": ","])
+    handle("update", args: ["channel", ["hasStory": true, "sharable": true, "seenCount": 1599, "reactedCount": 1000000, "forwardCount": 1599, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0]])
+    expect(element("channel.views").text == "1,5K")
+    expect(element("channel.likeCount").text == "1M")
+    expect(element("channel.shareCount").text == "1,5K")
+    set(locale: ["decimalSeparator": ""])
+    expect(element("channel.views").text == "1.5K")
 }

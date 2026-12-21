@@ -21,7 +21,7 @@ final class StoryInputBar {
     private(set) var arguments: StoryArguments?
     private(set) var story: StoryContentItem?
     private var published: Value?
-    private static let stats = LoomShape.builder(["hasStory", "seenCount", "reactedCount", "forwardCount", "decimalSeparator",
+    private static let stats = LoomShape.builder(["hasStory", "seenCount", "reactedCount", "forwardCount",
                                                   "sharable", "hasOwnReaction", "reaction", "reactionAnimated", "wideInput", "emojiState", "seen"])
     private var seenAvatars: (any LoomPeerAvatarSource)?
     private var seenPeerIds: [PeerId] = []
@@ -263,7 +263,7 @@ final class StoryInputBar {
     private func publishStats(_ state: StoryInteraction.State?) {
         let views = story?.storyItem.views
         publish(Self.stats.make(.bool(story != nil), views?.seenCount.loomValue ?? .null, views?.reactedCount.loomValue ?? .null,
-                                views?.forwardCount.loomValue ?? .null, .string(Locale.current.decimalSeparator ?? "."),
+                                views?.forwardCount.loomValue ?? .null,
                                 .bool(story?.sharable == true), .bool(story?.storyItem.myReaction != nil), reactionValue,
                                 .bool(reactionAnimated), .bool(state?.wideInput == true), .int(Int(state?.emojiState.rawValue ?? 0)),
                                 seenPeerIds.reversed().map { LoomPeerAvatars.name($0) }.loomValue))
