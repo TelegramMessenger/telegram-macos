@@ -319,8 +319,6 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
     public var chatInteraction:ChatInteraction
 
     let nextTransaction = Atomic<(() -> Void)?>(value: nil)
-    private var documentWarmth: DocumentCancellation?
-    private var contactWarmth: DocumentCancellation?
     var agentSendBypass = false
     var agentSend: (token: Int, disposable: MetaDisposable, glow: ChatAgentGlow?)?
     var agentSendToken = 0
@@ -410,9 +408,16 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
     var selectTextController:ChatSelectText!
 
     private let visibility = ValuePromise(true, ignoreRepeated: true)
-    private var imageDecodeConsumer: ImageDecodeConsumer?
-    var imageDecodeVisibilityObservers: [NSObjectProtocol] = []
-    var imageDecodeVisible = false
+    private let imageDecodeDemand = ChatImageDecodeDemand {
+        let images = ImageDecodeClient.shared.acquireVisibleConsumer()
+        let documents = DocumentClient.shared.keepWarm()
+        let contacts = DocumentClient.fast.keepWarm(prewarm: false)
+        return {
+            images.invalidate()
+            documents.cancel()
+            contacts.cancel()
+        }
+    }
 
     var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
     var urlPreviewQueryState: (String?, Disposable)?
@@ -2080,23 +2085,6 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
         setVisibleRefreshActive(active)
     }
 
-    func updateImageDecodeVisibility() {
-        if imageDecodeVisible, let window = self.window, window.isVisible, !window.isMiniaturized, window.occlusionState.contains(.visible), !Platform.current.application.isHidden {
-            if imageDecodeConsumer == nil {
-                imageDecodeConsumer = ImageDecodeClient.shared.acquireVisibleConsumer()
-            }
-            if documentWarmth == nil { documentWarmth = DocumentClient.shared.keepWarm() }
-            if contactWarmth == nil { contactWarmth = DocumentClient.fast.keepWarm(prewarm: false) }
-        } else {
-            imageDecodeConsumer?.invalidate()
-            imageDecodeConsumer = nil
-            documentWarmth?.cancel()
-            documentWarmth = nil
-            contactWarmth?.cancel()
-            contactWarmth = nil
-        }
-    }
-
     private func setVisibleRefreshActive(_ isActive: Bool) {
         reactionsMessageProcessingManager.setActive(isActive)
         factCheckProcessingManager.setActive(isActive)
@@ -2213,9 +2201,7 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
         if let floor = chatInteraction.hiddenChatsFloor {
             HiddenChatsContext.context(for: context.account).endMainSession(peerId: chatInteraction.peerId, floor: floor, now: context.timestamp)
         }
-        setImageDecodeVisible(false)
-        documentWarmth?.cancel()
-        contactWarmth?.cancel()
+        imageDecodeDemand.setVisible(false, in: nil)
         agentSend?.disposable.dispose()
         lockdownObservers.forEach { NotificationCenter.default.removeObserver($0) }
         cleanup()
@@ -2252,7 +2238,7 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
     }
 
     private func suspendChat() {
-        setImageDecodeVisible(false)
+        imageDecodeDemand.setVisible(false, in: nil)
         chatInteraction.mediaSendFlight?.cancel()
         cancelAlwaysUseAIRequest()
         chatInteraction.invalidateDeferredSendActions()
@@ -2327,7 +2313,7 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
         Platform.current.glass.endRecording()
         context.account.viewTracker.updateMessageCounterContextShown(context: ObjectIdentifier(self).hashValue, isShown: true)
         genericView.history.historyDidAppear()
-        setImageDecodeVisible(true)
+        imageDecodeDemand.setVisible(true, in: window)
         isAnalyticsVisible = true
         if !agentOpenReported, mode.customChatContents == nil, let peer = chatInteraction.peer, let observe = ChatAgentHooks.shared.observeInAccount {
             agentOpenReported = true
@@ -2390,7 +2376,7 @@ public final class ChatController<Context: AccountContextProtocol>: NSObject, Lo
     }
 
     private func prepareChat() {
-        setImageDecodeVisible(true)
+        imageDecodeDemand.setVisible(true, in: window)
         if self.mode == .history, self.chatInteraction.peerId.namespace == Namespaces.Peer.CloudChannel {
             NewsRecommendationVisit.enterChannel(in: self.context.window, visit: self.newsRecommendationVisit)
         }

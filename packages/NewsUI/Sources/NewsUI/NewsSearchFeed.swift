@@ -29,7 +29,7 @@ final class NewsSearchFeed {
         self.rows = NewsFeedRows(scope: 2, scrollId: "posts", keyOffset: (session % 128) << 17)
         self.surface = surface
         self.size = Atomic(value: surface.bounds.size)
-        self.readTracking = NewsReadTracking(context: context, service: arguments.service, surface: .search)
+        self.readTracking = NewsReadTracking(window: NewsWindowActivity(context.window), service: arguments.service, surface: .search)
         rows.share(avatars: avatars, images: images)
         rows.accountMedia = (context as? LoomUIContextProviding)?.loomMedia
         rows.republish = { [weak self] in

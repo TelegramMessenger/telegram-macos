@@ -65,6 +65,7 @@ final class NewsFeedModel {
     var lastClockNow: Int32 = 0
     var clockUpdated: ((Int32) -> Void)?
     var observers: [NSObjectProtocol] = []
+    let windowActivity: NewsWindowActivity
     var forYouReadTracking: NewsReadTracking?
     var addedReadTracking: NewsReadTracking?
     var arguments: NewsArguments?
@@ -88,6 +89,7 @@ final class NewsFeedModel {
 
     init(context: any AccountContextProtocol, service: any NewsFeedService) {
         self.context = context
+        windowActivity = NewsWindowActivity(context.window)
         feedService = service
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: NewsFeedRows.avatarFont)
         avatars.loadsPlaceholdersSynchronously = true
@@ -605,17 +607,10 @@ final class NewsFeedModel {
     func attach(atomicSize initialSize: Atomic<NSSize>, bottomInset: CGFloat, onContent: @escaping () -> Void) {
         isAttached = true
         self.onContent = onContent
-        forYouReadTracking = NewsReadTracking(context: context, service: feedService, surface: .feed)
-        addedReadTracking = NewsReadTracking(context: context, service: feedService, surface: .feed)
+        forYouReadTracking = NewsReadTracking(window: windowActivity, service: feedService, surface: .feed)
+        addedReadTracking = NewsReadTracking(window: windowActivity, service: feedService, surface: .feed)
         let center = NotificationCenter.default
-        let readNotifs: [(Notification.Name, AnyObject?)] = [
-            (Platform.current.application.notification(.didResignActive), nil),
-            (NSWindow.didResignKeyNotification, context.window),
-            (NSWindow.didBecomeKeyNotification, context.window),
-        ]
-        observers = readNotifs.map { name, object in
-            center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in self?.trackNewsReading() }
-        }
+        observers = [center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main) { [weak self] _ in self?.trackNewsReading() }]
         observers.append(center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: nil) { [weak self] _ in self?.stopShowingForYou() })
         observers.append(center.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
             guard let self, self.isShown else { return }
@@ -623,7 +618,7 @@ final class NewsFeedModel {
             self.refreshForYouOnOpen()
             self.trackAddedReading()
         })
-        observers.append(center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: context.window, queue: nil) { [weak self] _ in
+        windowActivity.observe(focus: { [weak self] in self?.trackNewsReading() }, occlusion: { [weak self] in
             self?.updateTimeTimer()
             self?.trackAddedReading()
         })

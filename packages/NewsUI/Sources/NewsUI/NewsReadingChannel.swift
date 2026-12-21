@@ -122,7 +122,7 @@ final class NewsReadingChannel {
     var tracker: NewsViewedTracker? {
         didSet {
             tracker?.isVisible = { [weak self] in
-                self?.view?.window?.occlusionState.contains(.visible) ?? false
+                self?.view?.window.map { Platform.current.application.windowState($0).isVisible } ?? false
             }
         }
     }
