@@ -4,7 +4,12 @@ Points reward how hard a task is and how good the work is, not how many lines it
 
 ## 🏆 Prize
 
-First place at the end of the season wins the collectible Telegram gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655). Maintainers announce the end of the season here and in the repository.
+At the end of the season:
+
+- **1st place** wins the collectible Telegram gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655).
+- **2nd to 5th place** each win a collectible **Bling Binky** gift.
+
+Maintainers announce the end of the season here and in the repository.
 
 ## How points work
 
