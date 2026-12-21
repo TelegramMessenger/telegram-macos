@@ -75,6 +75,10 @@ final class ShareExtensionFlowTests: XCTestCase {
         ])
     }
 
+    private func items(_ rows: [Value], children: Value = .record([:])) -> Value {
+        .record(["ready": .bool(true), "loading": .bool(false), "rows": .list(rows), "communityChildren": children])
+    }
+
     private final class StubState {
         var calls: [String] = []
         var accounts: Value = .record([
@@ -94,8 +98,8 @@ final class ShareExtensionFlowTests: XCTestCase {
             "defaultId": .int(-1),
         ])
         var pushFolders: ((Value) -> Void)?
-        var itemsProvider: ((String, Bool, Int, String, String, Bool) -> Value)?
-        var itemsQueries: [String] = []
+        var itemsProvider: (String, Int64, String) -> Value = { _, _, _ in .null }
+        var requests: [String] = []
     }
 
     private func makeScreen(_ stub: StubState) throws -> LoomRuntime {
@@ -109,54 +113,23 @@ final class ShareExtensionFlowTests: XCTestCase {
             update(stub.folders)
             return {}
         }
-        libraries.implementSource("shareExtension.items") { args, _, update in
-            let query = args[0].text
-            let focused = args[1].isTruthy
-            let folderId = args[2].asInt ?? 0
-            let destKind = args[3].text
-            let destPeerId = args[4].text
-            let destMono = args[5].isTruthy
-            stub.itemsQueries.append("\(query)|\(focused)|\(folderId)|\(destKind)|\(destPeerId)|\(destMono)")
-            if let value = stub.itemsProvider?(query, focused, folderId, destKind, destPeerId, destMono) {
-                update(value)
-            } else {
-                update(.record(["ready": .bool(true), "loading": .bool(false), "rows": .list([]), "communityChildren": .record([:])]))
-            }
+        libraries.bindSource("shareExtension.items") { (mode: String, id: Int64, query: String, emit: LoomEmit) in
+            stub.requests.append("\(mode) \(id) \(query)")
+            emit(stub.itemsProvider(mode, id, query))
             return {}
         }
-        libraries.implementAction("shareExtension.trackSearchSelection") { args, _ in
-            stub.calls.append("trackSearch \(args[0].text)")
-        }
-        libraries.implementAction("shareExtension.selectionChanged") { args, _ in
-            let ids = (args[0].asList ?? []).map(\.text).joined(separator: ",")
-            stub.calls.append("selectionChanged \(ids)")
-        }
-        libraries.implementAction("shareExtension.send") { args, _ in
-            let ids = (args[0].asList ?? []).map(\.text).joined(separator: ",")
-            var threads: [String] = []
-            if case let .record(fields) = args[1] {
-                for key in fields.keys.sorted() {
-                    let value = fields[key]?.text ?? ""
-                    if !value.isEmpty { threads.append("\(key)=\(value)") }
-                }
+        libraries.bindAction("shareExtension.trackSearchSelection") { (peerId: Int64, _: LoomCall) in stub.calls.append("trackSearch \(peerId)") }
+        for name in ["selectionChanged", "send"] {
+            libraries.bindAction("shareExtension." + name) { (peerIds: [Int64], threadIds: LoomRecord, _: LoomCall) in
+                let threads = threadIds.filter { !$0.value.text.isEmpty }.map { "\($0.key)=\($0.value.text)" }
+                stub.calls.append("\(name) \(peerIds.map(String.init).joined(separator: ",")) \(threads.joined(separator: ","))")
             }
-            stub.calls.append("send \(ids) \(threads.joined(separator: ","))")
         }
-        libraries.implementAction("shareExtension.cancel") { _, _ in
-            stub.calls.append("cancel")
+        for name in ["cancel", "scrollTop", "ready"] {
+            libraries.bindAction("shareExtension." + name) { (_: LoomCall) in stub.calls.append(name) }
         }
-        libraries.implementAction("shareExtension.switchAccount") { args, _ in
-            stub.calls.append("switchAccount \(args[0].text)")
-        }
-        libraries.implementAction("shareExtension.scrollTop") { _, _ in
-            stub.calls.append("scrollTop")
-        }
-        libraries.implementAction("shareExtension.clearSearchField") { args, _ in
-            stub.calls.append("clearSearchField \(args[0].isTruthy)")
-        }
-        libraries.implementAction("shareExtension.ready") { _, _ in
-            stub.calls.append("ready")
-        }
+        libraries.bindAction("shareExtension.switchAccount") { (id: String, _: LoomCall) in stub.calls.append("switchAccount \(id)") }
+        libraries.bindAction("shareExtension.clearSearchField") { (animated: Bool, _: LoomCall) in stub.calls.append("clearSearchField \(animated)") }
 
         let compiled = try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         let doc = try Document(data: compiled.encoded())
@@ -168,26 +141,14 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     func testInitialLoadFoldersSelectionAndSend() throws {
         let stub = StubState()
-        stub.itemsProvider = { _, _, folderId, _, _, _ in
-            if folderId == 2 {
-                return .record([
-                    "ready": .bool(true),
-                    "loading": .bool(false),
-                    "rows": .list([
-                        self.row(id: "peer:30", peerId: "30", title: "Work Group"),
-                    ]),
-                    "communityChildren": .record([:]),
-                ])
+        stub.itemsProvider = { _, id, _ in
+            if id == 2 {
+                return self.items([self.row(id: "peer:30", peerId: "30", title: "Work Group")])
             }
-            return .record([
-                "ready": .bool(true),
-                "loading": .bool(false),
-                "rows": .list([
-                    self.row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Saved Messages"),
-                    self.row(id: "peer:10", peerId: "10", title: "Alice"),
-                    self.row(id: "peer:20", peerId: "20", title: "Bob"),
-                ]),
-                "communityChildren": .record([:]),
+            return self.items([
+                self.row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Saved Messages"),
+                self.row(id: "peer:10", peerId: "10", title: "Alice"),
+                self.row(id: "peer:20", peerId: "20", title: "Bob"),
             ])
         }
 
@@ -207,13 +168,14 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         try tap(runtime, "peer:10")
         XCTAssertEqual(selectedPeerIds(runtime), ["10"])
-        XCTAssertTrue(stub.calls.contains("selectionChanged 10"))
+        XCTAssertTrue(stub.calls.contains("selectionChanged 10 "))
         XCTAssertEqual(try XCTUnwrap(find(runtime, "sendButton")).style.disabled, false)
 
         try tap(runtime, "tab.folders.1")
         XCTAssertEqual(runtime.value(of: "folderId"), .int(2))
         XCTAssertTrue(stub.calls.contains("scrollTop"))
         XCTAssertNotNil(find(runtime, "peer:30"))
+        XCTAssertEqual(stub.requests.last, "chats 2 ")
 
         stub.pushFolders?(.record([
             "ready": .bool(true),
@@ -230,11 +192,11 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(selectedPeerIds(runtime), ["10", "1"])
 
         try tap(runtime, "sendButton")
-        XCTAssertTrue(stub.calls.contains("send 10,1 "))
+        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("send ") }, ["send 10,1 "])
 
         stub.calls.removeAll()
         runtime.handle("returnPressed")
-        XCTAssertTrue(stub.calls.contains("send 10,1 "))
+        XCTAssertEqual(stub.calls, ["send 10,1 "])
 
         try tap(runtime, "peer:10")
         XCTAssertEqual(selectedPeerIds(runtime), ["1"])
@@ -242,44 +204,25 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     func testSearchFocusSectionsEmptyStateTrackSelectionAndEscape() throws {
         let stub = StubState()
-        stub.itemsProvider = { query, focused, _, _, _, _ in
-            if focused && query == "zzz" {
-                return .record(["ready": .bool(true), "loading": .bool(false), "rows": .list([]), "communityChildren": .record([:])])
+        stub.itemsProvider = { mode, _, query in
+            if query == "zzz" {
+                return self.items([])
             }
-            if focused && query.isEmpty {
-                return .record([
-                    "ready": .bool(true),
-                    "loading": .bool(false),
-                    "rows": .list([
-                        self.row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Saved Messages"),
-                        self.row(id: "section:recent", kind: "section", title: "RECENT", separator: false),
-                        self.row(id: "peer:55", peerId: "55", title: "Recent Friend"),
-                    ]),
-                    "communityChildren": .record([:]),
+            if mode == "search" && query.isEmpty {
+                return self.items([
+                    self.row(id: "peer:1", peerId: "1", avatar: "peerLook:saved", title: "Saved Messages"),
+                    self.row(id: "section:recent", kind: "section", title: "RECENT", separator: false),
+                    self.row(id: "peer:55", peerId: "55", title: "Recent Friend"),
                 ])
             }
-            if focused {
-                return .record([
-                    "ready": .bool(true),
-                    "loading": .bool(false),
-                    "rows": .list([
-                        self.row(id: "peer:77", peerId: "77", title: "Found Peer"),
-                    ]),
-                    "communityChildren": .record([:]),
-                ])
+            if mode == "search" {
+                return self.items([self.row(id: "peer:77", peerId: "77", title: "Found Peer")])
             }
-            return .record([
-                "ready": .bool(true),
-                "loading": .bool(false),
-                "rows": .list([
-                    self.row(id: "peer:10", peerId: "10", title: "Alice"),
-                ]),
-                "communityChildren": .record([:]),
-            ])
+            return self.items([self.row(id: "peer:10", peerId: "10", title: "Alice")])
         }
 
         let runtime = try makeScreen(stub)
-        XCTAssertNotNil(find(runtime, "tab.folders.0"))
+        try tap(runtime, "tab.folders.1")
 
         let search = try XCTUnwrap(find(runtime, "search"))
         runtime.perform(action: try XCTUnwrap(search.style.onFocus), on: search, arguments: [.bool(true), .bool(true), .bool(true)])
@@ -292,6 +235,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         runtime.writeBinding(search, .string("zzz"))
         realizeLists(runtime)
         XCTAssertNotNil(find(runtime, "empty"))
+        XCTAssertEqual(stub.requests.last, "search 2 zzz")
 
         runtime.writeBinding(search, .string("found"))
         realizeLists(runtime)
@@ -301,8 +245,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         runtime.handle("escapePressed")
         realizeLists(runtime)
-        XCTAssertEqual(runtime.value(of: "query"), .string(""))
-        XCTAssertEqual(runtime.value(of: "searchFocused"), .bool(false))
+        XCTAssertEqual(stub.requests.last, "chats 2 ")
         XCTAssertTrue(stub.calls.contains("clearSearchField true"))
         XCTAssertFalse(stub.calls.contains("cancel"))
 
@@ -313,57 +256,35 @@ final class ShareExtensionFlowTests: XCTestCase {
     func testForumAndCommunityTwoLevelDrillDownAndCheckmarks() throws {
         let stub = StubState()
         var communityChildren: Value = .record([:])
-        stub.itemsProvider = { query, _, _, destKind, destPeerId, destMono in
-            if destKind == "community" && destPeerId == "500" {
+        stub.itemsProvider = { mode, id, _ in
+            if mode == "community" && id == 500 {
                 communityChildren = .record(["500": .list([.string("501"), .string("502")])])
-                return .record([
-                    "ready": .bool(true),
-                    "loading": .bool(false),
-                    "rows": .list([
-                        self.row(id: "section:community:500", kind: "section", title: "My Community", separator: false),
-                        self.row(id: "peer:501", peerId: "501", title: "Child Chat"),
-                        self.row(id: "peer:502", peerId: "502", title: "Child Forum", isForum: true, isMonoforum: true),
-                    ]),
-                    "communityChildren": communityChildren,
-                ])
+                return self.items([
+                    self.row(id: "section:community:500", kind: "section", title: "My Community", separator: false),
+                    self.row(id: "peer:501", peerId: "501", title: "Child Chat"),
+                    self.row(id: "peer:502", peerId: "502", title: "Child Forum", isForum: true, isMonoforum: true),
+                ], children: communityChildren)
             }
-            if destKind == "forum" && destPeerId == "502" {
-                XCTAssertTrue(destMono)
-                return .record([
-                    "ready": .bool(true),
-                    "loading": .bool(false),
-                    "rows": .list([
-                        self.row(id: "section:forum:502", kind: "section", title: "Child Forum", separator: false),
-                        self.row(id: "topic:1", kind: "topic", peerId: "502", threadId: "1", avatar: "topic:general", title: "General"),
-                        self.row(id: "topic:42", kind: "topic", peerId: "502", threadId: "42", topicMedia: "shareExt:topic:502_42", title: "Releases"),
-                    ]),
-                    "communityChildren": communityChildren,
-                ])
+            if mode == "monoforum" && id == 502 {
+                return self.items([
+                    self.row(id: "section:forum:502", kind: "section", title: "Child Forum", separator: false),
+                    self.row(id: "topic:1", kind: "topic", peerId: "502", threadId: "1", avatar: "topic:general", title: "General"),
+                    self.row(id: "topic:42", kind: "topic", peerId: "502", threadId: "42", topicMedia: "shareExt:topic:502_42", title: "Releases"),
+                ], children: communityChildren)
             }
-            if destKind == "forum" && destPeerId == "300" {
-                return .record([
-                    "ready": .bool(true),
-                    "loading": .bool(false),
-                    "rows": .list([
-                        self.row(id: "topic:9", kind: "topic", peerId: "300", threadId: "9", avatar: "topic:letter:300_9", title: "News"),
-                    ]),
-                    "communityChildren": communityChildren,
-                ])
+            if mode == "forum" && id == 300 {
+                return self.items([self.row(id: "topic:9", kind: "topic", peerId: "300", threadId: "9", avatar: "topic:letter:300_9", title: "News")], children: communityChildren)
             }
-            return .record([
-                "ready": .bool(true),
-                "loading": .bool(false),
-                "rows": .list([
-                    self.row(id: "peer:300", peerId: "300", title: "Direct Forum", isForum: true),
-                    self.row(id: "peer:500", peerId: "500", title: "My Community", isCommunity: true),
-                ]),
-                "communityChildren": communityChildren,
-            ])
+            return self.items([
+                self.row(id: "peer:300", peerId: "300", title: "Direct Forum", isForum: true),
+                self.row(id: "peer:500", peerId: "500", title: "My Community", isCommunity: true),
+            ], children: communityChildren)
         }
 
         let runtime = try makeScreen(stub)
         try tap(runtime, "peer:300")
         XCTAssertNotNil(find(runtime, "topic:9"))
+        XCTAssertEqual(stub.requests.last, "forum 300 ")
         XCTAssertEqual(try XCTUnwrap(find(runtime, "dismiss")).style.accessibilityLabel, "VoiceOver.Common.Back")
 
         try tap(runtime, "topic:9")
@@ -380,11 +301,13 @@ final class ShareExtensionFlowTests: XCTestCase {
         try tap(runtime, "peer:500")
         XCTAssertEqual((runtime.value(of: "destinations")?.asList ?? []).count, 1)
         XCTAssertNotNil(find(runtime, "section:community:500"))
+        XCTAssertEqual(stub.requests.last, "community 500 ")
         XCTAssertNotNil(find(runtime, "peer:502"))
 
         try tap(runtime, "peer:502")
         XCTAssertEqual((runtime.value(of: "destinations")?.asList ?? []).count, 2)
         XCTAssertNotNil(find(runtime, "topic:42"))
+        XCTAssertEqual(stub.requests.last, "monoforum 502 ")
 
         try tap(runtime, "topic:42")
         XCTAssertEqual(selectedPeerIds(runtime), ["502"])
@@ -399,7 +322,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         XCTAssertEqual(checkbox?.style.value, 1)
 
         try tap(runtime, "sendButton")
-        XCTAssertTrue(stub.calls.contains("send 502 502=42"))
+        XCTAssertEqual(stub.calls.filter { $0.hasPrefix("send ") }, ["send 502 502=42"])
     }
 
     func testMultiAccountSwitcherAndDismiss() throws {
@@ -413,13 +336,8 @@ final class ShareExtensionFlowTests: XCTestCase {
                 .record(["id": .string("2"), "title": .string("Work"), "avatar": .string("account:2"), "selected": .bool(false)]),
             ]),
         ])
-        stub.itemsProvider = { _, _, _, _, _, _ in
-            .record([
-                "ready": .bool(true),
-                "loading": .bool(false),
-                "rows": .list([self.row(id: "peer:10", peerId: "10", title: "Alice")]),
-                "communityChildren": .record([:]),
-            ])
+        stub.itemsProvider = { _, _, _ in
+            self.items([self.row(id: "peer:10", peerId: "10", title: "Alice")])
         }
 
         let runtime = try makeScreen(stub)

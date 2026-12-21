@@ -16,6 +16,7 @@
 		355BC51DD74AE78C45CB5FF0 /* LoomAppsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C239B489F7FBD73E44A98343 /* LoomAppsInstall.swift */; };
 		E3EADDEC0A52A07998191E2D /* Strings+Telegram.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B3F54F3045B13DBA368734 /* Strings+Telegram.swift */; };
 		0E9AB5271F8765B7E7B81642 /* Strings+TelegramShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A17B8507D316DA8DA33A01 /* Strings+TelegramShare.swift */; };
+		A21643B1D0C5E7F8A2134601 /* LoomBindings+TelegramShare.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21643B1D0C5E7F8A2134602 /* LoomBindings+TelegramShare.generated.swift */; };
 		D3981A001344283544000001 = {isa = PBXBuildFile; fileRef = D3981A001344283544000002; };
 		2718920E2B0DD1550008B238 /* grammars.dat in Resources */ = {isa = PBXBuildFile; fileRef = 2718920D2B0DD1550008B238 /* grammars.dat */; };
 		4D742E7310758E9989CFA62D /* SharedCore in Copy Files */ = {isa = PBXBuildFile; productRef = 50A9F4F6C4D604961D7B4B92 /* SharedCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -1086,6 +1087,7 @@
 		C239B489F7FBD73E44A98343 /* LoomAppsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomAppsInstall.swift; sourceTree = "<group>"; };
 		49B3F54F3045B13DBA368734 /* Strings+Telegram.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Strings+Telegram.swift"; sourceTree = "<group>"; };
 		82A17B8507D316DA8DA33A01 /* Strings+TelegramShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Strings+TelegramShare.swift"; sourceTree = "<group>"; };
+		A21643B1D0C5E7F8A2134602 /* LoomBindings+TelegramShare.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LoomBindings+TelegramShare.generated.swift"; sourceTree = "<group>"; };
 		D3981A001344283544000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = packages/FeatureScreensUI/Sources/FeatureScreensUI/PasscodeUI/DeviceKeyRecovery.swift; sourceTree = SOURCE_ROOT; };
 		034E633B44698C8E570D4232 /* SharedCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SharedCore; path = packages/SharedCore; sourceTree = "<group>"; };
 		C21D16A00100000000000003 /* OnDeviceSpeech */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OnDeviceSpeech; path = packages/OnDeviceSpeech; sourceTree = "<group>"; };
@@ -2937,6 +2939,7 @@
 			isa = PBXGroup;
 			children = (
 				82A17B8507D316DA8DA33A01 /* Strings+TelegramShare.swift */,
+				A21643B1D0C5E7F8A2134602 /* LoomBindings+TelegramShare.generated.swift */,
 				C232EAB11E1D113C00C4D38C /* ui */,
 				91A32786C0753CAC369D16C2 /* Loom */,
 				C232EA971E1D07E700C4D38C /* ShareViewController.swift */,
@@ -5023,6 +5026,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0E9AB5271F8765B7E7B81642 /* Strings+TelegramShare.swift in Sources */,
+				A21643B1D0C5E7F8A2134601 /* LoomBindings+TelegramShare.generated.swift in Sources */,
 				6826413903BCC0373C2104AA /* AccountManagerSetup.swift in Sources */,
 				3B2D64C42967244B82FE206B /* DatabaseKeyRotation.swift in Sources */,
 				7BC3B425A94D1DE0F6DF48BB /* ChatListFilterPredicate.swift in Sources */,
