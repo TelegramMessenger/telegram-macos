@@ -3,6 +3,8 @@
 import Foundation
 import PackageDescription
 
+#if os(macOS)
+
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
@@ -35,9 +37,12 @@ let package = Package(
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
     ],
     targets: [
+        .target(name: "StoryStripInput"),
+        .testTarget(name: "StoryStripInputTests", dependencies: ["StoryStripInput"]),
         .target(
             name: "ChatListUI",
             dependencies: [
+                "StoryStripInput",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -67,3 +72,9 @@ let package = Package(
             path: "Tests/ChatListUITests"),
     ]
 )
+#else
+let package = Package(name: "ChatListUI", targets: [
+    .target(name: "StoryStripInput"),
+    .testTarget(name: "StoryStripInputTests", dependencies: ["StoryStripInput"]),
+])
+#endif
