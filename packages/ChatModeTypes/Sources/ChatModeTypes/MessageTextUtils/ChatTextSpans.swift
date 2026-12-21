@@ -7,10 +7,10 @@ import Postbox
 import TelegramCore
 
 public struct ChatTextSpans {
-    public let spans: LoomParsedSpans
-    public let color: NSColor
+    public internal(set) var spans: LoomParsedSpans
+    public private(set) var color: NSColor
     public let font: NSFont
-    public let faces: LoomCoreTextBackend.NativeFaces?
+    public internal(set) var faces: LoomCoreTextBackend.NativeFaces?
     public internal(set) var links: [Link] = []
     public internal(set) var marks: [(range: NSRange, mark: Mark)] = []
     public internal(set) var emojis: [Emoji] = []
@@ -197,14 +197,13 @@ public struct ChatTextSpans {
     }
 
     public func recolored(_ ink: NSColor) -> ChatTextSpans {
-        let faces = self.faces.map {
-            LoomCoreTextBackend.NativeFaces(bold: $0.bold, italic: $0.italic, boldItalic: $0.boldItalic, mono: $0.mono, inks: $0.inks.mapValues { _ in ink }, named: $0.named)
+        let token = "recolored"
+        var result = self
+        result.color = ink
+        result.spans = spans.recolored(.token(token))
+        result.faces = faces.map {
+            LoomCoreTextBackend.NativeFaces(bold: $0.bold, italic: $0.italic, boldItalic: $0.boldItalic, mono: $0.mono, inks: [token: ink], named: $0.named)
         }
-        var result = ChatTextSpans(spans, color: ink, font: font, faces: faces)
-        result.links = links
-        result.marks = marks
-        result.emojis = emojis
-        result.blockStyle = blockStyle
         return result
     }
 
@@ -344,19 +343,17 @@ public struct ChatTextSpans {
         return pieces
     }
 
+    static func reference<T: Equatable>(_ value: T, base: T, prefix: String, in table: inout [T]) -> String? {
+        guard value != base else { return nil }
+        if !table.contains(value) { table.append(value) }
+        return table.firstIndex(of: value).map { "\(prefix)\($0)" }
+    }
+
     private func explicitRuns(offset: Int, emojiOffset: Int, base: (font: NSFont, color: NSColor), fonts: inout [NSFont], inks: inout [NSColor]) -> [LoomRun] {
         return pieces.compactMap { piece in
             var run = LoomRun(location: piece.range.location + offset, length: piece.range.length)
-            let face = piece.run.flatMap(face(of:)) ?? font
-            if face != base.font {
-                if !fonts.contains(face) { fonts.append(face) }
-                run.fontName = "f\(fonts.firstIndex(of: face) ?? 0)"
-            }
-            let ink = piece.run.flatMap(ink(of:)) ?? color
-            if ink != base.color {
-                if !inks.contains(ink) { inks.append(ink) }
-                run.color = .token("c\(inks.firstIndex(of: ink) ?? 0)")
-            }
+            run.fontName = Self.reference(piece.run.flatMap(face(of:)) ?? font, base: base.font, prefix: "f", in: &fonts)
+            run.color = Self.reference(piece.run.flatMap(ink(of:)) ?? color, base: base.color, prefix: "c", in: &inks).map { .token($0) }
             run.strike = piece.run?.strike ?? false
             run.underline = piece.run?.underline ?? false
             if let id = piece.run?.emoji.flatMap({ Int($0) }) { run.emoji = "\(id + emojiOffset)" }
