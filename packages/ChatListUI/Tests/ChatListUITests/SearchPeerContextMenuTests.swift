@@ -62,8 +62,7 @@ final class SearchPeerContextMenuTests: XCTestCase {
         } else { XCTFail() }
 
         let contacts = folder(categories: [.contacts]), contactState = folderState(contact: true)
-        XCTAssertTrue(searchPeerFolderContains(contacts, peer: peer, state: contactState))
-        XCTAssertFalse(searchPeerFolderContains(contacts, peer: peer, state: folderState()))
+        XCTAssertTrue(searchPeerFolderContains(contacts, peer: peer, state: contactState)); XCTAssertFalse(searchPeerFolderContains(contacts, peer: peer, state: folderState()))
         if case let .updated(data) = searchPeerFolderUpdate(contacts, peer: peer, state: contactState, limit: 2) {
             XCTAssertTrue(data.includePeers.peers.isEmpty); XCTAssertEqual(data.excludePeers, [peer.id])
             XCTAssertFalse(searchPeerFolderContains(contacts.withUpdatedData(data), peer: peer, state: contactState))
@@ -88,25 +87,26 @@ final class SearchPeerContextMenuTests: XCTestCase {
         } else { XCTFail() }
 
         let ruleCases: [(ChatListFilter, SearchPeerFolderState, Bool)] = [
-            (folder(categories: [.nonContacts], excludeMuted: true), folderState(muted: true), false),
-            (folder(categories: [.nonContacts], excludeMuted: true), folderState(muted: true, mention: true), true),
-            (folder(categories: [.nonContacts], excludeRead: true), folderState(), false),
-            (folder(categories: [.nonContacts], excludeRead: true), folderState(unread: true), true),
-            (folder(categories: [.nonContacts], excludeRead: true), folderState(mention: true), true),
-            (folder(categories: [.nonContacts], excludeArchived: true), folderState(groupId: Namespaces.PeerGroup.archive), false),
-            (folder(categories: [.nonContacts]), folderState(groupId: Namespaces.PeerGroup.archive), true),
-            (folder(included: [peer.id], excludeMuted: true, excludeRead: true, excludeArchived: true), folderState(groupId: Namespaces.PeerGroup.archive, muted: true), true),
-            (folder(categories: [.nonContacts], included: [peer.id], excluded: [peer.id]), folderState(), false),
-            (folder(categories: [.nonContacts]), folderState(groupId: nil), false),
-            (folder(included: [peer.id]), folderState(groupId: nil), true),
-            (.allChats, folderState(), false),
+            (folder(categories: [.nonContacts], excludeMuted: true), folderState(muted: true), false), (folder(categories: [.nonContacts], excludeMuted: true), folderState(muted: true, mention: true), true),
+            (folder(categories: [.nonContacts], excludeRead: true), folderState(), false), (folder(categories: [.nonContacts], excludeRead: true), folderState(unread: true), true),
+            (folder(categories: [.nonContacts], excludeRead: true), folderState(mention: true), true), (folder(categories: [.nonContacts], excludeArchived: true), folderState(groupId: Namespaces.PeerGroup.archive), false),
+            (folder(categories: [.nonContacts]), folderState(groupId: Namespaces.PeerGroup.archive), true), (folder(included: [peer.id], excludeMuted: true, excludeRead: true, excludeArchived: true), folderState(groupId: Namespaces.PeerGroup.archive, muted: true), true),
+            (folder(categories: [.nonContacts], included: [peer.id], excluded: [peer.id]), folderState(), false), (folder(categories: [.nonContacts]), folderState(groupId: nil), false),
+            (folder(included: [peer.id]), folderState(groupId: nil), true), (.allChats, folderState(), false),
         ]
         for (f, s, expected) in ruleCases { XCTAssertEqual(searchPeerFolderContains(f, peer: peer, state: s), expected) }
         if case let .updated(data) = searchPeerFolderUpdate(folder(categories: [.nonContacts]), peer: peer, state: folderState(groupId: nil), limit: 2) {
             XCTAssertEqual(data.includePeers.peers, [peer.id])
         } else { XCTFail() }
         XCTAssertEqual(searchPeerFolderUpdate(.allChats, peer: peer, state: folderState(), limit: 2), .unchanged)
-        XCTAssertEqual(folderState(groupId: Namespaces.PeerGroup.archive).pinGroupId, Namespaces.PeerGroup.archive)
-        XCTAssertEqual(folderState().pinGroupId, .root); XCTAssertEqual(folderState(groupId: nil).pinGroupId, .root)
+        XCTAssertEqual(folderState(groupId: Namespaces.PeerGroup.archive).pinGroupId, Namespaces.PeerGroup.archive); XCTAssertEqual(folderState().pinGroupId, .root); XCTAssertEqual(folderState(groupId: nil).pinGroupId, .root)
+    }
+
+    func testPopularItemEquality() {
+        let left = folderPeer(1), right = folderPeer(2), badge = UnreadSearchBadge.unmuted(2)
+        XCTAssertEqual(PopularItemType.savedMessages(left), .savedMessages(right)); XCTAssertEqual(PopularItemType.articles(3), .articles(3)); XCTAssertNotEqual(PopularItemType.articles(3), .articles(4))
+        XCTAssertEqual(PopularItemType.peer(left, badge, true), .peer(left, badge, true)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(right, badge, true))
+        XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, .muted(2), true)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, badge, false)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, nil, true)); XCTAssertNotEqual(PopularItemType.peer(left, .none, true), .peer(left, badge, true))
+        XCTAssertNotEqual(PopularItemType.savedMessages(left), .articles(0)); XCTAssertNotEqual(PopularItemType.articles(0), .peer(left, nil, false)); XCTAssertNotEqual(PopularItemType.peer(left, nil, false), .savedMessages(left))
     }
 }

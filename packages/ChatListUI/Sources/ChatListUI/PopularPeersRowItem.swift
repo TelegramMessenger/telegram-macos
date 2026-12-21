@@ -11,25 +11,12 @@ public enum PopularItemType: Hashable {
     }
 
     public static func == (lhs: PopularItemType, rhs: PopularItemType) -> Bool {
-        switch lhs {
-        case .savedMessages:
-            if case .savedMessages = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .articles(unreadCount):
-            if case .articles(unreadCount) = rhs {
-                return true
-            } else {
-                return false
-            }
-        case let .peer(lhsPeer, lhsBadge, lhsActive):
-            if case let .peer(rhsPeer, rhsBadge, rhsActive) = rhs {
-                return lhsPeer.isEqual(rhsPeer) && lhsBadge == rhsBadge && lhsActive == rhsActive
-            } else {
-                return false
-            }
+        switch (lhs, rhs) {
+        case (.savedMessages, .savedMessages): return true
+        case let (.articles(left), .articles(right)): return left == right
+        case let (.peer(left, leftBadge, leftActive), .peer(right, rightBadge, rightActive)):
+            return left.isEqual(right) && leftBadge == rightBadge && leftActive == rightActive
+        default: return false
         }
     }
 
