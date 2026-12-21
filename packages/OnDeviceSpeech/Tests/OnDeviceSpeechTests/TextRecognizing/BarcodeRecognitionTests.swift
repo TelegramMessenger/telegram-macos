@@ -121,8 +121,8 @@ final class BarcodeRecognitionTests: XCTestCase {
     }
 
     func testStoredCoordinatesKeepFloatPrecisionAndRejectInvalidText() throws {
-        let point = try JSONDecoder().decode(TextRecognizing.Point.self, from: Data(#"{"_x":"1.25","_y":"nope"}"#.utf8))
-        XCTAssertEqual(point.x, CGFloat(Float("1.25")!)); XCTAssertEqual(point.y, 0)
+        let point = try JSONDecoder().decode(TextRecognizing.Point.self, from: Data(#"{"_x":"1.25","_y":"nope"}"#.utf8)); let size = try JSONDecoder().decode(TextRecognizing.Size.self, from: Data(#"{"_width":"2.5","_height":"nope"}"#.utf8))
+        XCTAssertEqual(point.x, CGFloat(Float("1.25")!)); XCTAssertEqual(point.y, 0); XCTAssertEqual(size.width, CGFloat(Float("2.5")!)); XCTAssertEqual(size.height, 0)
         let barcode = TextRecognizing.Result.Barcode(payload: "https://t.me/telegram", topLeft: CGPoint(x: 0.25, y: 0.5), topRight: CGPoint(x: 1.5, y: 0.5), bottomLeft: CGPoint(x: 0.25, y: 1.75), bottomRight: CGPoint(x: 1.5, y: 1.75))
         let decoded = try JSONDecoder().decode(TextRecognizing.Result.Barcode.self, from: JSONEncoder().encode(barcode))
         XCTAssertEqual(decoded.topLeft, barcode.topLeft); XCTAssertEqual(decoded.bottomRight, barcode.bottomRight); XCTAssertEqual(decoded.payload, barcode.payload)
