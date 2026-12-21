@@ -2,6 +2,7 @@ import Cocoa
 import InputDataUI
 import LoomCore
 import LoomUI
+import PickerHitTest
 import TelegramCore
 import TelegramMedia
 
@@ -54,21 +55,12 @@ final class PickerPressPreview: ModalPreviewProtocol {
 
     private func hit<T>(at point: NSPoint, resolve: (String) -> T?) -> T? {
         guard let view, let plan else { return nil }
-        let location = view.convert(point, from: nil)
-        guard view.visibleRect.contains(location) else { return nil }
-        func find(_ element: Element) -> T? {
-            let name = element.style.image
-            if element.kind == .media,
-               !plan.cellAnchor || name.hasPrefix(StickerGridMedia.mediaPrefix + "c:"),
-               view.rect(of: element).contains(location) {
-                return resolve(name)
-            }
-            for child in element.children {
-                if let result = find(child) { return result }
-            }
-            return nil
-        }
-        return find(view.runtime.root)
+        return pickerHit(
+            at: view.convert(point, from: nil), visible: view.visibleRect, root: view.runtime.root,
+            cellPrefix: plan.cellAnchor ? StickerGridMedia.mediaPrefix + "c:" : nil,
+            mediaKey: { $0.kind == .media ? $0.style.image : nil }, frame: view.rect(of:),
+            children: \.children, resolve: resolve
+        )
     }
 
     func fileAtLocationInWindow(_ point: NSPoint) -> (QuickPreviewMedia, NSView?)? {

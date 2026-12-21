@@ -1,54 +1,36 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
 
-let deps: [(String, String)] = [
-    ("AppAnalytics", "../AppAnalytics"),
-    ("SharedCore", "../SharedCore"),
-    ("TelegramTheme", "../TelegramTheme"),
-    ("TelegramContext", "../TelegramContext"),
-    ("TelegramUtils", "../TelegramUtils"),
-    ("LottiePlayer", "../LottiePlayer"),
-    ("TelegramMedia", "../TelegramMedia"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("InputDataUI", "../InputDataUI"),
-    ("FeatureNavigation", "../FeatureNavigation"),
-    ("ChatModeTypes", "../ChatModeTypes"),
-]
-
+#if os(macOS)
 let package = Package(
     name: "EntertainmentUI",
     platforms: [.macOS(.v10_13)],
-    products: [
-        .library(name: "EntertainmentUI", targets: ["EntertainmentUI"]),
-    ],
+    products: [.library(name: "EntertainmentUI", targets: ["EntertainmentUI"])],
     dependencies: [
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
+        .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomTelegramAPI"),
+        .package(path: "../AppAnalytics"), .package(path: "../SharedCore"), .package(path: "../TelegramTheme"),
+        .package(path: "../TelegramContext"), .package(path: "../TelegramUtils"), .package(path: "../LottiePlayer"),
+        .package(path: "../TelegramMedia"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
+        .package(path: "../FeatureNavigation"), .package(path: "../ChatModeTypes"),
+    ],
     targets: [
-        .target(
-            name: "EntertainmentUI",
-            dependencies: [
-                .product(name: "ChatPermissions", package: "ChatModeTypes"),
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "LoomUI", package: "Loom"),
-            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
-            path: "Sources/EntertainmentUI",
-            exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(
-            name: "EntertainmentUITests",
-            dependencies: [
-                "EntertainmentUI",
-                .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"),
-                .product(name: "AppAnalytics", package: "AppAnalytics"),
-                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
-            ]),
+        .target(name: "PickerHitTest"),
+        .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+        .target(name: "EntertainmentUI", dependencies: [
+            "PickerHitTest", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
+            "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
+            "FeatureNavigation", "ChatModeTypes", .product(name: "ChatPermissions", package: "ChatModeTypes"),
+            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+        ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+        .testTarget(name: "EntertainmentUITests", dependencies: [
+            "EntertainmentUI", "SharedCore", "TelegramContext", "TelegramUtils", "AppAnalytics", "ChatModeTypes",
+        ]),
     ]
 )
+#else
+let package = Package(name: "EntertainmentUI", targets: [
+    .target(name: "PickerHitTest"),
+    .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
+])
+#endif
