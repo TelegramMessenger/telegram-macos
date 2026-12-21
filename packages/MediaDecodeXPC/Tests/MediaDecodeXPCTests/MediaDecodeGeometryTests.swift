@@ -28,6 +28,21 @@ final class MediaDecodeGeometryTests: XCTestCase {
         XCTAssertEqual(image.extent, CGRect(x: 0, y: 0, width: 10, height: 20))
     }
 
+    func testPortraitTrackMapsLeftEdgeToCorrectEndOfFrame() throws {
+        let left = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let right = CIImage(color: .blue).cropped(to: CGRect(x: 1, y: 0, width: 1, height: 1))
+        let input = left.composited(over: right)
+        let context = CIContext(options: [.useSoftwareRenderer: true])
+        for direction: Double in [1, -1] {
+            let track = try XCTUnwrap(info([0, direction, -direction, 0, direction > 0 ? 1 : 0, direction > 0 ? 0 : 2]))
+            let image = try XCTUnwrap(MediaDecodeImages.preparedImage(input, info: track, maximumSize: CGSize(width: 1, height: 2)))
+            let top = image.cropped(to: CGRect(x: 0, y: 1, width: 1, height: 1))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            context.render(top, toBitmap: &pixel, rowBytes: 4, bounds: top.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+            XCTAssertEqual(pixel, direction > 0 ? [255, 0, 0, 255] : [0, 0, 255, 255])
+        }
+    }
+
     func testReflectionSwapsRenderedColumns() throws {
         let info = try XCTUnwrap(info([-1, 0, 0, 1, 2, 0]))
         let left = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))

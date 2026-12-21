@@ -129,9 +129,13 @@ public enum MediaDecodeImages {
         return CGImage(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
+    private static func imageTransform(for transform: CGAffineTransform) -> CGAffineTransform {
+        CGAffineTransform(a: transform.a, b: -transform.b, c: -transform.c, d: transform.d, tx: transform.tx, ty: -transform.ty)
+    }
+
     public static func firstFrameGeometry(size: CGSize, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize) -> (CGAffineTransform, CGSize)? {
         guard aspect.isFinite, aspect > 0 else { return nil }
-        let display = CGAffineTransform(scaleX: aspect, y: 1).concatenating(CGAffineTransform(a: transform.a, b: -transform.b, c: -transform.c, d: transform.d, tx: transform.tx, ty: -transform.ty))
+        let display = CGAffineTransform(scaleX: aspect, y: 1).concatenating(imageTransform(for: transform))
         let bounds = CGRect(origin: .zero, size: size).applying(display)
         guard !bounds.isInfinite, !bounds.isNull, bounds.width > 0, bounds.height > 0 else { return nil }
         let scale = min(1, Double(maximumSize.width / bounds.width), Double(maximumSize.height / bounds.height))
@@ -268,7 +272,7 @@ public enum MediaDecodeImages {
     }
 
     public static func preparedImage(_ source: CIImage, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize, allowUpscaling: Bool = false) -> CIImage? {
-        var image = source.transformed(by: CGAffineTransform(scaleX: aspect, y: 1)).transformed(by: transform)
+        var image = source.transformed(by: CGAffineTransform(scaleX: aspect, y: 1)).transformed(by: imageTransform(for: transform))
         let extent = image.extent
         guard !extent.isInfinite, !extent.isNull, extent.width > 0, extent.height > 0 else { return nil }
         image = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))

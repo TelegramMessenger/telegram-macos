@@ -86,12 +86,8 @@ enum MediaDecodeThumbnail {
         defer { MDDecodedFrameRelease(&frame) }
         let info = MDDecoderGetInfo(decoder)
         guard MediaDecodeVideoColor.attach(matrix: Int64(frame.colorMatrix), primaries: Int64(frame.colorPrimaries), transfer: Int64(frame.transferFunction), to: buffer) else { return nil }
-        var image = CIImage(cvPixelBuffer: buffer)
-        image = image.transformed(by: CGAffineTransform(scaleX: info.sampleAspectRatio, y: 1)).transformed(by: CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY))
-        let extent = image.extent
-        guard !extent.isInfinite, !extent.isNull, extent.width > 0, extent.height > 0 else { return nil }
-        let scale = min(1, CGFloat(maximumSide) / max(extent.width, extent.height))
-        image = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let transform = CGAffineTransform(a: info.transformA, b: info.transformB, c: info.transformC, d: info.transformD, tx: info.transformTX, ty: info.transformTY)
+        guard let image = MediaDecodeImages.preparedImage(CIImage(cvPixelBuffer: buffer), transform: transform, aspect: info.sampleAspectRatio, maximumSize: CGSize(width: maximumSide, height: maximumSide)) else { return nil }
         let width = max(1, Int(ceil(image.extent.width)))
         let height = max(1, Int(ceil(image.extent.height)))
         guard width <= maximumSide, height <= maximumSide else { return nil }
