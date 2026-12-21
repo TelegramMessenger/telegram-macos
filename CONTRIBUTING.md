@@ -64,6 +64,14 @@ Do not increase lint baselines. Run the affected [package tests](docs/HOW_TO.md#
 
 Complete the [pull request template](.github/pull_request_template.md). Include reproduction steps, expected and observed results, checks run and limitations. Attach comparable before and after images for visual changes. Verify keyboard operation and VoiceOver for new features. If there is no visual change, explain what the test proves.
 
+## Keep the code shrinking
+
+Swift line counts have a ratchet (`python3 -B tools/lint-swift-size --ci`). Portable code and tests for cross-platform tasks may add lines, and maintainers accept that growth. Still:
+
+- Delete what your change replaces in the same pull request: old helpers, AppKit-only paths, dead branches, their tests and labs. Moving code to another package is not a deletion.
+- Prefer moving logic into `.loom` documents and shared helpers over new Swift.
+- Tasks tagged `code-removal` on the board are pure deletions and simplifications. They are the fastest way to get a first PR merged.
+
 ## Quality and conduct
 
 Every pull request must build and pass its own checks before you open it: run `tools/tgcheck --changed`, and `tools/loom/loom check <file>` for each changed `.loom`.
