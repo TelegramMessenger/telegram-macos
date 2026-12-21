@@ -90,9 +90,9 @@ scenario "rtl" {
 scenario "size-units" {
     width(400)
     height(480)
+    state(locale: ["decimalSeparator": ","])
     state(data: [
         "ready": true,
-        "sizeDecimalSeparator": ",",
         "active": [
             [
                 "id": "d77_1_10", "fileName": "Holiday video.mp4",

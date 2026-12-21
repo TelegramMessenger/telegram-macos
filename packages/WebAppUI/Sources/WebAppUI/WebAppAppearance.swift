@@ -1,5 +1,5 @@
 import Cocoa
-import LoomAppKit; import Colors
+import LoomAppKit; import Colors; import Strings
 import TelegramTheme
 
 enum WebAppColorHex {
@@ -8,13 +8,10 @@ enum WebAppColorHex {
     }
 
     static func parse(_ text: String) -> String? {
-        let scalars = Array(text.lowercased().unicodeScalars)
-        guard (7...9).contains(scalars.count), scalars.allSatisfy({ "#0123456789abcdef".unicodeScalars.contains($0) }) else { return nil }
-        let start = scalars.first == "#" ? 1 : 0
-        guard let rgb = UInt32(String(String.UnicodeScalarView(scalars[start..<7])), radix: 16) else { return nil }
-        guard scalars.count == 9 else { return Self.rgb(rgb) }
-        let alpha = UInt32(String(String.UnicodeScalarView(scalars[7..<9])), radix: 16) ?? 0
-        return alpha < 255 ? Self.rgb(rgb) + String(format: "%02x", alpha) : Self.rgb(rgb)
+        let chars = Array(text.utf8)
+        guard let rgba = HexColorLiteral.rgba(text), !chars[1..<7].contains(UInt8(ascii: "#")) else { return nil }
+        let alpha = chars.count == 9 && chars[8] == UInt8(ascii: "#") ? 0 : rgba & 0xff
+        return alpha < 255 ? rgb(rgba >> 8) + String(format: "%02x", alpha) : rgb(rgba >> 8)
     }
 }
 

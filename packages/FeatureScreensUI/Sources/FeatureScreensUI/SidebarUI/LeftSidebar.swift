@@ -26,8 +26,7 @@ final class LeftSidebarSession {
         }
     }
     func selectedFolderFrame(in view: LoomView) -> (ChatListFilter, NSRect)? {
-        guard let filter = state.tabs.first(where: { $0.sidebarId == state.selectedFilterId }),
-              let row = view.element(id: "folder.\(filter.sidebarId)") else { return nil }
+        guard let row = view.element(id: "folder.\(state.selectedFilterId)"), let filter = state.tabs.first(where: { $0.sidebarId == state.selectedFilterId }) else { return nil }
         return (filter, view.convert(view.renderedFrame(row), to: nil))
     }
     func entry(_ id: Value?) -> (filter: ChatListFilter, selected: Bool)? {
@@ -38,17 +37,17 @@ final class LeftSidebarSession {
 
 private struct SidebarRowRecord: Encodable {
     let id: String, icon: String, title: String, hasUnmutedUnread: Bool
-    let entities: [SidebarEmoji], animated: Bool, selected: Bool, all: Bool, shared: Bool, plain: Bool
+    let entities: [SidebarEmoji], animated: Bool, all: Bool, shared: Bool, plain: Bool
     let unread: Int, iw: Double, ih: Double
 }
 
-private func sidebarFolderRow(_ folder: ChatListFilter, selected: Int32, badge: ChatListFilterBadge?) -> Value {
+private func sidebarFolderRow(_ folder: ChatListFilter, badge: ChatListFilterBadge?) -> Value {
     let icon = FolderIcon(folder).emoticon.iconName, iconSize = sidebarFolderImage(icon).size, data = folder.data
     return sidebarLoomValue(SidebarRowRecord(
         id: String(folder.sidebarId), icon: icon, title: folder.title, hasUnmutedUnread: badge?.hasUnmutedUnread == true,
         entities: folder.entities.compactMap(SidebarEmoji.init), animated: folder.enableAnimations,
-        selected: selected == folder.sidebarId, all: data == nil, shared: data?.isShared == true,
-        plain: folder.hasExplicitChatsOnly, unread: badge?.count ?? 0, iw: Double(iconSize.width), ih: Double(iconSize.height)
+        all: data == nil, shared: data?.isShared == true, plain: folder.hasExplicitChatsOnly,
+        unread: badge?.count ?? 0, iw: Double(iconSize.width), ih: Double(iconSize.height)
     ))
 }
 
@@ -176,7 +175,7 @@ public final class LeftSidebar {
             self.session.state = state
             self.premium = context.isPremium
             self.dropArtwork.removeAll()
-            self.rows = state.tabs.map { sidebarFolderRow($0, selected: state.selectedFilterId, badge: badges.count(for: $0)) }
+            self.rows = state.tabs.map { sidebarFolderRow($0, badge: badges.count(for: $0)) }
             self.editIconName = images.add(theme.icons[.folders_sidebar_edit])
             self.push(animated: !first)
             if first { self.firstRows.set(.single(true)) }
@@ -205,7 +204,7 @@ public final class LeftSidebar {
     private func push(animated: Bool) {
         let view = controller.loomView
         let value = Value.record(LoomRecord([
-            "scale": .double(Double(System.backingScale)), "rows": .list(rows), "premium": .bool(premium), "editIcon": .string(editIconName),
+            "scale": .double(Double(System.backingScale)), "rows": .list(rows), "selectedId": .string(String(session.state.selectedFilterId)), "premium": .bool(premium), "editIcon": .string(editIconName),
             "edge": .bool(facts.atLeadingEdge), "under": .bool(facts.underWindowButtons), "full": .bool(facts.fullScreen),
             "skinBar": .bool(facts.skinTitlebar), "drawer": .bool(LoomSkinHost.slots.contains("chatList.leading")),
             "tokens": LoomSkinHost.chat?.tokens ?? .record(LoomRecord()),

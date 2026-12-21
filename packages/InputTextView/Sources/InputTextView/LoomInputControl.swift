@@ -42,6 +42,14 @@ private enum LoomInputFieldPolicy {
         let characterLimit: Int32
     }
 
+    struct Edit {
+        let selection: NSRange
+        let textLength: Int
+        let isComposing: Bool
+        var isAllowed = true
+        var keepsPrefix = true
+    }
+
     static let defaultEditing = editing(secure: false, prefixLength: 0, limit: 0)
 
     static func editing(secure: Bool, prefixLength: Int, limit: Int) -> Editing {
@@ -53,16 +61,13 @@ private enum LoomInputFieldPolicy {
         return Editing(prefixLength: prefixLength, showsPlaceholder: facts["showsPlaceholder"] == .bool(true), characterLimit: characterLimit)
     }
 
-    static func acceptsPrefixEdit(mutationAllowed: Bool, prefixMatches: Bool) -> Bool {
-        read("acceptsEdit", after: "checkPrefixEdit", [.bool(mutationAllowed), .bool(prefixMatches)]) == .bool(true)
-    }
-
-    static func movesCaretToEnd(location: Int, prefixLength: Int, markedText: Bool) -> Bool {
-        read("moveCaretToEnd", after: "routePrefixCaret", [.int(location), .int(prefixLength), .bool(markedText)]) == .bool(true)
-    }
-
-    static func shakesAtLimit(selectionEnd: Int, textLength: Int) -> Bool {
-        read("shakeAtLimit", after: "limitFeedback", [.int(selectionEnd), .int(textLength)]) == .bool(true)
+    static func resolve(_ edit: Edit, prefixLength: Int) -> (acceptsText: Bool, caret: Int?, shakes: Bool) {
+        let result = read("resolution", after: "resolveEdit", [.record([
+            "start": .int(edit.selection.location), "end": .int(edit.selection.upperBound), "textLength": .int(edit.textLength),
+            "composing": .bool(edit.isComposing), "allowed": .bool(edit.isAllowed), "keepsPrefix": .bool(edit.keepsPrefix)
+        ]), .int(prefixLength)])
+        guard case let .record(facts) = result else { preconditionFailure("Invalid input field edit policy") }
+        return (facts["acceptsText"] == .bool(true), facts["caret"]?.asInt, facts["shakes"] == .bool(true))
     }
 
     static func frame(_ rect: CGRect, secure: Bool) -> CGRect {
@@ -608,11 +613,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         if let field = secureField, secure {
             if !secret, field.stringValue != style.text { field.stringValue = style.text }
         } else if !secret, let textView = textView, textView.string() != prefix + style.text {
-            let shown = prefix + style.text
-            write(shown, to: textView)
-            if let window = textView.window, window.firstResponder === textView.inputView {
-                textView.setSelectedRange(NSRange(location: shown.utf16.count, length: 0))
-            }
+            write(prefix + style.text, to: textView, moveCaretToEnd: textView.window?.firstResponder === textView.inputView)
         }
     }
 
@@ -841,13 +842,20 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         }
     }
 
+    private func resolve(_ textLength: Int, in textView: TGModernGrowingTextView, selection: NSRange? = nil, isAllowed: Bool = true,
+                         keepsPrefix: Bool = true) -> (acceptsText: Bool, caret: Int?, shakes: Bool) {
+        let edit = LoomInputFieldPolicy.Edit(selection: selection ?? textView.selectedRange(), textLength: textLength,
+                                             isComposing: textView.inputView.hasMarkedText(), isAllowed: isAllowed, keepsPrefix: keepsPrefix)
+        return LoomInputFieldPolicy.resolve(edit, prefixLength: editing.prefixLength)
+    }
+
     public func textViewTextDidChange(_ string: String) {
-        guard !applying else { return }
-        let mutationAllowed = textMutationAllowed
-        let acceptsEdit = editing.prefixLength == 0 ? mutationAllowed
-            : LoomInputFieldPolicy.acceptsPrefixEdit(mutationAllowed: mutationAllowed, prefixMatches: mutationAllowed && string.hasPrefix(prefix))
-        guard acceptsEdit else {
-            if let textView { write(prefix + value, to: textView, moveCaretToEnd: true) }
+        guard !applying, let textView else { return }
+        let isAllowed = textMutationAllowed
+        let acceptsText = editing.prefixLength == 0 ? isAllowed
+            : resolve(string.utf16.count, in: textView, isAllowed: isAllowed, keepsPrefix: isAllowed && string.hasPrefix(prefix)).acceptsText
+        guard acceptsText else {
+            write(prefix + value, to: textView, moveCaretToEnd: true)
             return
         }
         let text = editable(string)
@@ -858,8 +866,8 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
 
     public func textViewTextDidChangeSelectedRange(_ range: NSRange) {
         guard !applying, editing.prefixLength > 0, let textView,
-              LoomInputFieldPolicy.movesCaretToEnd(location: range.location, prefixLength: editing.prefixLength, markedText: textView.inputView.hasMarkedText()) else { return }
-        textView.setSelectedRange(NSRange(location: textView.string().utf16.count, length: 0))
+              let caret = resolve(textView.string().utf16.count, in: textView, selection: range).caret else { return }
+        textView.setSelectedRange(NSRange(location: caret, length: 0))
     }
 
     public func textViewDidPaste(_ pasteboard: NSPasteboard) -> Bool { false }
@@ -872,7 +880,7 @@ public final class LoomInputControl: NSObject, LoomSecretInput, LoomMutableTextI
         guard !applying, textMutationAllowed, let view = self.textView else { return }
         let text = view.string() ?? ""
         changed(.string(editable(text)))
-        if LoomInputFieldPolicy.shakesAtLimit(selectionEnd: view.selectedRange().max, textLength: text.length) {
+        if resolve(text.utf16.count, in: view).shakes {
             view.shake()
         }
     }

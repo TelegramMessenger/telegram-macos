@@ -795,8 +795,21 @@ component VideoSettingsBadge(label, badgeId) {
             .textAlign(.center).padding(leading: 3, trailing: 3, top: 1).frame(height: 11).background(.white).cornerRadius(3).id(badgeId)
     }.padding(1).background("#00000080").cornerRadius(4).transition("scale").animation(0.2)
 }
-component VoiceStatusDisc(state, progress, image, offset, ink, fill) {
-    RadialProgress(state, progress: progress, image: image, iconOffset: offset).color(ink).background(fill).frame(width: 40, height: 40)
+component VoiceStatusDisc(state, progress, image = nil, offset = [0, 0], ink = "white", fill = "accent", tinted = false) {
+    if state == "icon" && image == nil {
+        ZStack(alignment: .center) {
+            RadialProgress("none", progress: progress, iconOffset: offset).color(ink).background(fill).frame(width: 40, height: 40)
+            TintedIcon(name: "icon.audioPause", ink: tinted ? ink : "").offset(x: offset[0], y: offset[1])
+        }.frame(width: 40, height: 40)
+    } else {
+        RadialProgress(state, progress: progress, image: image, iconOffset: offset).color(ink).background(fill).frame(width: 40, height: 40)
+    }
+}
+component PeerMediaFileActionIcon(fetching = false, ink = "accent", tinted = false) {
+    TintedIcon(name: fetching ? "icon.peerMediaDownloadFilePause" : "icon.peerMediaDownloadFileStart", ink: tinted ? ink : "", size: 11)
+}
+component PeerMediaInstantViewIcon(ink = "secondary", tinted = false) {
+    TintedIcon(name: "icon.chatInstantView", ink: tinted ? ink : "").frame(width: 8, height: 10)
 }
 component PreviewPaidPill(amount, spoken) {
     HStack(spacing: 0) {

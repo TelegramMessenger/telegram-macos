@@ -278,12 +278,11 @@ extension ChatTextSpans {
             }
             return copy
         }
-        var result = ChatTextSpans(runs.isEmpty ? LoomParsedSpans(plain: substring) : LoomParsedSpans(LoomRichText(string: substring, runs: runs)),
-                                   color: color, font: font, faces: faces)
+        var result = self
+        result.spans = runs.isEmpty ? LoomParsedSpans(plain: substring) : LoomParsedSpans(LoomRichText(string: substring, runs: runs))
         result.links = links.compactMap { link in local(link.range).map { Link(range: $0, value: link.value) } }
         result.marks = marks.compactMap { item in local(item.range).map { ($0, item.mark) } }
         result.emojis = kept
-        result.blockStyle = blockStyle
         return result
     }
 

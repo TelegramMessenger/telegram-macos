@@ -1,18 +1,49 @@
 import XCTest
 import Metal
+import TelegramVoip
 @testable import CallVideoLayer
 @testable import PrivateCallScreen
 
 final class PeerCallVideoTests: XCTestCase {
-    private func metrics(_ width: CGFloat, _ height: CGFloat, rotation: Float) -> CallVideo.VideoMetrics {
-        return CallVideo.VideoMetrics(resolution: CGSize(width: width, height: height), rotationAngle: rotation, followsDeviceOrientation: false, sourceId: 0)
+    func testFramesDescribeOrientationAndMirroringForBothLayouts() throws {
+        typealias Orientation = OngoingCallVideoOrientation
+        let cases: [(orientation: Orientation, device: Orientation?, horizontal: Bool, vertical: Bool, quarters: Float, mirror: CallVideoFrame.MirrorDirection)] = [
+            (.rotation0, nil, false, false, 0, []),
+            (.rotation90, nil, true, false, 1, .horizontal),
+            (.rotation180, nil, false, true, 2, .vertical),
+            (.rotation270, nil, true, true, 3, [.horizontal, .vertical]),
+            (.rotation90, .rotation90, true, false, 1, .horizontal),
+            (.rotation90, .rotation0, false, true, 0, .horizontal),
+            (.rotation0, .rotation90, true, false, 1, .vertical),
+            (.rotation0, .rotation180, true, true, 2, .horizontal),
+            (.rotation0, .rotation270, true, false, 3, .vertical),
+            (.rotation0, .rotation270, false, false, 3, []),
+        ]
+        let size = CallVideoFrame.Plane(width: 1281, height: 719)
+        for layout in [CallVideoFrame.PixelLayout.bgra(size), .biPlanar(y: size, uv: .init(width: 641, height: 360))] {
+            for test in cases {
+                let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, orientation: test.orientation, deviceRelativeOrientation: test.device, mirrorHorizontally: test.horizontal, mirrorVertically: test.vertical))
+                XCTAssertEqual(frame.pixelLayout, layout)
+                XCTAssertEqual(frame.rotationAngle, Float.pi * test.quarters / 2, "\(test)")
+                XCTAssertEqual(frame.mirrorDirection, test.mirror, "\(test)")
+                XCTAssertEqual(frame.followsDeviceOrientation, test.device != nil)
+                XCTAssertEqual(frame.sourceId, test.horizontal || test.vertical ? 1 : 0)
+                let isTurned = test.quarters == 1 || test.quarters == 3
+                XCTAssertEqual(frame.metrics.displayResolution, isTurned ? CGSize(width: 719, height: 1281) : CGSize(width: 1281, height: 719), "\(test)")
+            }
+        }
     }
 
-    func testDisplayResolutionSwapsOnlyForQuarterTurns() {
-        XCTAssertEqual(metrics(1280, 720, rotation: 0).displayResolution, CGSize(width: 1280, height: 720))
-        XCTAssertEqual(metrics(1280, 720, rotation: Float.pi).displayResolution, CGSize(width: 1280, height: 720))
-        XCTAssertEqual(metrics(1280, 720, rotation: Float.pi * 0.5).displayResolution, CGSize(width: 720, height: 1280))
-        XCTAssertEqual(metrics(1280, 720, rotation: Float.pi * 3.0 / 2.0).displayResolution, CGSize(width: 720, height: 1280))
+    func testFramesRejectEmptyAndInconsistentPlanes() {
+        let y = CallVideoFrame.Plane(width: 5, height: 3)
+        for (width, height, isValid) in [(3, 2, true), (3, 3, true), (5, 3, true), (2, 2, false), (3, 1, false), (6, 2, false), (3, 4, false), (0, 0, false)] {
+            XCTAssertEqual(CallVideoFrame(pixelLayout: .biPlanar(y: y, uv: .init(width: width, height: height))) != nil, isValid, "\(width)x\(height)")
+        }
+        for (width, height) in [(0, 3), (5, 0), (-1, 3)] {
+            let plane = CallVideoFrame.Plane(width: width, height: height)
+            XCTAssertNil(CallVideoFrame(pixelLayout: .bgra(plane)))
+            XCTAssertNil(CallVideoFrame(pixelLayout: .biPlanar(y: plane, uv: plane)))
+        }
     }
 
     func testNativeMetricsFromDisplayAspect() {

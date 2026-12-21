@@ -11,7 +11,7 @@ test "a skin with its own title bar leaves no window-buttons gap" {
 }
 
 test "A folder drawer opens on click and keeps the full compose menu on secondary click" {
-    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": true, "full": false, "skinBar": true, "drawer": true, "tokens": ["chatListBarHeight": 54], "animated": false]])
+    handle("update", args: [["scale": 2, "rows": [], "selectedId": "-1", "premium": false, "editIcon": "", "edge": true, "under": true, "full": false, "skinBar": true, "drawer": true, "tokens": ["chatListBarHeight": 54], "animated": false]])
     expect(element("folders.list").frame.y == 54)
     expect(element("folders.drawer").visible && element("folders.edit").visible)
     tap("folders.drawer")
@@ -41,11 +41,11 @@ test "away from the window's leading edge there is no gap" {
 }
 
 test "the host learns the pane offset when it changes" {
-    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": false, "animated": true]])
+    handle("update", args: [["scale": 2, "rows": [], "selectedId": "-1", "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": false, "animated": true]])
     expectEvent("pane", args: [30], count: 1)
-    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": true, "animated": true]])
+    handle("update", args: [["scale": 2, "rows": [], "selectedId": "-1", "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": true, "animated": true]])
     expectEvent("pane", args: [0], count: 1)
-    handle("update", args: [["scale": 2, "rows": [], "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": true, "animated": false]])
+    handle("update", args: [["scale": 2, "rows": [], "selectedId": "-1", "premium": false, "editIcon": "", "edge": true, "under": false, "full": false, "skinBar": true, "animated": false]])
     expectEvent("pane", count: 2)
     expect(element("folders.list").frame.y == 8)
 }
@@ -87,6 +87,46 @@ test "selection and unread counts reach VoiceOver" {
     expect(rowLabel(m.rows[0]) == "All Chats")
     expect(rowLabel(m.rows[1]) == "Unread\n334 unread messages")
     expect(rowLabel(m.rows[2]) == "macOS\n3 unread messages")
+}
+
+test "All Chats is selected from the shared selected id" {
+    expect(m.selectedId == "-1")
+    expect(selectedFolderRowId() == "-1" && selectedFolderElementId() == "folder.-1")
+    expect(folderSelected("-1") && !folderSelected("2") && !folderSelected("3"))
+    expect(dropFolderSelected("folder.-1") && !dropFolderSelected("folder.2"))
+    expect(element("folder.-1").exists && element("folder.icon.-1").exists && element("folder.title.-1").exists)
+}
+
+test "reordering a selected folder keeps its row id, focus and drop target" {
+    handle("update", args: [[...m, "selectedId": "2", "premium": true, "rows": [m.rows[0], m.rows[2], m.rows[1]]]])
+    expect(m.rows[2].id == "2" && selectedFolderRowId() == "2")
+    expect(folderSelected("2") && !folderSelected("-1") && !folderSelected("3"))
+    expect(selectedFolderElementId() == "folder.2" && dropFolderSelected("folder.2"))
+    expect(element("folder.2").exists && element("folder.icon.2").exists && element("folder.title.2").exists)
+    expect(element("folder.2").frame.y == element("folder.3").frame.y + element("folder.3").frame.height)
+    focus("folder.2")
+    tap("folder.2")
+    expectCall("foldersSidebar.select", args: ["2"], count: 1)
+}
+
+test "a removed selection leaves every remaining folder unselected" {
+    handle("update", args: [[...m, "selectedId": "9", "rows": [m.rows[0], m.rows[2]]]])
+    expect(selectedFolderRowId() == "" && selectedFolderElementId() == "")
+    expect(!folderSelected("-1") && !folderSelected("3") && !dropFolderSelected("folder.-1") && !dropFolderSelected("folder.3"))
+    expect(element("folder.-1").exists && element("folder.3").exists && !element("folder.2").exists)
+    expect(element("folder.icon.-1").exists && element("folder.title.3").exists)
+}
+
+test "a shared folder uses the same selected id for styling and drops" {
+    handle("update", args: [[...m, "selectedId": "3"]])
+    expect(m.rows[2].shared && selectedFolderRowId() == "3")
+    expect(folderSelected("3") && !folderSelected("-1") && !folderSelected("2"))
+    expect(selectedFolderElementId() == "folder.3" && dropFolderSelected("folder.3"))
+    expect(element("folder.3").exists && element("folder.icon.3").exists && element("folder.title.3").exists && element("folder.badge.3").exists)
+    expect(count(folderMenu(m.rows[2], false)) == 7 && folderMenu(m.rows[2], false)[4].id == "share")
+    focus("folder.3")
+    tap("folder.3")
+    expectCall("foldersSidebar.select", args: ["3"], count: 1)
 }
 
 test "tapping a folder selects it" {

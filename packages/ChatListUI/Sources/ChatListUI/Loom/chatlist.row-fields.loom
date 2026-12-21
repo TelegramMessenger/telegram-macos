@@ -3,6 +3,9 @@ import previews from "telegram:preview"
 
 func selfTitle(myNotes) = myNotes == nil ? "" : (myNotes ? l10n("Peer.MyNotes") : l10n("Peer.SavedMessages"))
 
+func unreadBadge(count, markedUnread, mention, transfer) = count == nil ? "" : count > 1 ? str(count)
+    : mention || (count == 1 && transfer) ? "" : count == 1 ? "1" : markedUnread ? " " : ""
+
 func label(title, badge, peerless) =
     badge == "" || badge == " " ? title : (peerless ? badge : title + ", " + badge)
 

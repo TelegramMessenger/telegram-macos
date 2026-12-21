@@ -41,11 +41,7 @@ final class SkinProject {
 
 public final class TelegramSkins {
     public static let shared = TelegramSkins()
-    #if DEBUG
     public static let isAvailable = true
-    #else
-    public static let isAvailable = false
-    #endif
     public static var navigate: ((any AccountContextProtocol, String) -> Void)?
     public static var hasNews: ((any AccountContextProtocol) -> Bool)?
     public static var verify: ((Data, Data) -> Bool)?

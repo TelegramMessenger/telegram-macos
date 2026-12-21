@@ -456,7 +456,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
         if read == .paidReactions, let source = hooks.paidReaction(call) { return (paidReactions(source) |> deliverOnMainQueue).start(next: emit).dispose }
         if read == .downloadItems, let source = hooks.downloads(call) {
-            let difference = { [weak context = hooks.context] in context?.timeDifference ?? 0 }, separator = NumberFormatter().decimalSeparator ?? "."
+            let difference = { [weak context = hooks.context] in context?.timeDifference ?? 0 }
             let entries = combineLatest(queue: .mainQueue(), source.entries, hooks.visibility) |> mapToSignal { lists, visibility -> Signal<([Value], [Value]), NoError> in
                 var messages: [String: Message] = [:], rows: [AppValueSignal] = []
                 func append(_ message: Message, active: Bool) {
@@ -469,18 +469,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                                               "canForward": .bool(forward), "canResume": .bool(resume)]
                     let statuses = Signal<MediaResourceStatus?, NoError>.single(nil) |> then(source.status(message, file) |> map(Optional.some))
                     rows.append(statuses |> map { status -> Value in
-                        var row = fields
-                        row["progress"] = 0
-                        switch status {
-                        case .Local?: row["status"] = "local"
-                        case .Remote?: row["status"] = "remote"
-                        case .Paused?: row["status"] = "paused"
-                        case let .Fetching(_, progress)?:
-                            row["status"] = "fetching"
-                            row["progress"] = .double(Double(progress))
-                        case nil: row["status"] = ""
+                        let (name, progress): (String, Value) = switch status {
+                        case .Local?: ("local", 0)
+                        case .Remote?: ("remote", 0)
+                        case .Paused?: ("paused", 0)
+                        case let .Fetching(_, progress)?: ("fetching", .double(Double(progress)))
+                        case nil: ("", 0)
                         }
-                        return .record(row)
+                        return .record(fields.merging(["status": .string(name), "progress": progress]))
                     })
                 }
                 for message in lists.0 { append(message, active: true) }
@@ -491,7 +487,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return combineLatest(rows) |> map { (Array($0.prefix(active)), Array($0.dropFirst(active))) }
             }
             return combineLatest(queue: .mainQueue(), entries, source.query).start(next: { list, query in
-                emit(LoomAppDataUpdate(["ready": true, "active": .list(list.0), "recent": .list(list.1), "query": .string(query), "sizeDecimalSeparator": .string(separator)]))
+                emit(LoomAppDataUpdate(["ready": true, "active": .list(list.0), "recent": .list(list.1), "query": .string(query)]))
             }).dispose
         }
         if read.handler == .communityDialogs, let dialogs = hooks.communityDialogs(call) {

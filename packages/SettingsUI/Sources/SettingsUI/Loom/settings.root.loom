@@ -92,7 +92,7 @@ func accountTitle(account) {
 
 func tonAmount(nanotons) = formatUnits(nanotons, 9, 2, 0, ".", ",")
 
-func statusImage(peer, big) = peer.statusKey == nil ? peer.mark : "settingsRootStatus:\(peer.statusKey):\(big ? 1 : 0):\(data.g):\(peer.statusRevision)"
+func statusImage(peer, big) = peer.statusKey == nil ? peer.mark : "settingsRootStatus:\(peer.statusKey):\(big ? 1 : 0):\(data.g):\(peer.premium == true ? 1 : 0)-\(peer.verified == true ? 1 : 0)-\(peer.scam == true ? 1 : 0)-\(peer.fake == true ? 1 : 0):\(peer.emojiStatusId ?? "")-\(peer.emojiStatusExpiry ?? "")"
 func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 
 func shownPhone(phone) = phone == "" ? "" : (app.formatPhone(phone) ?? "") == "" ? phone : app.formatPhone(phone)

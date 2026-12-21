@@ -20,6 +20,7 @@ struct NotificationPresentation {
         }
         return content()
     }
+    func photo<Photo>(_ photo: Photo?, screenLocked: Bool) -> Photo? { hideSender || screenLocked ? nil : photo }
     func reactionTitle(_ title: String, screenLocked: Bool) -> String { hideSender || screenLocked ? appName : title }
 }
 

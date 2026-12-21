@@ -97,6 +97,7 @@ state cardCornerTo = 0
 state cardCornerDuration = 0
 state navigationBackdrop = nil
 state navigationEdge = nil
+state navigationBackground = nil
 state navigationShade = nil
 state topicBackdrop = nil
 state inlineHeaderIdentity = nil
@@ -159,7 +160,7 @@ func navigationCover() = profileBackdrop != nil ? [
 
 func navigationFade() = navigationEdge == nil || navigationBackdrop == nil ? nil : [
     "width": navigationBackdrop.w, "height": navigationBackdrop.h,
-    "fill": navigationEdge.color ?? navigationEdge.background, "alpha": navigationEdge.alpha, "fade": navigationEdge.fade,
+    "fill": navigationEdge.color ?? navigationBackground, "alpha": navigationEdge.alpha, "fade": navigationEdge.fade,
     "capture": navigationEdge.capture == nil ? nil : navigationEdge.capture[3], "captureEdge": navigationEdge.captureEdge, "radius": navigationEdge.radius,
     "opacity": navigationShade == nil ? 0 : navigationShade.alpha, "animated": navigationShade != nil && navigationShade.animated == true,
     "cover": navigationCover()

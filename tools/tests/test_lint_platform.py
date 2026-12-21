@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -126,6 +127,73 @@ let text = sender.draggingPasteboard.string(forType: .string)
         code, output = self.run_lint("--update-baseline", "--accept-new")
         self.assertEqual(code, 1)
         self.assertIn("sounds 0 -> 1", output)
+
+    def test_path_filter_matches_the_full_scan_subset(self):
+        spaced = "packages/Feature/Sources/Feature/Has Space.swift"
+        untracked = "packages/Feature/Sources/Feature/Untracked.swift"
+        deleted = "packages/Feature/Sources/Feature/Deleted.swift"
+        platform = "packages/PlatformMac/Sources/PlatformMac/MacWorkspace.swift"
+        extra = "packages/Feature/Sources/Feature/Other.swift"
+        feature = "packages/Feature/Sources/Feature/Feature.swift"
+        self.write(spaced, FEATURE)
+        self.write(untracked, "func beep() { NSSound.beep() }\n")
+        self.write(deleted, "let cursor = NSCursor.arrow\n")
+        self.write(extra, FEATURE)
+        subprocess.run(["git", "-C", self.root, "add", "--", spaced, deleted, extra, platform, feature], check=True)
+        os.remove(os.path.join(self.root, deleted))
+        selected = [spaced, untracked, deleted, platform]
+        full = lint.scan(self.root)
+        filtered = lint.scan(self.root, selected)
+        allowed = set(lint.selected_paths(self.root, selected))
+        subset = [use for use in full if use["path"] in allowed]
+        self.assertEqual(filtered, subset)
+        self.assertEqual(filtered, sorted(filtered, key=lambda use: (use["path"], use["line"], use["service"])))
+        self.assertTrue(any(use["path"] == spaced for use in filtered))
+        self.assertTrue(any(use["path"] == untracked for use in filtered))
+        self.assertFalse(any(use["path"] == deleted for use in filtered))
+        self.assertFalse(any(use["path"] == platform for use in filtered))
+        self.assertFalse(any(use["path"] == extra for use in filtered))
+        self.assertFalse(any(use["path"] == feature for use in filtered))
+
+    def test_path_filter_reads_only_the_selected_file(self):
+        first = "packages/Feature/Sources/Feature/Feature.swift"
+        second = "packages/Feature/Sources/Feature/Other.swift"
+        self.write(second, FEATURE)
+
+        def scanned_reads(paths=None):
+            reads = []
+            real_open = open
+
+            def tracking_open(file, *args, **kwargs):
+                name = os.fspath(file)
+                if str(name).endswith(".swift"):
+                    reads.append(os.path.relpath(name, self.root).replace(os.sep, "/"))
+                return real_open(file, *args, **kwargs)
+
+            with patch("builtins.open", tracking_open):
+                lint.scan(self.root, paths)
+            return reads
+
+        full = scanned_reads()
+        selected = scanned_reads([first])
+        self.assertEqual(sorted(full), [first, second])
+        self.assertEqual(sorted(path for path in full if path != first), [second])
+        self.assertEqual(selected, [first])
+        self.assertEqual([path for path in selected if path != first], [])
+
+    def test_path_filter_is_rejected_with_ci_and_baseline_writes(self):
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        path = "packages/Feature/Sources/Feature/Feature.swift"
+        code, output = self.run_lint("--paths", path, "--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("--paths is a local scan", output)
+        code, output = self.run_lint("--paths", path, "--update-baseline")
+        self.assertEqual(code, 1)
+        self.assertIn("--paths is a local scan", output)
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        code, output = self.run_lint("--paths", path)
+        self.assertEqual(code, 0)
+        self.assertIn("platform ok", output)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
-import AppKit
+import CoreGraphics
 import Emoji
+import Foundation
 import FoundationUtils
 import PlatformServices
 import HiddenChats
@@ -45,6 +46,12 @@ func notificationPhotos<Key, Photo>(screenLocked: Signal<Bool, NoError>,
         }
         return combineLatest(photos.map { $0.1 }) |> map { values in (values.indices.map { (photos[$0].0, values[$0]) }, false) }
     } |> take(1)
+}
+
+func notificationPhotosByKey<Key: Hashable, Photo>(_ photos: [(Key, Photo?)]) -> [Key: Photo] {
+    photos.reduce(into: [:]) { result, photo in
+        if let image = photo.1 { result[photo.0] = image }
+    }
 }
 
 func notificationResources<Resource>(_ resources: Signal<Resource, NoError>, lockedValue: Resource,
@@ -218,9 +225,9 @@ public final class NotificationListener {
                         return .single((msgs + rctns, inAppSettings))
                     } else { return .complete() }
                 }
-            } |> mapToSignal { sources, inAppSettings -> Signal<([Source], [MessageId: NSImage], InAppNotificationSettings, Bool), NoError> in
+            } |> mapToSignal { sources, inAppSettings -> Signal<([Source], [MessageId: CGImage], InAppNotificationSettings, Bool), NoError> in
                 return notificationPhotos(screenLocked: screenLocked) {
-                    var photos: [(MessageId, Signal<(CGImage?, Bool), NoError>)] = []
+                    var photos: [(MessageId, Signal<CGImage?, NoError>)] = []
                     for source in sources {
                         for message in source.messages {
                             var peer = message.author
@@ -233,18 +240,14 @@ public final class NotificationListener {
                                 if let threadData = source.threadData { photo = .topic(threadData.info, message.threadId == 1) } else {
                                     photo = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), message, nil)
                                 }
-                                photos.append((message.id, peerAvatarImage(account: account, photo: photo, genCap: false)))
+                                photos.append((message.id, peerAvatarImage(account: account, photo: photo, genCap: false) |> map { $0.0 }))
                             }
                         }
                     }
                     return photos
-                } |> map { resources, isLocked in
-                    var images: [MessageId: NSImage] = [:]
-                    for (messageId, (image, _)) in resources { if let image { images[messageId] = NSImage(cgImage: image, size: NSMakeSize(50, 50)) } }
-                    return (sources, images, inAppSettings, isLocked)
-                }
+                } |> map { photos, isLocked in (sources, notificationPhotosByKey(photos), inAppSettings, isLocked) }
             }
-            |> mapToSignal { sources, images, inAppSettings, screenIsLocked -> Signal<(([Source], [MessageId: NSImage], InAppNotificationSettings, Peer, [String: NotificationPresentation], [(PeerMessageSound, String?)]), Bool), NoError> in
+            |> mapToSignal { sources, images, inAppSettings, screenIsLocked -> Signal<(([Source], [MessageId: CGImage], InAppNotificationSettings, Peer, [String: NotificationPresentation], [(PeerMessageSound, String?)]), Bool), NoError> in
                 if sources.isEmpty { return .complete() }
                 return account.postbox.loadedPeerWithId(account.peerId) |> mapToSignal { accountPeer in
                     return account.postbox.transaction { transaction -> [String: NotificationPresentation] in
@@ -364,7 +367,7 @@ public final class NotificationListener {
                             notification.title = title
                             notification.body = text as String
                             notification.subtitle = subText
-                            notification.imageData = screenIsLocked || presentation.hideSender ? nil : notificationImageData(images[message.id])
+                            notification.image = presentation.photo(images[message.id], screenLocked: screenIsLocked)
                             notification.categoryIdentifier = hasReplyButton ? "reply" : nil
                             notification.hasActionButton = !message.wasScheduled
                             notification.dismissButtonTitle = L.notification.markAsRead
@@ -412,7 +415,7 @@ public final class NotificationListener {
                     notification.title = appName
                     notification.subtitle = nil
                     notification.body = L.notification.lockedPreview
-                    (notification.imageData, notification.categoryIdentifier) = (nil, nil)
+                    (notification.image, notification.categoryIdentifier) = (nil, nil)
                 }
             }
         }
@@ -448,7 +451,7 @@ public final class NotificationListener {
             guard case let .peers(peers) = recentPeers else { return Set() }
             return Set(peers.prefix(5).map { $0.id })
         }
-        let signal = newStoryPeers |> mapToQueue { peers -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: NSImage], [(PeerMessageSound, String?)]), Bool), NoError> in
+        let signal = newStoryPeers |> mapToQueue { peers -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: CGImage], [(PeerMessageSound, String?)]), Bool), NoError> in
             return combineLatest(appNotificationSettings(accountManager: accountManager) |> take(1), topPeerIds, screenLocked |> take(1), account.postbox.loadedPeerWithId(account.peerId) |> take(1)) |> mapToSignal { inAppSettings, topPeerIds, isLocked, accountPeer in
                 guard shouldPrepareNotifications(primary: primary, notifyAllAccounts: inAppSettings.notifyAllAccounts,
                                                  enabled: inAppSettings.enabled, muteUntil: inAppSettings.muteUntil) else { return .complete() }
@@ -463,7 +466,7 @@ public final class NotificationListener {
                         }
                     }
                     return result
-                } |> mapToSignal { notifications -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: NSImage], [(PeerMessageSound, String?)]), Bool), NoError> in
+                } |> mapToSignal { notifications -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: CGImage], [(PeerMessageSound, String?)]), Bool), NoError> in
                     if notifications.isEmpty { return .complete() }
                     let photos = NotificationListener.storyPhotos(notifications, screenLocked: isLocked) { peer in
                         return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), genCap: false) |> take(1) |> map { (peer.id, $0.0) }
@@ -471,11 +474,7 @@ public final class NotificationListener {
                     let paths = notificationSoundPaths(notifications.lazy.map(\.sound), screenLocked: isLocked,
                                                        deviceTone: inAppSettings.tone, story: true) { sound in getNotificationToneFile(account: account, sound: sound) }
                     return storyNotificationResources(photos: photos, paths: paths, initiallyLocked: isLocked, screenLocked: screenLocked)
-                    |> map { photos, paths, locked in
-                        var images: [PeerId: NSImage] = [:]
-                        for (peerId, image) in photos { if let image { images[peerId] = NSImage(cgImage: image, size: NSMakeSize(50, 50)) } }
-                        return ((notifications, inAppSettings, accountPeer, images, paths), locked)
-                    }
+                    |> map { photos, paths, locked in ((notifications, inAppSettings, accountPeer, notificationPhotosByKey(photos), paths), locked) }
                 }
             }
         }
@@ -489,7 +488,7 @@ public final class NotificationListener {
                 if self.activeAccounts.accounts.count > 1 && !screenIsLocked { title += " → \(accountPeer.addressName ?? accountPeer.displayTitle)" }
                 var notification = PlatformNotificationRequest(identifier: NotificationKey.deliveredStory(story.peer.id, accountId: account.id), title: title,
                                                                body: hidden ? L.notification.storyHidden : L.notification.storyPosted,
-                                                               imageData: hidden ? nil : notificationImageData(images[story.peer.id]), hasActionButton: false)
+                                                               image: hidden ? nil : images[story.peer.id], hasActionButton: false)
                 if #available(macOS 10.14, *), !screenIsLocked {
                     switch inAppSettings.tone {
                     case .none: notification.soundName = nil
@@ -511,5 +510,3 @@ public final class NotificationListener {
         return !showNotificationsOutOfFocus || !isKeyWindow || wasScheduled
     }
 }
-
-private func notificationImageData(_ image: NSImage?) -> Data? { image?.tiffRepresentation(using: .jpeg, factor: 1) }

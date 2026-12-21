@@ -44,7 +44,7 @@ From the bottom up. A layer may depend only on layers below it.
 - Use `.pasteboard` for the general clipboard. Convert a native editor or drag session's supplied board with `.platformPasteboard` and pass it through the entire operation. Keep file order and duplicates. Send image and document bytes to their XPC decoders.
 - Use `.filePanels` and `.sharing` for system pickers. Use `.notifications` and its delegate for delivery, replies and activation.
 
-`python3 -B tools/lint-platform --ci` checks app, share extension and package sources, including LoomAppKit. Only PlatformMac implements the services. Required AppKit callback types may appear in signatures. Calls in their bodies are checked. `tools/lint-platform --all` lists the sites.
+`python3 -B tools/lint-platform --ci` checks app, share extension and package sources, including LoomAppKit. Only PlatformMac implements the services. Required AppKit callback types may appear in signatures. Calls in their bodies are checked. `tools/lint-platform --all` lists the sites. Walk through one service with [Migrate a platform service call](HOW_TO.md#migrate-a-platform-service-call): locate `PlatformInput` in [PlatformApplication.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), follow the Mac monitor in [MacInput.swift](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift), test token cancellation and compare scoped lint counts.
 
 ## Dependency rules
 

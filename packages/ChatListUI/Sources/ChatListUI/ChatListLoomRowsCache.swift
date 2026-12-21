@@ -424,7 +424,7 @@ extension ChatListLoomRows {
             if zone == 0, !hasPinned, case .chat = entry.entry { zone = 2 }
             if !hideContent, case let .chat(_, _, _, _, _, _, _, hidden, _, _, _, _) = entry.entry, hidden { hideContent = true }
             if preload.count < preloadLimit, case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
-                preload.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !badgeText(item, messages: item.messages.map { $0._asMessage() }, context: context).isEmpty))
+                preload.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(item.messages.map { $0._asMessage() }, readState: item.readCounters, accountPeerId: context.peerId)).isEmpty))
             }
             byKey[key] = entry
             if autohide == nil, let status = hideStatus(entry.entry) {
@@ -1008,7 +1008,7 @@ extension ChatListLoomRows {
             for entry in entries {
                 if nextPreload.count >= preloadLimit { break }
                 if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
-                    nextPreload.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !badgeText(item, messages: item.messages.map { $0._asMessage() }, context: context).isEmpty))
+                    nextPreload.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(item.messages.map { $0._asMessage() }, readState: item.readCounters, accountPeerId: context.peerId)).isEmpty))
                 }
             }
             preload = nextPreload

@@ -223,14 +223,14 @@ final class ChatListLoomRowsTests: XCTestCase {
                 for mention in [false, true] {
                     for transfer in [false, true] {
                         var checks = 0
-                        let badge = ChatListLoomRows.badgeText(counters, mention: mention, hasGram: { checks += 1; return transfer && count > 0 }())
+                        let badge = ChatListLoomRows.unreadBadge(counters, mention: mention, transfer: { checks += 1; return transfer && count > 0 }())
                         let expected = (count == 1 && transfer || count <= 1 && mention) ? "" : (count > 0 ? String(count) : (marked ? " " : ""))
                         XCTAssertEqual(badge, expected); XCTAssertEqual(checks, count == 1 && !mention ? 1 : 0)
                     }
                 }
             }
         }
-        XCTAssertEqual(ChatListLoomRows.badgeText(nil, mention: false, hasGram: false), "")
+        XCTAssertEqual(ChatListLoomRows.unreadBadge(nil, mention: false, transfer: false), "")
 
         var text = ChatListPreviewText("A")
         text.append(ChatListPreviewText(ChatListPreviewText.clown, style: .emoji(fileId: 42, text: "🎉", file: nil)))

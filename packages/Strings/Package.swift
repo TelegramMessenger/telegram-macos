@@ -27,7 +27,7 @@ let package = Package(
             path: "Sources/IdentifiedEquatable"),
         .target(
             name: "Strings",
-            dependencies: ["IdentifiedEquatable"],
+            dependencies: ["ColorLiterals", "IdentifiedEquatable"],
             path: "Sources/Strings"),
         .target(
             name: "Colors",
@@ -37,5 +37,7 @@ let package = Package(
             name: "ColorEquality",
             dependencies: ["Colors"],
             path: "Sources/ColorEquality"),
+        .target(name: "ColorLiterals"),
+        .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", .target(name: "Colors", condition: .when(platforms: [.macOS]))]),
     ]
 )

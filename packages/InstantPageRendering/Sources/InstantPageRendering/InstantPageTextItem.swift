@@ -177,7 +177,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         return instantPageText(text, styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
     }
 
-    func styled(_ text: RichText, _ style: InstantPageTextStyle, url childURL: InstantPageUrlItem? = nil, secondStyle: InstantPageTextStyle? = nil) -> InstantPageText {
+    func styled(_ text: RichText, _ style: InstantPageTextStyle<NSColor>, url childURL: InstantPageUrlItem? = nil, secondStyle: InstantPageTextStyle<NSColor>? = nil) -> InstantPageText {
         styleStack.push(style)
         if let secondStyle {
             styleStack.push(secondStyle)

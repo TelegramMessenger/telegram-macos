@@ -11,6 +11,7 @@ enum PeerInfoInteractedType: Equatable {
     case none
     case next
     case nextContext(String)
+    case nextCount(Int32?)
     case colorSwatches(Value)
     case balance([PeerInfoBalancePart])
     case selectable(Bool)

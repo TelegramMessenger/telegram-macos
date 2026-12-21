@@ -1,36 +1,30 @@
 test "only an empty TextKit draft admits a placeholder, including marked text" {
-    handle("content", args: [true, 0, false, true, false])
-    expect(presentation.visible && presentation.motion.slide == 20)
-    expect(presentation.motion.duration == 0.2 && presentation.motion.position == "easeOut")
+    handle("content", args: [true, 0, true, false, false])
+    expect(visible && element("label").exists)
+    handle("content", args: [true, 1, true, false, false])
+    expect(!visible && !element("label").exists)
+    handle("content", args: [true, 0, true, false, false])
+    expect(visible && element("label").exists)
+    handle("content", args: [false, 0, true, false, false])
+    expect(!visible && !element("label").exists)
+}
+
+test "the slide mirrors in RTL and keeps its own curve while leaving" {
+    handle("content", args: [true, 0, true, false, false])
+    expect(motion == "fade/0.2/easeOut+x20|softShrink@1/0.2/easeInOut+x20")
     handle("content", args: [true, 1, true, true, false])
-    expect(!presentation.visible && presentation.motion.slide == 20)
-    expect(presentation.motion.position == "easeInEaseOut" && presentation.motion.fade == "easeOut")
-    handle("content", args: [false, 0, false, true, false])
-    expect(!presentation.visible && presentation.motion == nil)
+    expect(motion == "fade/0.2/easeOut+x-20|softShrink@1/0.2/easeInOut+x-20")
 }
 
-test "desktop composer hides on first input and restores on deletion without motion" {
-    handle("content", args: [true, 1, true, true, false, true])
-    expect(!presentation.visible && presentation.motion == nil)
-    handle("content", args: [true, 0, false, true, false, true])
-    expect(presentation.visible && presentation.motion == nil)
-    handle("content", args: [true, 1, true, true, true, true])
-    expect(!presentation.visible && presentation.motion == nil)
-    handle("content", args: [true, 0, false, true, true, true])
-    expect(presentation.visible && presentation.motion == nil)
-    handle("content", args: [true, 1, true, true, false, false])
-    expect(!presentation.visible && presentation.motion.slide == 20)
-}
-
-test "does not animate refresh or immediate updates and mirrors the slide in RTL" {
-    handle("content", args: [true, 0, true, true, true])
-    expect(presentation.visible && presentation.motion == nil)
-    handle("content", args: [true, 0, false, false, true])
-    expect(presentation.visible && presentation.motion == nil)
-    handle("content", args: [true, 2, true, true, true])
-    expect(!presentation.visible && presentation.motion.slide == -20)
-    handle("content", args: [true, 0, false, true, true])
-    expect(presentation.visible && presentation.motion.slide == -20)
+test "disabled animation and the desktop composer show and hide without motion" {
+    handle("content", args: [true, 0, false, false, false])
+    expect(visible && motion == "none")
+    handle("content", args: [true, 1, false, true, false])
+    expect(!visible && motion == "none")
+    handle("content", args: [true, 0, true, false, true])
+    expect(visible && motion == "none")
+    handle("content", args: [true, 1, true, true, true])
+    expect(!visible && motion == "none")
 }
 
 test "centers a single line in the document while multiline centering depends on viewport height" {

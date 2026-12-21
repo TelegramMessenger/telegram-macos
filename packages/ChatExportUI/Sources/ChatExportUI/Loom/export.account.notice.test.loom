@@ -1,0 +1,24 @@
+test "the delay counts whole hours, starts at one second and rolls the date over" {
+    expect(contains(exportDelayText(-5, 1767223800, "en_GB", "UTC"), "your data in less than an hour. We") && contains(exportDelayText(-5, 1767223800, "en_GB", "UTC"), "come back on 31 December 2025") && contains(exportDelayText(-5, 1767223800, "en_GB", "UTC"), "23:30 and repeat"))
+    expect(contains(exportDelayText(0, 1767223800, "en_GB", "UTC"), "your data in less than an hour. We") && contains(exportDelayText(0, 1767223800, "en_GB", "UTC"), "come back on 31 December 2025") && contains(exportDelayText(0, 1767223800, "en_GB", "UTC"), "23:30 and repeat"))
+    expect(contains(exportDelayText(3599, 1767223800, "en_GB", "UTC"), "your data in less than an hour. We") && contains(exportDelayText(3599, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(3599, 1767223800, "en_GB", "UTC"), "00:29 and repeat"))
+    expect(contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "your data in 1 hours. We") && contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "00:30 and repeat"))
+    expect(contains(exportDelayText(7200, 1767223800, "en_GB", "UTC"), "your data in 2 hours. We") && contains(exportDelayText(7200, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(7200, 1767223800, "en_GB", "UTC"), "01:30 and repeat"))
+    expect(contains(exportDelayText(86400, 1767223800, "en_GB", "UTC"), "your data in 24 hours. We") && contains(exportDelayText(86400, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(86400, 1767223800, "en_GB", "UTC"), "23:30 and repeat"))
+}
+
+test "the return date follows the locale and the time zone" {
+    expect(contains(exportDelayText(3600, 1767223800, "ru", "Europe/Moscow"), "1 января 2026") && contains(exportDelayText(3600, 1767223800, "ru", "Europe/Moscow"), "03:30 and"))
+    expect(contains(exportDelayText(3600, 1767223800, "de", "UTC"), "1. Januar 2026") && contains(exportDelayText(3600, 1767223800, "de", "UTC"), "00:30 and"))
+    expect(contains(exportDelayText(3600, 1767223800, "en_US", "America/New_York"), "December 31, 2025") && contains(exportDelayText(3600, 1767223800, "en_US", "America/New_York"), "7:30"))
+}
+
+test "each delayed request shows one notice and asks nothing of the export" {
+    handle("delayed", args: [0, 1767223800])
+    expectCall("ui.info", args: [exportDelayText(0, 1767223800, nil, nil)], count: 1)
+    expectCall("ui.done", args: [], count: 1)
+    handle("delayed", args: [7200, 1767223800])
+    expectCall("ui.info", args: [exportDelayText(7200, 1767223800, nil, nil)], count: 1)
+    expectCall("ui.info", count: 2)
+    expectCall("ui.done", args: [], count: 2)
+}

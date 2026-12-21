@@ -177,16 +177,16 @@ struct ChannelInfoEntry<Context: AccountContextProtocol>: PeerInfoPlannedRow {
                 row.inviteMember = { arguments.visibilitySetupDisposable.set(selectForumMembers(context: arguments.context, peerId: arguments.peerId)) }
                 return row
             }
-            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.subscribers, icon: theme.icons[.peerInfoMembers], type: .nextContext(peerInfoCountText(count)), viewType: viewType, action: arguments.members, customTheme: actionCardTheme)
+            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.subscribers, icon: theme.icons[.peerInfoMembers], type: .nextCount(count), viewType: viewType, action: arguments.members, customTheme: actionCardTheme)
         case let .admins(count):
             if !editorTitle.isEmpty { return editorAction(initialSize, arguments.admins) }
-            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.administrators, icon: theme.icons[.peerInfoAdmins], type: .nextContext(peerInfoCountText(count)), viewType: viewType, action: arguments.admins, customTheme: actionCardTheme)
+            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.administrators, icon: theme.icons[.peerInfoAdmins], type: .nextCount(count), viewType: viewType, action: arguments.admins, customTheme: actionCardTheme)
         case .recent:
             if editActionKind == .row { return editorAction(initialSize, arguments.eventLog) }
             return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.recentActions, icon: theme.icons[.peerInfoRecentActions], type: .next, viewType: viewType, action: arguments.eventLog, customTheme: actionCardTheme)
         case let .blocked(count):
             if editActionKind == .row { return editorAction(initialSize, arguments.blocked) }
-            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.removedUsers, icon: theme.icons[.profile_removed], type: .nextContext(peerInfoCountText(count)), viewType: viewType, action: arguments.blocked, customTheme: actionCardTheme)
+            return PeerInfoActionRowItem(initialSize, stableId: sid, name: L.peerInfo.removedUsers, icon: theme.icons[.profile_removed], type: .nextCount(count), viewType: viewType, action: arguments.blocked, customTheme: actionCardTheme)
         case .affiliate: return editorAction(initialSize, { arguments.pushLoomScreen("affiliate.programs", state: ["peerId": .string(String(arguments.peerId.toInt64()))]) })
         case .link: return editorAction(initialSize, arguments.visibilitySetup)
         case .postSuggestion: return editorAction(initialSize, arguments.openPostSuggestions)

@@ -4,6 +4,7 @@ import InputView
 import LoomCore
 import LoomAppKit; import ColorEquality; import FoundationUtils
 import LoomUI
+import PreviewRanges
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
@@ -129,15 +130,9 @@ extension ChatTextSpans {
 
     public func deleting(_ removed: NSRange) -> ChatTextSpans {
         let text = string as NSString
-        let bounded = NSIntersectionRange(removed, NSRange(location: 0, length: text.length))
-        guard bounded.length > 0 else { return self }
-        func position(_ value: Int) -> Int {
-            value <= bounded.location ? value : max(bounded.location, value - bounded.length)
-        }
-        return remapped(to: text.replacingCharacters(in: bounded, with: "")) { range in
-            let lower = position(range.location)
-            let upper = position(NSMaxRange(range))
-            return upper > lower ? NSRange(location: lower, length: upper - lower) : nil
+        guard let range = Range(removed), let deletion = PreviewDeletion(range, utf16Count: text.length) else { return self }
+        return remapped(to: text.replacingCharacters(in: NSRange(deletion.removed), with: "")) { mark in
+            Range(mark).flatMap(deletion.remap).map { NSRange($0) }
         }
     }
 
@@ -166,9 +161,9 @@ extension ChatTextSpans {
         }
         let base = faces ?? LoomCoreTextBackend.NativeFaces(bold: font, italic: font, boldItalic: font, mono: font)
         let inks = base.inks.merging([token: linkColor]) { _, new in new }
-        var result = ChatTextSpans(LoomParsedSpans(LoomRichText(string: string, runs: runs)), color: color, font: font,
-                                   faces: LoomCoreTextBackend.NativeFaces(bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, mono: base.mono,
-                                                                          inks: inks, named: base.named))
+        var result = self
+        result.spans = LoomParsedSpans(LoomRichText(string: string, runs: runs))
+        result.faces = .init(bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, mono: base.mono, inks: inks, named: base.named)
         var kept: [Link] = []
         for link in links {
             var pieces = [link.range]
@@ -184,9 +179,6 @@ extension ChatTextSpans {
         }
         kept += added.map { Link(range: $0.range, value: $0.value) }
         result.links = kept.sorted { $0.range.location < $1.range.location }
-        result.marks = marks
-        result.emojis = emojis
-        result.blockStyle = blockStyle
         return result
     }
 }

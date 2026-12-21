@@ -767,7 +767,7 @@ enum ChatListLoomRows {
         let mention = item.hasUnseenMentions && !hasGram
         let reaction = item.hasUnseenReactions && !hasGram
         let poll = item.hasUnseenPollVotes && !hasGram
-        let badge = badgeText(item.readCounters, mention: item.hasUnseenMentions, hasGram: hasGram)
+        let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: hasGram)
         let miniApp = !isTopic && peer.botInfo?.flags.contains(.hasWebApp) == true && (item.readCounters?.count ?? 0) == 0 && !hasGram && context.layout != .minimisize
         let miniAppCaption = miniApp ? ChatListMiniAppCaption() : nil
         let miniAppWidth = miniAppCaption?.size.width ?? 0
@@ -995,7 +995,7 @@ enum ChatListLoomRows {
         }
         let caption = item.draft.flatMap { draftCaption($0) }
         let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(account: context.account, for: message, messagesCount: messages.count, renderedPeer: item.renderedPeer, draft: item.draft, isPremium: context.isPremium), message: message, draft: item.draft)))
-        let badge = badgeText(item, messages: messages, context: context)
+        let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId))
         let swipes = entry.revealData(groupId, context: context)
         return .record([
             "id": .string(key), "kind": .string("chat"), "next": .string(""), "peerId": .string(String(item.renderedPeer.peerId.toInt64())), "avatar": .string(""),
@@ -1090,19 +1090,10 @@ enum ChatListLoomRows {
 
     static let communityStackCard = CGRect(x: 40.0 / 240.0, y: 40.0 / 240.0, width: 158.0 / 240.0, height: 158.0 / 240.0)
 
-    static func badgeText(_ item: EngineChatList.Item, messages: @autoclosure () -> [Message], context: any AccountContextProtocol) -> String {
-        badgeText(item.readCounters, mention: item.hasUnseenMentions, hasGram: chatListHasUnreadIncomingGramTransfer(messages(), readState: item.readCounters, accountPeerId: context.peerId))
-    }
-
-    static func badgeText(_ counters: EnginePeerReadCounters?, mention: Bool, hasGram: @autoclosure () -> Bool) -> String {
-        guard let counters else { return "" }
-        let count = counters.count
-        if count > 1 { return String(count) }
-        if mention { return "" }
-        if count == 1 {
-            return chatListGramBadgeHidesUnreadCounter(hasGramBadge: hasGram(), unreadCount: count) ? "" : "1"
-        }
-        return counters.markedUnread ? " " : ""
+    static func unreadBadge(_ counters: EnginePeerReadCounters?, mention: Bool, transfer: @autoclosure () -> Bool) -> String {
+        let count: Value = counters.map { .int(Int($0.count)) } ?? .null
+        let transfer = counters?.count == 1 && !mention && transfer()
+        return rowPresentation.with { $0.decide("unreadBadge", count, .bool(counters?.markedUnread == true), .bool(mention), .bool(transfer)) }.asString ?? ""
     }
 
     final class ActivityCache {

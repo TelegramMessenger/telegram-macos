@@ -4,11 +4,13 @@ meta background = "clear"
 meta acceptsFocus = false
 meta ready = "data"
 
+import app
 import text
 import ui
 import downloads
 
 state data = ["ready": false, "active": [], "recent": []] from downloads.items()
+state locale = nil from app.locale()
 state menuFor = ""
 
 func matchingDownloads(names, query) {
@@ -66,7 +68,7 @@ func fileSizeText(size, separator) {
 
 func fileDate(timestamp) = formatDatePattern(timestamp, "MMM d, yyyy", nil, nil, "current") ?? ""
 
-func fileMetadata(f) = fileSizeText(f.size, data.sizeDecimalSeparator ?? ".") + " • " + fileDate(f.timestamp)
+func fileMetadata(f) = fileSizeText(f.size, locale?.decimalSeparator ?? ".") + " • " + fileDate(f.timestamp)
 
 func captionOffset() = 38 - text.measure("A", ["size": 12.5], 1000, 1)[1]
 

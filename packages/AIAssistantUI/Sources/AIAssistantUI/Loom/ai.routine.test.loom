@@ -1,55 +1,33 @@
-test "private message hook with no scope" {
-    set(routine: ["kind": "hook", "event": "message_received", "title": "", "chats": nil])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When a message arrives in a private chat\" will stop running.", "Delete"])
+test "titles match the former Swift formatter" {
+    expect(editorRoutineTitle(["kind": "hook", "event": "message_received", "title": "", "chats": nil]) == "When a message arrives in a private chat")
+    expect(editorRoutineTitle(["kind": "hook", "event": "voice_received", "title": "", "chats": []]) == "When a voice message arrives in a private chat")
+    expect(editorRoutineTitle(["kind": "hook", "event": "before_send", "title": "", "chats": []]) == "Before you send a message")
+    expect(editorRoutineTitle(["kind": "hook", "event": "before_send", "title": "", "chats": [42]]) == "Before you send a message in 1 chat")
+    expect(editorRoutineTitle(["kind": "hook", "event": "chat_opened", "title": "", "chats": [42, 42]]) == "When you open 2 chats")
+    expect(editorRoutineTitle(["kind": "hook", "event": "member_joined", "title": "", "chats": [1, 2, 3]]) == "When someone joins 3 chats")
+    expect(editorRoutineTitle(["kind": "hook", "event": "unknown/🤖", "title": "", "chats": [42]]) == "unknown/🤖")
+    expect(editorRoutineTitle(["kind": "hook", "event": "message_received", "title": "  名前 👩🏽‍💻  ", "chats": [42]]) == "  名前 👩🏽‍💻  ")
+    expect(editorRoutineTitle(["kind": "schedule", "title": ""]) == "Routine")
+    expect(editorRoutineTitle(["kind": "watch", "title": ""]) == "Routine")
+    expect(editorRoutineTitle(["kind": "watch", "title": "Check reports"]) == "Watch Check reports")
 }
 
-test "empty scope is still a private voice hook" {
-    set(routine: ["kind": "hook", "event": "voice_received", "title": "", "chats": []])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When a voice message arrives in a private chat\" will stop running.", "Delete"])
+test "the heading keeps the saved title until the routine is reopened" {
+    handle("appear")
+    expect(heading == "Morning digest")
+    set(name: "Evening digest")
+    expect(heading == "Morning digest")
+    set(routine: ["kind": "schedule", "id": 3, "title": "Evening digest"])
+    handle("appear")
+    expect(heading == "Evening digest")
 }
 
-test "one chat uses the singular" {
-    set(routine: ["kind": "hook", "event": "before_send", "title": "", "chats": [42]])
+test "deleting names the routine by its heading" {
+    scenario("hook")
+    handle("appear")
+    expect(heading == "Before you send a message in 2 chats")
     tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"Before you send a message in 1 chat\" will stop running.", "Delete"])
-}
-
-test "duplicate chat IDs still count as two" {
-    set(routine: ["kind": "hook", "event": "chat_opened", "title": "", "chats": [42, 42]])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When you open 2 chats\" will stop running.", "Delete"])
-}
-
-test "group join with three chat IDs" {
-    set(routine: ["kind": "hook", "event": "member_joined", "title": "", "chats": [1, 2, 3]])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"When someone joins 3 chats\" will stop running.", "Delete"])
-}
-
-test "unknown hook keeps the event text" {
-    set(routine: ["kind": "hook", "event": "unknown/🤖", "title": "", "chats": [42]])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"unknown/🤖\" will stop running.", "Delete"])
-}
-
-test "custom hook title keeps spaces and emoji" {
-    set(routine: ["kind": "hook", "event": "message_received", "title": "  名前 👩🏽‍💻  ", "chats": [42]])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"  名前 👩🏽‍💻  \" will stop running.", "Delete"])
-}
-
-test "untitled schedule" {
-    set(routine: ["kind": "schedule", "event": "", "title": "", "chats": nil])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Routine", "\"Routine\" will stop running.", "Delete"])
-}
-
-test "named watch" {
-    set(routine: ["kind": "watch", "event": "", "title": "Check reports", "chats": nil])
-    tap("delete")
-    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Routine", "\"Watch Check reports\" will stop running.", "Delete"])
+    expectCall("ui.confirm", args: ["deleteConfirmed", "Delete Hook", "\"Before you send a message in 2 chats\" will stop running.", "Delete"])
 }
 
 test "schedule rows open the interval menu and the date picker" {

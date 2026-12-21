@@ -92,8 +92,8 @@ component MediaThumb(row) {
             if row.hasVideo && data.onStage { Media("peerMediaVideo:\(row.id)").frame(width: 40, height: 40) }
             if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
                 VoiceStatusDisc(state: row.status == "fetching" ? "fetching" : (row.status == "local" ? (audio.id == row.id && audio.playing ? "icon" : "play") : "remote"),
-                    progress: row.progress, image: data.voicePause, offset: row.status == "local" ? [1, 0] : [0, 0],
-                    ink: row.instantVideo ? "#ffffff" : data.voiceInk, fill: row.instantVideo ? data.instantBackground : data.voiceBackground)
+                    progress: row.progress, offset: row.status == "local" ? [1, 0] : [0, 0],
+                    ink: row.instantVideo ? "#ffffff" : data.voiceInk, fill: row.instantVideo ? data.instantBackground : data.voiceBackground, tinted: data.tinted == true)
             }
             if audio.id == row.id && audio.playing {
                 Spacer().frame(width: 0, height: 0).id("playing_\(row.id)")
@@ -131,7 +131,7 @@ component FileText(row) {
         } else {
             HStack(spacing: 2, alignment: .top) {
                 if row.status != "" {
-                    Icon(name: row.status == "fetching" ? data.filePause : data.fileDownload, size: 11).margin(top: 25)
+                    PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: data.accent, tinted: data.tinted == true).margin(top: 25).id("fileAction_" + row.id)
                 }
                 TintedLabel(text: fileSubtitle(row), font: 12.5, ink: data.secondary)
                     .lineLimit(1).margin(top: fileCaptionTop())
@@ -201,7 +201,7 @@ component MediaText(row) {
                 }
             }
             ZStack(alignment: .topLeading) {
-                if row.instant { Icon(name: data.instantIcon).frame(width: 8, height: 10).margin(top: 6) }
+                if row.instant { PeerMediaInstantViewIcon(ink: data.secondary, tinted: data.tinted == true).margin(top: 6).id("instant_" + row.id) }
                 VStack(spacing: 0, alignment: .leading) {
                     for link in row.links key link.id {
                         TintedLabel(text: row.directory ? link.label ?? link.url : link.url, font: row.directory ? 14 : 13, ink: row.directory ? "accent" : data.link).lineLimit(1).truncation(.middle).id("link_\(row.id)_\(link.id)")

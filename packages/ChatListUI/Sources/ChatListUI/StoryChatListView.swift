@@ -145,8 +145,3 @@ final class StoryListChatListRowItem {
     }
 
 }
-
-enum StoryRevealAxis {
-    case horizontal
-    case vertical
-}

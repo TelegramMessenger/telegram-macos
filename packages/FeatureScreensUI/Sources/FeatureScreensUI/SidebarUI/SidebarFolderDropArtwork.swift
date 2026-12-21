@@ -20,7 +20,7 @@ final class SidebarFolderDropArtwork {
         guard let idle = capture("folder.icon.idle"), let hover = capture("folder.icon.hover"),
               let accent = capture("folder.icon.accent"), let normal = capture("folder.title.idle"),
               let highlighted = capture("folder.title.accent") else { return nil }
-        selected = fields["selected"]?.isTruthy == true
+        selected = fields["id"]?.text == model["selectedId"]?.text
         let badge = contents[1], text = selected ? normal : title
         images = [(idle, selected ? icon : accent, hover), (badge, badge, badge), (text, selected ? title : highlighted, text)]
     }
