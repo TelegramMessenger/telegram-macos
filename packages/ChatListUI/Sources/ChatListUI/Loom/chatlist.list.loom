@@ -436,7 +436,7 @@ component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10) {
     if chat.timer != "" && !chat.community && !rowFields.online(chat) && !rowFields.call(chat) {
         let timer = rowFields.timer(chat)
         if timer != "" && !(chat.compact && chat.badge != "") {
-            marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer)).margin(leading: x + 32, top: y + 29).id("folder-drag-mark-timer-" + chat.id)
+            marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer), smooth: smoothText).margin(leading: x + 32, top: y + 29).id("folder-drag-mark-timer-" + chat.id)
         }
     }
     if chat.community && !chat.compact {

@@ -6060,7 +6060,7 @@
     "ChatListTimerBadge": {
       "family": "chatList", "version": 1, "protected": false,
       "summary": "The auto-delete timer badge on a chat row avatar",
-      "parameters": ["peer", "label", "size"],
+      "parameters": ["peer", "label", "size", "smooth = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "peer: \"p1\", label: \"1d\", size: 9"
     },

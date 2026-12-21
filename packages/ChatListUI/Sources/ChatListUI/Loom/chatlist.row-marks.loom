@@ -14,6 +14,6 @@ component StoryRing(ring, loading = false, active = false, size = 50) {
 
 component AssistantBadge(active, muted) { ChatBadge(variant: .assistant, active: active, muted: muted) }
 
-component TimerBadge(peer, label, size) { ChatListTimerBadge(peer: peer, label: label, size: size) }
+component TimerBadge(peer, label, size, smooth) { ChatListTimerBadge(peer: peer, label: label, size: size, smooth: smooth) }
 
 component TypeGlyph(kind, active) { ChatListTypeGlyph(kind: kind, active: active) }
