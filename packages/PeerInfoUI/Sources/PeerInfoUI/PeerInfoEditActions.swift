@@ -159,7 +159,7 @@ enum PeerInfoEditActionRecords {
         }
         let grayText = row.customTheme?.grayTextColor ?? theme.colors.grayText
         switch row.type {
-        case .next, .nextContext:
+        case .next, .nextContext, .nextCount:
             values["arrowInk"] = .string(PeerInfoLoomRowsItem.hex(grayText))
         case let .colorSwatches(colors):
             values["swatches"] = colors
