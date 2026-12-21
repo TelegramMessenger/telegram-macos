@@ -19,10 +19,8 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let host = try XCTUnwrap(view.hostedGlassView(id: "button") as? MacGlassSurface)
         XCTAssertTrue(host.superview === view); XCTAssertEqual(host.subviews, [try XCTUnwrap(host.effectView)]); XCTAssertEqual(host.effectView.frame, host.bounds); XCTAssertNil(host.hitTest(.zero))
         for hidden in [true, false] { host.isHidden = hidden; XCTAssertEqual(host.effectView.isHidden, hidden) }
-        background = .black; appearance = NSAppearance(named: .darkAqua)!; isDark = true
-        view.replaceTheme(.dark)
-        XCTAssertEqual(host.forceAppearance, .forceDark)
-        XCTAssertEqual(host.effectView.appearance?.glassAppearance, .forceDark)
+        background = .black; appearance = NSAppearance(named: .darkAqua)!; isDark = true; view.replaceTheme(.dark)
+        XCTAssertEqual(host.forceAppearance, .forceDark); XCTAssertEqual(host.effectView.appearance?.glassAppearance, .forceDark)
         if let visual = host.effectView as? NSVisualEffectView { XCTAssertEqual(visual.material, .hudWindow) }
         host.forceAppearance = .forceLight
         XCTAssertEqual(host.effectView.appearance?.glassAppearance, .forceLight)
@@ -98,9 +96,11 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let open = NSOpenPanel(); open.canChooseFiles = false; open.canChooseDirectories = true; open.allowsMultipleSelection = true
         MacFilePanels.configure(open, directoryURL: directory, message: "Open", prompt: "Choose", appearanceName: NSAppearance.Name.aqua.rawValue)
         XCTAssertEqual(open.directoryURL, directory); XCTAssertEqual(open.message, "Open"); XCTAssertEqual(open.prompt, "Choose"); XCTAssertEqual(open.appearance?.name, .aqua); XCTAssertFalse(open.canChooseFiles); XCTAssertTrue(open.canChooseDirectories); XCTAssertTrue(open.allowsMultipleSelection)
-        let save = NSSavePanel(); save.nameFieldStringValue = "note.txt"; save.message = "kept"
-        MacFilePanels.configure(save, directoryURL: nil, message: nil, prompt: nil, appearanceName: "not-an-appearance")
-        XCTAssertEqual(save.nameFieldStringValue, "note.txt"); XCTAssertEqual(save.message, "kept"); XCTAssertEqual(save.prompt, "Save"); XCTAssertNil(save.appearance)
+        let save = NSSavePanel(); save.nameFieldStringValue = "note.txt"; save.message = "kept"; let bare = NSOpenPanel(); let bareMessage = bare.message
+        MacFilePanels.configure(save, directoryURL: nil, message: nil, prompt: nil, appearanceName: "not-an-appearance"); MacFilePanels.configure(bare, directoryURL: nil, message: nil, prompt: nil, appearanceName: nil)
+        XCTAssertEqual(save.nameFieldStringValue, "note.txt"); XCTAssertEqual(save.message, "kept"); XCTAssertEqual(save.prompt, "Save"); XCTAssertNil(save.appearance); XCTAssertEqual(bare.message, bareMessage); XCTAssertNil(bare.appearance)
+        MacFilePanels.configure(save, directoryURL: directory, message: "Save", prompt: "Store", appearanceName: NSAppearance.Name.aqua.rawValue)
+        XCTAssertEqual(save.directoryURL, directory); XCTAssertEqual(save.message, "Save"); XCTAssertEqual(save.prompt, "Store"); XCTAssertEqual(save.appearance?.name, .aqua); XCTAssertEqual(save.nameFieldStringValue, "note.txt")
         let file = URL(fileURLWithPath: "/tmp/note.txt")
         guard case let .chosen(urls) = MacFilePanels.result(.OK, { [file] }), case let .chosen(url) = MacFilePanels.result(.OK, { file }), case .cancelled = MacFilePanels.result(.cancel, { file }), case .failed = MacFilePanels.result(.OK, { nil as URL? }), case .failed = MacFilePanels.result(.abort, { file }) else { return XCTFail() }
         XCTAssertEqual(urls, [file]); XCTAssertEqual(url, file)
