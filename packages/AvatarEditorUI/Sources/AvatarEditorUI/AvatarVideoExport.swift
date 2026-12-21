@@ -1,40 +1,16 @@
 import Foundation
 import AVFoundation
 
-struct AvatarVideoFrameSequence {
-    let startFrame: Int32
-    let endFrame: Int32
-    let sourceFps: Int32
-    let outputFps: Int32
-    private(set) var index: Int64 = 0
-
-    init?(startFrame: Int32, endFrame: Int32, fps: Int) {
-        guard startFrame >= 0, endFrame > startFrame, fps > 0, fps <= Int(Int32.max) else { return nil }
-        self.startFrame = startFrame
-        self.endFrame = endFrame
-        self.sourceFps = Int32(fps)
-        self.outputFps = Int32(min(30, fps))
-    }
-
-    var duration: CMTime {
-        CMTime(value: Int64(self.endFrame) - Int64(self.startFrame), timescale: self.sourceFps)
-    }
-
-    mutating func next() -> (frame: Int32, time: CMTime, progress: Float)? {
-        let offset = self.index * Int64(self.sourceFps) / Int64(self.outputFps)
-        let count = Int64(self.endFrame) - Int64(self.startFrame)
-        guard offset < count else { return nil }
-        let time = CMTime(value: self.index, timescale: self.outputFps)
-        self.index += 1
-        let progress = min(1, Double(self.index) * Double(self.sourceFps) / (Double(self.outputFps) * Double(count)))
-        return (Int32(Int64(self.startFrame) + offset), time, Float(progress))
+private extension CMTime {
+    init(_ time: AvatarVideoTime) {
+        self.init(value: time.ticks, timescale: time.timescale)
     }
 }
 
 final class AvatarVideoExport {
     enum Frame {
-        case frame(CVPixelBuffer, CMTime)
-        case finished(CMTime)
+        case frame(CVPixelBuffer, AvatarVideoTime)
+        case finished(AvatarVideoTime)
         case failed
     }
 
@@ -102,14 +78,14 @@ final class AvatarVideoExport {
                 }
                 switch frame {
                 case let .frame(buffer, time):
-                    guard self.adaptor.append(buffer, withPresentationTime: time) else {
+                    guard self.adaptor.append(buffer, withPresentationTime: CMTime(time)) else {
                         self.resolve(success: false)
                         return
                     }
                 case let .finished(time):
                     self.finishing = true
                     self.input.markAsFinished()
-                    self.writer.endSession(atSourceTime: time)
+                    self.writer.endSession(atSourceTime: CMTime(time))
                     self.writer.finishWriting { [weak self] in
                         queue.async { [weak self] in
                             guard let self else { return }
