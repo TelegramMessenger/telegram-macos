@@ -41,7 +41,7 @@
   "packages/ChatHistoryPosition:tests": 4989,
   "packages/ChatInputPanel:sources": 14025,
   "packages/ChatInputPanel:tests": 20,
-  "packages/ChatListUI:sources": 21176,
+  "packages/ChatListUI:sources": 21163,
   "packages/ChatListUI:tests": 3299,
   "packages/ChatMessageContent:sources": 7009,
   "packages/ChatMessageContent:tests": 455,
