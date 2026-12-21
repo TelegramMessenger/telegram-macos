@@ -64,6 +64,10 @@ Do not increase lint baselines. Run the affected [package tests](docs/HOW_TO.md#
 
 Complete the [pull request template](.github/pull_request_template.md). Include reproduction steps, expected and observed results, checks run and limitations. Attach comparable before and after images for visual changes. Verify keyboard operation and VoiceOver for new features. If there is no visual change, explain what the test proves.
 
+## Critical areas are maintainer-only
+
+The chat (`ChatUI`, `ChatDrawnRows`, `ChatCompactRows`, `ChatInputPanel`, chat history), the chat list (`ChatListUI`), News (`NewsUI`) and the wallet (`WalletUI`, `WalletEngine`) are critical. Maintainers do the tasks in these areas themselves. They are labelled `maintainers-only` and can't be claimed. Pull requests that touch these packages are always reviewed by a maintainer, never merged automatically. Please pick tasks in other areas.
+
 ## Leaderboard
 
 Every merged pull request, here, in the [Loom engine](https://github.com/TelegramMessenger/Loom) or in our [GPUI fork](https://github.com/TelegramMessenger/gpui) (branch `telegram`), earns points for **how hard the task is and how good the work is**, never for the number of lines. An easy task is worth 10, medium 25, hard 50 and expert 100. Excellent work, right the first time, gets ×1.5; work that needed several rounds gets ×0.7. When your PR is merged, the bot tells you your points and your place. At the end of the season, first place wins the collectible gift [Resistance Dog #11655](https://t.me/nft/ResistanceDog-11655), and places 2 to 5 each win a collectible Bling Binky. See [LEADERBOARD.md](LEADERBOARD.md).
