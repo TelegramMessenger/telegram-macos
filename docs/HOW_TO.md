@@ -137,6 +137,172 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 3. For Swift run `python3 -B tools/lint-swift-size --ci`, `python3 -B tools/lint-platform --ci` and `tools/lint-native-ui --ci --base origin/loom`. Check [screen libraries](#shrink-a-screen-library) with `python3 -B tools/lint-libraries --ci`.
 4. Run `tools/tgprecommit` for staged files or, with nothing staged, uncommitted changes. Use `tools/tgprecommit --base origin/loom` for the branch. Review failures and skips. Add `--run-tests` to run supported tests. Run listed Xcode suites separately.
 
+## Migrate a platform service call
+
+Use the existing input monitor as the worked example. A feature keeps the `PlatformObservation` from `Platform.current.input.monitorLocal` and cancels it when tracking ends. The protocol lives in PlatformServices; PlatformMac owns the native token. Read [platform services](ARCHITECTURE.md#platform-services) for the layer rules.
+
+1. Locate the protocol. From the root run `python3 -B tools/tgdocs/tgdocs where PlatformInput`. The declaration is `PlatformInput` in [PlatformApplication.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift). `monitorLocal` returns `PlatformObservation?`. `Platform.current` and `PlatformObservation.cancel()` are in [Platform.swift](../packages/PlatformServices/Sources/PlatformServices/Platform.swift). The headless stand-in in [HeadlessPlatform.swift](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift) returns `nil` from `monitorLocal`.
+2. Follow a feature call, then the Mac implementation. [AltTabSwitcherController.swift](../packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift) stores the observation, starts the local flags monitor and cancels it in `stopInput()`. `python3 -B tools/tgdocs/tgdocs where monitorLocal` lists the protocol method, the headless stub and both Mac overloads. Open [MacInput.swift](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift): `MacApplication` installs `NSEvent.addLocalMonitorForEvents`, wraps the token in `EventMonitor`, and `EventMonitor.cancel()` calls `NSEvent.removeMonitor` once. `MacApplication` itself is declared in [MacApplication.swift](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift) and installed as `input` from [MacPlatform.swift](../packages/PlatformMac/Sources/PlatformMac/MacPlatform.swift).
+3. Test token cancellation. `python3 -B tools/tgdocs/tgdocs where testObservationCancelsOnce` finds the headless case in [PlatformRegistryTests.swift](../packages/PlatformServices/Tests/PlatformServicesTests/PlatformRegistryTests.swift): two `cancel()` calls run the handler once. `python3 -B tools/tgdocs/tgdocs module PlatformServices` prints `swift test --package-path packages/PlatformServices --filter PlatformRegistryTests`. On a Mac, run that command and confirm `EventMonitor` uses the same once-only cancel path.
+4. Compare scoped counts. Run `python3 -B tools/lint-platform --json` and read `services.input` (`uses` against `ceiling`). `python3 -B tools/lint-platform --all --service input` lists remaining input sites. Then run the full scan `python3 -B tools/lint-platform --ci`. A finished migration keeps feature sources on `Platform.current.input` and leaves native monitor APIs in PlatformMac, so the scoped input count stays at the ceiling and the full scan stays clean.
+5. Check the guides with `python3 -B tools/check-markdown-links.py docs/ARCHITECTURE.md docs/HOW_TO.md`.
+
+**Worked example.** These commands were run from the repository root. The input monitor path is already on `Platform.current`, so the scans are clean.
+
+Locate the protocol:
+
+```sh
+python3 -B tools/tgdocs/tgdocs where PlatformInput
+```
+
+```
+## Declarations of PlatformInput
+packages/PlatformMac/Sources/PlatformMac/MacInput.swift:10:public extension PlatformInput {
+packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift:62:public protocol PlatformInput: AnyObject {
+
+## Owner
+module PlatformMac (tgdocs module PlatformMac)
+```
+
+List every `monitorLocal` declaration:
+
+```sh
+python3 -B tools/tgdocs/tgdocs where monitorLocal
+```
+
+```
+## Declarations of monitorLocal
+packages/PlatformMac/Sources/PlatformMac/MacInput.swift:13:    func monitorLocal(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> NSEvent?) -> PlatformObservation? {
+packages/PlatformMac/Sources/PlatformMac/MacInput.swift:34:    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? {
+packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift:218:    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservatio…
+packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift:65:    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservat…
+
+## Owner
+module PlatformMac (tgdocs module PlatformMac)
+```
+
+Follow the feature call and the cancel site:
+
+```sh
+git grep -n "monitorLocal\|flagsMonitor" -- packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift
+```
+
+```
+packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:12:    private var flagsMonitor: PlatformObservation?
+packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:31:        flagsMonitor = Platform.current.input.monitorLocal(matching: .flagsChanged) { [weak self] event in
+packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:40:        flagsMonitor?.cancel()
+packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:41:        flagsMonitor = nil
+```
+
+Follow the Mac token:
+
+```sh
+python3 -B tools/tgdocs/tgdocs where EventMonitor
+```
+
+```
+## Declarations of EventMonitor
+packages/PlatformMac/Sources/PlatformMac/MacInput.swift:45:private final class EventMonitor: PlatformObservation {
+
+## Owner
+module PlatformMac (tgdocs module PlatformMac)
+```
+
+Find the headless cancellation test:
+
+```sh
+python3 -B tools/tgdocs/tgdocs where testObservationCancelsOnce
+```
+
+```
+## Declarations of testObservationCancelsOnce
+packages/PlatformServices/Tests/PlatformServicesTests/PlatformRegistryTests.swift:47:    func testObservationCancelsOnce() {
+
+## Owner
+module PlatformServices (tgdocs module PlatformServices)
+tests mentioning it: PlatformRegistryTests.swift
+```
+
+Compare the scoped input counts, then the clean full scan:
+
+```sh
+python3 -B tools/lint-platform --json
+```
+
+```
+{
+  "total": 0,
+  "ceiling": 0,
+  "files": 0,
+  "services": {
+    "workspace": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "pasteboard": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "screens": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "cursor": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "haptics": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "sounds": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "notifications": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "file-panels": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "sharing": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "application": {
+      "uses": 0,
+      "ceiling": 0
+    },
+    "input": {
+      "uses": 0,
+      "ceiling": 0
+    }
+  },
+  "packages": {},
+  "new": [],
+  "fixed": 0,
+  "policy": "Owner rule (2026-12-18): platform services (NSWorkspace, NSPasteboard, NSScreen, NSCursor, NSHapticFeedbackManager, NSSound, user notifications, open and save panels, sharing, application state, input and event monitors) go through the PlatformServices protocols (Platform.current) so the app can be ported; only PlatformMac calls them. --update-baseline only lowers ceilings; --accept-new records moved uses without letting a service's total grow.",
+  "hint": "Call the protocol instead: Platform.current.workspace, .accessibility, .pasteboard, .screens, .cursor, .haptics, .sounds, .notifications, .filePanels, .sharing, .application, .input (packages/PlatformServices). A service the protocols lack goes into PlatformServices with its AppKit implementation in PlatformMac.",
+  "seconds": 1.27
+}
+```
+
+`python3 -B tools/lint-platform --all --service input` currently lists no remaining input sites. The full scan is:
+
+```sh
+python3 -B tools/lint-platform --ci
+```
+
+```
+platform api: 0 uses outside PlatformMac (ceiling 0)
+platform ok
+```
+
+The `input` counts match their ceiling of 0, and the full scan prints `platform ok`.
+
+Read: [ARCHITECTURE.md](ARCHITECTURE.md#platform-services), [CONTRIBUTING.md](../CONTRIBUTING.md). Prove: the scoped `input` counts, `python3 -B tools/lint-platform --ci`, and `python3 -B tools/check-markdown-links.py docs/ARCHITECTURE.md docs/HOW_TO.md`.
 
 ## Use tgdocs as tools (MCP)
 
