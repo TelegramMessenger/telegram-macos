@@ -22,6 +22,9 @@ public enum PeerInfoLoomScreens {
                 }))
             })
         }
+        LoomScreenRegistry.registerScreen("peerinfo.contact", bundle: .module, requiresAccount: true) { _, arguments in
+            arguments.native("libraries", as: LoomLibraries.self).map { LoomScreenConfiguration(libraries: $0) }
+        }
         LoomScreenRegistry.register("peer.editbotusername", bundle: .module)
         LoomScreenRegistry.registerScreen("peerinfo.prehistory", bundle: .module, requiresAccount: true) { _, arguments in
             guard let peerId = peerId(from: arguments),

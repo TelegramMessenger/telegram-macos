@@ -6,5 +6,5 @@ scenario "contact" {
 scenario "compact" {
     width(360)
     height(480)
-    state(draft: ["firstName": "Nora"], first: "Nora", birthday: true, personal: true, user: ["avatar": "contactPhoto:current"])
+    state(draft: ["firstName": "Nora"], first: "Nora", birthday: true, personalPhoto: true, profilePhoto: true, user: ["avatar": "contactPhoto:current"])
 }
