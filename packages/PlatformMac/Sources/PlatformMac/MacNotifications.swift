@@ -99,7 +99,7 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
             notification.informativeText = request.body
             notification.soundName = request.soundName == PlatformNotificationRequest.defaultSoundName ? NSUserNotificationDefaultSoundName : request.soundName
             notification.userInfo = request.userInfo
-            notification.contentImage = request.imageData.flatMap(NSImage.init(data:))
+            notification.contentImage = request.image.flatMap(MacNotifications.imageData).flatMap(NSImage.init(data:))
             notification.hasReplyButton = hasReply(request.categoryIdentifier)
             notification.hasActionButton = request.hasActionButton
             if let title = request.dismissButtonTitle {
@@ -127,16 +127,15 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
         if !request.userInfo.isEmpty {
             content.userInfo = request.userInfo
         }
-        var attachments: [UNNotificationAttachment] = []
-        if let url = request.attachmentURL, let attachment = try? UNNotificationAttachment(identifier: "attachment", url: url, options: nil) {
-            attachments.append(attachment)
+        if let data = request.image.flatMap(MacNotifications.imageData), let attachment = MacNotifications.imageAttachment(data) {
+            content.attachments = [attachment]
         }
-        if let data = request.imageData, let attachment = MacNotifications.imageAttachment(data) {
-            attachments.append(attachment)
-        }
-        content.attachments = attachments
         let nativeRequest = UNNotificationRequest(identifier: request.identifier, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(nativeRequest, withCompletionHandler: completion)
+    }
+
+    static func imageData(_ image: CGImage) -> Data? {
+        NSImage(cgImage: image, size: NSSize(width: 50, height: 50)).tiffRepresentation(using: .jpeg, factor: 1)
     }
 
     @available(macOS 10.14, *)

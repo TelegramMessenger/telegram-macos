@@ -82,11 +82,11 @@ final class NotificationPresentationTests: XCTestCase {
         }
     }
 
-    func testLockedReactionsNeverRestoreTheChatTitle() {
+    func testLockedReactionsNeverRestoreTheChatTitleOrPhoto() {
         let visible = NotificationPresentation(muted: false, sound: .default, showPreview: true, hideSender: false)
         let hidden = NotificationPresentation(muted: false, sound: .default, showPreview: true, hideSender: true)
         for (p, locked, expected) in [(visible, false, "Family"), (visible, true, "Telegram"), (hidden, false, "Telegram"), (hidden, true, "Telegram")] {
-            XCTAssertEqual(p.reactionTitle("Family", screenLocked: locked), expected)
+            XCTAssertTrue(p.reactionTitle("Family", screenLocked: locked) == expected && p.photo(7, screenLocked: locked) == (expected == "Family" ? 7 : nil))
         }
     }
 
@@ -116,7 +116,7 @@ final class NotificationPresentationTests: XCTestCase {
     func testLockCancelsPendingMessagePhotosAndSuppressesLateImages() {
         let lock = ValuePipe<Bool>(), image = ValuePipe<Int>()
         var starts = 0, cancels = 0, deliveries = 0
-        let request = notificationPhotos(screenLocked: lock.signal()) { starts += 1; return [(7, image.signal() |> afterDisposed { cancels += 1 })] }
+        let request = notificationPhotos(screenLocked: lock.signal()) { starts += 1; return [(8, .single(8)), (7, image.signal() |> afterDisposed { cancels += 1 })] }
             .start(next: { XCTAssertTrue($1 && $0.isEmpty); deliveries += 1 })
         lock.putNext(false); lock.putNext(false); XCTAssertTrue(starts == 1 && cancels == 0)
         lock.putNext(true); XCTAssertTrue(cancels == 1 && deliveries == 1)
@@ -124,14 +124,14 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertTrue(starts == 1 && deliveries == 1)
     }
 
-    func testUnlockedMessagePhotosPreserveOrderAndStopAfterOneBatch() {
-        for count in [0, 1, 5] {
+    func testUnlockedMessagesKeepTheirOwnPhotosAndStopAfterOneBatch() {
+        for (count, missing) in [(0, nil), (1, nil), (1, 0), (2, nil), (2, 0), (2, 1), (5, nil), (5, 3)] as [(Int, Int?)] {
             let lock = ValuePromise(false), image = ValuePipe<Int>()
-            var batches: [[Int]] = []
-            let request = notificationPhotos(screenLocked: lock.get()) { (0..<count).map { i in (count - i, image.signal() |> map { $0 + i }) } }
-                .start(next: { images, locked in XCTAssertFalse(locked); XCTAssertEqual(images.map(\.0), (0..<count).map { count - $0 }); batches.append(images.map(\.1)) })
+            var batches: [[Int: Int]] = []
+            let request = notificationPhotos(screenLocked: lock.get()) { (0..<count).map { i in (count - i, image.signal() |> map { i == missing ? nil : $0 + i }) } }
+                .start(next: { images, locked in XCTAssertFalse(locked); XCTAssertEqual(images.map(\.0), (0..<count).map { count - $0 }); batches.append(notificationPhotosByKey(images)) })
             image.putNext(0); image.putNext(10); lock.set(true); request.dispose()
-            XCTAssertEqual(batches, [Array(0..<count)])
+            XCTAssertEqual(batches, [Dictionary(uniqueKeysWithValues: (0..<count).filter { $0 != missing }.map { (count - $0, $0) })])
         }
     }
 
