@@ -118,7 +118,7 @@ func runOf(start, k, starts, posts, positions, today) {
     let occurrences = positions[post.avatar ?? ""]
     let total = count(occurrences)
     let rank = channelRank(occurrences, start, 0, total)
-    return ["kind": "channel", "key": "r_\(post.identity != nil ? post.identity : post.key)", "rowKey": post.key, "n": k, "avatar": post.avatar, "name": post.name, "time": post.time, "date": post.date, "timeDate": post.timeDate, "dateText": post.dateText, "count": end - start, "first": start, "last": end - 1, "a": rank + 1, "total": total, "identities": map(slice(posts, start, end), "identity"), "status": newsStatusSource(post), "statusIcon": newsStatusIcon(post), "statusW": post.statusW, "statusH": post.statusH, "hasSelected": false, "bucket": today == nil ? "" : bucketOf(post.date, today)]
+    return ["kind": "channel", "key": "r_\(post.identity != nil ? post.identity : post.key)", "rowKey": post.key, "n": k, "avatar": post.avatar, "name": post.name, "time": post.time, "date": post.date, "timeDate": post.timeDate, "count": end - start, "first": start, "last": end - 1, "a": rank + 1, "total": total, "identities": map(slice(posts, start, end), "identity"), "status": newsStatusSource(post), "statusIcon": newsStatusIcon(post), "statusW": post.statusW, "statusH": post.statusH, "hasSelected": false, "bucket": today == nil ? "" : bucketOf(post.date, today)]
 }
 
 func clockNow() = now > 0 ? now : (data.now ?? 0)

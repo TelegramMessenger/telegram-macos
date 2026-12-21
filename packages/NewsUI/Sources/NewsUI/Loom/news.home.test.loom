@@ -606,3 +606,29 @@ test "the header arrow closes the News sidebar even during search" {
     tap("back")
     expectCall("navigate.back", count: 1)
 }
+
+test "formats News fallback dates with MMMdd while preserving explicit time and buckets" {
+    let nowTs = 1764000000
+    let sixDays = nowTs - 604799
+    let sevenDays = nowTs - 604800
+    let oldMsgDate = nowTs - 1209600
+    let recentPostTime = nowTs - 3600
+    expect(newsTimeText(["date": sevenDays], 0) == formatDate(sevenDays, "MMMdd"))
+    expect(newsTimeText(["date": sixDays], nowTs) == "6d")
+    expect(newsTimeText(["date": sevenDays], nowTs) == formatDate(sevenDays, "MMMdd"))
+    expect(newsTimeText(["date": oldMsgDate, "timeDate": sevenDays], nowTs) == formatDate(sevenDays, "MMMdd"))
+    expect(newsTimeText(["date": oldMsgDate, "timeDate": recentPostTime], nowTs) == "1h")
+    expect(newsTimeText(["date": sevenDays, "time": "custom"], nowTs) == "custom")
+    expect(newsTimeText([:], nowTs) == "")
+    set(width: 330, height: 800, page: 1, pos: 1,
+        data: ["mode": 0, "hasReader": true, "readerMode": 1, "now": nowTs, "tz": 0],
+        rows1: [
+            ["key": 1, "kind": "post", "identity": "p1", "avatar": "peer:10", "name": "Alpha", "date": oldMsgDate, "timeDate": sevenDays, "status": "", "statusIcon": ""],
+            ["key": 2, "kind": "post", "identity": "p2", "avatar": "peer:20", "name": "Beta", "date": sixDays, "status": "", "statusIcon": ""],
+            ["key": 3, "kind": "post", "identity": "p3", "avatar": "peer:30", "name": "Gamma", "date": sevenDays, "time": "pin", "status": "", "statusIcon": ""]
+        ])
+    handle("change", args: ["data"])
+    expect(state("channelList")[0].bucket == dayBucket(dayOf(oldMsgDate), dayOf(nowTs)))
+    expect(state("channelList")[0].timeDate == sevenDays)
+    expect(state("channelList")[2].time == "pin")
+}

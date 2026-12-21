@@ -78,7 +78,7 @@ func newsSwipeTrailing(row) = row.swipes != true ? [] : [
 func newsTimeText(row, now) {
     let ts = row.timeDate ?? row.date
     let delta = ts == nil || now <= 0 ? -1 : max(0, now - ts)
-    let fallback = row.dateText ?? ""
+    let fallback = ts == nil ? "" : (formatDate(ts, "MMMdd") ?? "")
     return row.time != nil && row.time != "" ? row.time
         : delta < 0 ? fallback
         : delta == 0 ? l10n("News.PostRowItem.Now")

@@ -577,23 +577,23 @@ test "derives status badges and interests header from raw fields" {
 
 test "formats relative post times identically to Swift base fixtures" {
     set(now: 1764000000, rows: [
-        ["key": 230, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1764000010, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 231, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1764000000, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 232, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999999, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 233, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999995, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 234, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999941, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 235, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999940, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 236, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999881, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 237, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999880, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 238, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763996401, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 239, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763996400, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 240, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763992800, "dateText": "Nov 24", "thumb": "", "files": []],
-        ["key": 241, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763913601, "dateText": "Nov 23", "thumb": "", "files": []],
-        ["key": 242, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763913600, "dateText": "Nov 23", "thumb": "", "files": []],
-        ["key": 243, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763827200, "dateText": "Nov 22", "thumb": "", "files": []],
-        ["key": 244, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763481600, "dateText": "Nov 18", "thumb": "", "files": []],
-        ["key": 245, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763395201, "dateText": "Nov 17", "thumb": "", "files": []],
-        ["key": 246, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763395200, "dateText": "Nov 17", "thumb": "", "files": []]
+        ["key": 230, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1764000010, "thumb": "", "files": []],
+        ["key": 231, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1764000000, "thumb": "", "files": []],
+        ["key": 232, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999999, "thumb": "", "files": []],
+        ["key": 233, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999995, "thumb": "", "files": []],
+        ["key": 234, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999941, "thumb": "", "files": []],
+        ["key": 235, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999940, "thumb": "", "files": []],
+        ["key": 236, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999881, "thumb": "", "files": []],
+        ["key": 237, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763999880, "thumb": "", "files": []],
+        ["key": 238, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763996401, "thumb": "", "files": []],
+        ["key": 239, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763996400, "thumb": "", "files": []],
+        ["key": 240, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763992800, "thumb": "", "files": []],
+        ["key": 241, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763913601, "thumb": "", "files": []],
+        ["key": 242, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763913600, "thumb": "", "files": []],
+        ["key": 243, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763827200, "thumb": "", "files": []],
+        ["key": 244, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763481600, "thumb": "", "files": []],
+        ["key": 245, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763395201, "thumb": "", "files": []],
+        ["key": 246, "kind": "post", "mode": "compact", "height": 50, "width": 600, "header": 18, "name": "A", "date": 1763395200, "thumb": "", "files": []]
     ])
     expect(element("news_post_time_230").text == "now")
     expect(element("news_post_time_231").text == "now")
